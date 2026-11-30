@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.js';
 // Circular with surface-art.js by design: both modules only dereference the
 // bindings inside runtime function bodies, never at module evaluation time.
 import {lampUniforms} from './surface-art.js';
+import {streetlampResponse} from './lighting-tuning.js';
 
 // One 256²×8 RGBA array serves every modular world surface: RG = normal.xy,
 // B = roughness, A = wear/micro-AO. Dominant-axis projection means one tap,
@@ -486,6 +487,7 @@ export function paintStylizedEntity(material, mode = 'zombie') {
     const er = this.userData.entityRimColor || preset.rim;
     shader.uniforms.uEntityParams = { value: new T.Vector4(ep[0], ep[1], ep[2], ep[3]) };
     shader.uniforms.uEntityRimColor = { value: new T.Vector3(er[0], er[1], er[2]) };
+    shader.uniforms.uStreetlampResponse = streetlampResponse;
     shader.uniforms.uLampPosRad = lampUniforms.posRad;
     shader.uniforms.uLampColorInt = lampUniforms.colorInt;
     shader.uniforms.uLampCount = lampUniforms.count;
@@ -505,7 +507,7 @@ vEntWN = normalize(mat3(modelMatrix) * objectNormal);
 #endif`
     );
 
-    shader.fragmentShader = 'uniform vec4 uEntityParams;\nuniform vec3 uEntityRimColor;\nuniform vec4 uLampPosRad[12];\nuniform vec3 uLampColorInt[12];\nuniform int uLampCount;\nvarying vec3 vEntWPos;\nvarying vec3 vEntWN;\n' + shader.fragmentShader;
+    shader.fragmentShader = 'uniform vec4 uEntityParams;\nuniform vec3 uEntityRimColor;\nuniform float uStreetlampResponse;\nuniform vec4 uLampPosRad[12];\nuniform vec3 uLampColorInt[12];\nuniform int uLampCount;\nvarying vec3 vEntWPos;\nvarying vec3 vEntWN;\n' + shader.fragmentShader;
 
     // R47 albedo floor: linear values below ~0.04 collapse to pure black under
     // ACES, erasing all interior detail on dark cloth. The floor keeps the
@@ -559,14 +561,14 @@ if (uEntityParams.z > .01) {
   float d2 = dot(ld.xz, ld.xz) * .52 + 10.; float d = sqrt(d2);
   float dr = saturate(1. - pow(d / lr, 4.)); float atten = dr * dr / (d2 + 1.);
   if (atten < .0004) continue;
-  vec3 ldir = ld / max(d, .001);
-  float ndl = clamp(dot(eWN, ldir) * .72 + .28, 0., 1.);
-  lampD += uLampColorInt[li] * atten * ndl * 3.8;
+  vec3 ldir = mix(ld / max(d, .001), normalize(ld + vec3(0., .0001, 0.)), uStreetlampResponse);
+  float ndl = clamp(dot(eWN, ldir) * mix(.72, .60, uStreetlampResponse) + mix(.28, .40, uStreetlampResponse), 0., 1.);
+  lampD += uLampColorInt[li] * atten * ndl * mix(3.8, 4.6, uStreetlampResponse);
   vec3 lh = normalize(eVW + ldir);
   float lsp = pow(saturate(dot(eWN, lh)), 28.);
   lampS += uLampColorInt[li] * min(atten * lsp, 1.2);
   float rimMask = smoothstep(-.15, .55, dot(eWN, ldir));
-  float lRim = pow(1. - saturate(dot(eWN, eVW)), 2.8) * rimMask;
+  float lRim = pow(1. - saturate(dot(eWN, eVW)), mix(2.8, 3.4, uStreetlampResponse)) * rimMask;
   lampR += uLampColorInt[li] * atten * lRim;
  }
  vec3 warmDiff = lampD * diffuseColor.rgb * 1.15;
@@ -574,7 +576,7 @@ if (uEntityParams.z > .01) {
  outgoingLight += warmDiff / (1. + wdMax * .45);
  vec3 warmRim = lampR * vec3(1.0, .58, .22) + lampS * .18;
  float wrMax = max(max(warmRim.r, warmRim.g), warmRim.b);
- outgoingLight += (warmRim / (1. + wrMax * .85)) * .58;
+ outgoingLight += (warmRim / (1. + wrMax * .85)) * mix(.58, .49, uStreetlampResponse);
 }`
     );
   };

@@ -3,6 +3,7 @@ import {DETAIL_PARS,attachDetailUniforms,artDetailDebug,toonLambertChunk} from '
 import {attachPbrUniforms,pbrTextures} from './pbr-textures.js';
 import {planarReflUniforms} from './planar-reflection.js';
 import {CITY_GROUND} from './data.js';
+import {wetSurfaceResponse} from './lighting-tuning.js';
 
 // Printed three-band Lambert key light, one-tap dominant-axis surface detail,
 // semantic architectural crevice AO, wet coastal asphalt sheen and stepped specular.
@@ -792,10 +793,11 @@ export function createWetCityMaterial(kind='road'){
    vWNorm=normalize(mat3(cityM)*normal);
    vReflUv=uReflMatrix*cityWp;`);
 
+  shader.uniforms.uWetSurfaceResponse=wetSurfaceResponse;
   shader.fragmentShader=`uniform sampler2D uCityD,uCityN,uCityA,tRefl,tReflBlur;
 uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
 uniform vec4 uContactCasters[8];uniform int uContactCount;
-uniform float uReflTime,uReflEnabled;
+uniform float uReflTime,uReflEnabled,uWetSurfaceResponse;
 varying vec3 vWPos;
 varying vec3 vWNorm;
 varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+shader.fragmentShader;
@@ -828,9 +830,9 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+shader.fragmentShader;
    wPuddle=wUp*smoothstep(.54,.76,basin+tracks*.04+curbNear);
    diffuseColor.rgb*=mix(.70,.94,wear)*(.86+agg*.18-rep*.12)*mix(1.,pLum*1.48,.46);
    diffuseColor.rgb*=1.-tracks*.14;
-   diffuseColor.rgb*=mix(1.,.64,wDamp)*mix(1.,.46,wPuddle);
+   diffuseColor.rgb*=mix(1.,mix(.64,.76,uWetSurfaceResponse),wDamp)*mix(1.,.46,wPuddle);
    wRough=clamp(.48+(pA.g-.5)*.80,.28,.96);
-   wRough=mix(wRough,clamp(.36+(pA.g-.5)*.44,.22,.60),wDamp);
+   wRough=mix(wRough,clamp(mix(.36,.43,uWetSurfaceResponse)+(pA.g-.5)*.44,.22,.64),wDamp);
    wRough=mix(wRough,.17,wPuddle);
    `:`
    vec2 slab=wp*.6;slab.x+=mod(floor(slab.y),2.)*.5;
@@ -927,7 +929,7 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+shader.fragmentShader;
     float NoV=clamp(dot(normal,rV),0.,1.);
     float fres=0.04+0.56*pow(1.-NoV,3.6);
     float dFade=1.-smoothstep(90.,240.,wDist);
-    float reflAmt=mix(${isRoad?'.08':'.04'},${isRoad?'.68':'.58'},wPuddle)*mix(.28,1.,fres)*dFade;
+    float reflAmt=mix(${isRoad?'mix(.08,.055,uWetSurfaceResponse)':'.04'},${isRoad?'.68':'.58'},wPuddle)*mix(.28,1.,fres)*dFade;
     reflAmt*=.48+.52*artField(wp*.53+1.7);
     reflAmt*=mix(1.,cContactAO,.94);
     outgoingLight=outgoingLight*(1.-reflAmt*.46)+rCol*reflAmt*cContactAO;

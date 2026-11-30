@@ -1,9 +1,13 @@
 import * as T from '../vendor/three.module.js';
+import {random} from './data.js';
+
+export const ENVIRONMENT_SEED = 641982;
 
 // Procedural equirectangular coastal sky used as an IBL source. It is deliberately
 // low-frequency: the visible sky remains the painted storm dome; this is the
 // bounce/reflection term that makes metal, glass and wet asphalt belong to it.
 export function createEnvironment(renderer,scene){
+ const next=random(ENVIRONMENT_SEED);
  const w=1024,h=512,c=document.createElement('canvas');c.width=w;c.height=h;
  const x=c.getContext('2d');
  const g=x.createLinearGradient(0,0,0,h);
@@ -11,10 +15,10 @@ export function createEnvironment(renderer,scene){
  x.fillStyle=g;x.fillRect(0,0,w,h);
  // Layered muted warm-umber storm cloud streaks so wet specular belongs to the dusk sky.
  for(let i=0;i<48;i++){
-  const yy=h*(.04+Math.random()*.42),ww=w*(.10+Math.random()*.40),hh=3+Math.random()*16;
+  const yy=h*(.04+next()*.42),ww=w*(.10+next()*.40),hh=3+next()*16;
   const grd=x.createLinearGradient(0,yy-hh,0,yy+hh);
-  grd.addColorStop(0,'rgba(168,142,120,0)');grd.addColorStop(.5,`rgba(176,146,120,${.04+Math.random()*.08})`);grd.addColorStop(1,'rgba(168,142,120,0)');
-  x.fillStyle=grd;x.fillRect(w*Math.random()-ww*.5,yy-hh,ww,hh*2);
+  grd.addColorStop(0,'rgba(168,142,120,0)');grd.addColorStop(.5,`rgba(176,146,120,${.04+next()*.08})`);grd.addColorStop(1,'rgba(168,142,120,0)');
+  x.fillStyle=grd;x.fillRect(w*next()-ww*.5,yy-hh,ww,hh*2);
  }
  // Restrained warm storm sky break aligned to sunDir = (-115, 135, 72).normalize().
  const sx=w*.34,sy=h*.34,rad=x.createRadialGradient(sx,sy,0,sx,sy,200);
