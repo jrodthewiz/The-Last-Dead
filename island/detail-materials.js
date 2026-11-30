@@ -525,10 +525,10 @@ diffuseColor.rgb = max(diffuseColor.rgb, vec3(.075));`
 vec3 eV = normalize(vViewPosition);
 vec3 eWN = normalize(vEntWN);
 // Hemisphere sky/ground fill — storm-cloud ambient from above, dark olive
-// bounce from below. Lifts interior detail out of the ACES black crush
-// without flattening the silhouette edge.
-vec3 eHemi = mix(vec3(.040,.045,.035), vec3(.105,.115,.135), eWN.y * .5 + .5);
-outgoingLight += eHemi * diffuseColor.rgb * 2.4;
+// bounce from below. Restrained so warm streetlamp key light contrasts cleanly
+// against the cool shadowed side without crushing folds to black.
+vec3 eHemi = mix(vec3(.036,.042,.040), vec3(.088,.098,.112), eWN.y * .5 + .5);
+outgoingLight += eHemi * diffuseColor.rgb * 1.75;
 #if NUM_DIR_LIGHTS > 0
 vec3 eL = normalize(directionalLights[0].direction);
 float eWrap = saturate(dot(normal, eL) * .5 + .5);
@@ -538,7 +538,7 @@ outgoingLight += directionalLights[0].color * diffuseColor.rgb * eWrap * uEntity
 // without the glow.
 float eFres = pow(1. - saturate(dot(normal, eV)), 4.5);
 float eRimMask = mix(.45, 1., saturate(dot(normal, eL) * .5 + .5));
-outgoingLight += uEntityRimColor * eFres * eRimMask * uEntityParams.y * .30;
+outgoingLight += uEntityRimColor * eFres * eRimMask * uEntityParams.y * .26;
 if (uEntityParams.z > .01) {
  vec3 eH = normalize(eV + eL);
  float eSpec = pow(saturate(dot(normal, eH)), mix(12., 56., 1. - uEntityParams.w));
@@ -546,35 +546,35 @@ if (uEntityParams.z > .01) {
  outgoingLight += directionalLights[0].color * vec3(.84, .90, .92) * eBand * uEntityParams.z * (.25 + .75 * saturate(dot(normal, eL)));
 }
 #endif
-// R48 shared analytic streetlamps: the same nearest-12 uniform block the
-// terrain receives, evaluated in world space so a character standing beside
-// a lit pole actually sits inside its amber pool. Height-compensated falloff
-// matches the terrain; specular is a faint damp-cloth sheen capped so ACES
-// keeps the amber hue instead of blowing white.
+// R48/R60 shared analytic streetlamps: softened horizontal falloff + wrapped
+// warm diffuse + bounded lamp-facing amber grazing rim so characters standing
+// beside a lit harbor pole unmistakably sit inside its warm pool.
 {
- vec3 lampD = vec3(0.), lampS = vec3(0.);
+ vec3 lampD = vec3(0.), lampS = vec3(0.), lampR = vec3(0.);
  vec3 eVW = normalize(cameraPosition - vEntWPos);
  for (int li = 0; li < 12; li++) {
   if (li >= uLampCount) break;
   vec3 lp = uLampPosRad[li].xyz; float lr = uLampPosRad[li].w;
   vec3 ld = lp - vEntWPos;
-  float d2 = dot(ld.xz, ld.xz) + 36.; float d = sqrt(d2);
+  float d2 = dot(ld.xz, ld.xz) * .52 + 10.; float d = sqrt(d2);
   float dr = saturate(1. - pow(d / lr, 4.)); float atten = dr * dr / (d2 + 1.);
   if (atten < .0004) continue;
   vec3 ldir = ld / max(d, .001);
-  // Half-Lambert wrap so the pool bends around the body instead of slamming
-  // to zero at the terminator, plus a lamp-driven grazing rim that carves
-  // the amber edge the pole beside it should cast.
-  float ndl = clamp(dot(eWN, ldir) * .65 + .35, 0., 1.);
-  lampD += uLampColorInt[li] * atten * ndl * 2.2;
+  float ndl = clamp(dot(eWN, ldir) * .72 + .28, 0., 1.);
+  lampD += uLampColorInt[li] * atten * ndl * 3.8;
   vec3 lh = normalize(eVW + ldir);
-  float lsp = pow(saturate(dot(eWN, lh)), 32.);
+  float lsp = pow(saturate(dot(eWN, lh)), 28.);
   lampS += uLampColorInt[li] * min(atten * lsp, 1.2);
-  float lampRim = pow(1. - saturate(dot(eWN, eVW)), 3.2) * clamp(dot(eWN, ldir) * .5 + .5, 0., 1.);
-  lampS += uLampColorInt[li] * atten * lampRim * .45;
+  float rimMask = smoothstep(-.15, .55, dot(eWN, ldir));
+  float lRim = pow(1. - saturate(dot(eWN, eVW)), 2.8) * rimMask;
+  lampR += uLampColorInt[li] * atten * lRim;
  }
- outgoingLight += lampD * diffuseColor.rgb * .9;
- outgoingLight += lampS * .10;
+ vec3 warmDiff = lampD * diffuseColor.rgb * 1.15;
+ float wdMax = max(max(warmDiff.r, warmDiff.g), warmDiff.b);
+ outgoingLight += warmDiff / (1. + wdMax * .45);
+ vec3 warmRim = lampR * vec3(1.0, .58, .22) + lampS * .18;
+ float wrMax = max(max(warmRim.r, warmRim.g), warmRim.b);
+ outgoingLight += (warmRim / (1. + wrMax * .85)) * .58;
 }`
     );
   };
@@ -617,7 +617,7 @@ export function bakeFoliageAO(geometry) {
   for (let i = 0; i < count; i++) {
     const h = Math.min(1, Math.max(0, position.getY(i) / maxY));
     const r = Math.min(1, Math.hypot(position.getX(i), position.getZ(i)) / maxR);
-    ao[i] = Math.min(1, .68 + .20 * h + .14 * r);
+    ao[i] = Math.min(1, .38 + .48 * h + .14 * r);
   }
   geometry.setAttribute('artAO', new T.BufferAttribute(ao, 1));
   if (!geometry.attributes.uv) {

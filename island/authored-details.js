@@ -27,6 +27,7 @@ export function authoredDetails(scene,kit,data,sign){
       if(roadAt(x,z).distance<7||accessReserved(data.accessPaths,x,z,1))continue;
       kit.add('rock',x,terrainHeight(x,z)+.35,z,.75,.65,1.8,0x959c7a,j*.3);
     }
+    if(b.id==='lightkeeper')continue;
     const z=b.z+b.d/2+2.5;
     for(const side of [-1,1]){const x=b.x+side*3.5,gy=terrainHeight(x,z);kit.box(x,gy-.05,z,1.4,.96,1.2,0x544b36);kit.add('sphere',x,gy+.72,z,1,.65,.8,0x7e8e49);}
   }
@@ -65,16 +66,25 @@ export function authoredDetails(scene,kit,data,sign){
   const keeper=data.buildings.find(b=>b.id==='lightkeeper');
   if(keeper){
     const zf=keeper.z-keeper.d/2-.55,y1=keeper.baseY-.15;
-    for(const x of [keeper.x-4.4,keeper.x-2.2,keeper.x,keeper.x+2.2,keeper.x+4.4])kit.add('cylinder',x,(.45+y1)/2,zf,.17,y1-.45,.17,0x3f3a2c,0,null,0);
-    // R45 waterline: tide-stained dark bands at the pile feet plus a lighter
-    // wet-sheen collar just above the water — piles no longer read as clean
-    // toothpicks spearing the water.
-    for(const x of [keeper.x-4.4,keeper.x-2.2,keeper.x,keeper.x+2.2,keeper.x+4.4]){
-      kit.add('cylinder',x,1.05,zf,.185,1.3,.185,0x24271e,0,null,0);
-      kit.add('cylinder',x,1.95,zf,.178,.7,.178,0x4a4a38,0,null,0);
+    for(const x of [keeper.x-4.8,keeper.x-2.4,keeper.x,keeper.x+2.4,keeper.x+4.8])kit.add('cylinder',x,(.45+y1)/2,zf,.24,y1-.45,.24,0x3f3a2c,0,null,3);
+    // R45/R60 waterline & framing: heavy horizontal sill beam, thickened driven
+    // piles with waterline tide bands, and paired vertical pilings grounding the
+    // cantilevered entry staircase cleanly down into the slope/bay.
+    kit.box(keeper.x,keeper.foundationBottom+.22,keeper.z+keeper.d/2+.16,keeper.w+.7,.42,.42,0x463d2d,0,3);
+    for(const x of [keeper.x-4.8,keeper.x-2.4,keeper.x,keeper.x+2.4,keeper.x+4.8]){
+      kit.add('cylinder',x,1.05,zf,.26,1.3,.26,0x24271e,0,null,3);
+      kit.add('cylinder',x,1.95,zf,.25,.7,.25,0x4a4a38,0,null,3);
     }
-    kit.rod([keeper.x-4.4,.95,zf],[keeper.x+4.4,y1-.75,zf],.10,0x4f4736);
-    kit.rod([keeper.x-4.4,y1-.75,zf],[keeper.x+4.4,.95,zf],.10,0x4f4736);
+    kit.rod([keeper.x-4.8,.95,zf],[keeper.x+4.8,y1-.75,zf],.14,0x4f4736);
+    kit.rod([keeper.x-4.8,y1-.75,zf],[keeper.x+4.8,.95,zf],.14,0x4f4736);
+    // Staircase support bents (paired timber pilings + cross-ties under entry ramp)
+    for(const sz of [keeper.entry.z+2.8,keeper.entry.z+6.8,keeper.entry.z+10.5]){
+      const topY=keeper.baseY-.15;
+      for(const sx of [keeper.x-1.32,keeper.x+1.32])kit.add('cylinder',sx,(topY+.4)/2,sz,.17,topY-.4,.17,0x463d2d,0,null,3);
+      kit.box(keeper.x,topY-.32,sz,3.0,.28,.28,0x4f4534,0,3);
+      kit.rod([keeper.x-1.32,topY-4.2,sz],[keeper.x+1.32,topY-.4,sz],.09,0x463d2d);
+      kit.rod([keeper.x+1.32,topY-4.2,sz],[keeper.x-1.32,topY-.4,sz],.09,0x463d2d);
+    }
     for(const x of [keeper.x-3.3,keeper.x+3.3])kit.add('rock',x,.10,zf-.6,2.4,1.8,2.2,0x66705e,.4,null,3);
   }
 }

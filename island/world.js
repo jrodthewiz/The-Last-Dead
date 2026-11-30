@@ -255,14 +255,25 @@ function compileBuilding(kit,b,arrivalTreads){
   if(b.cityInterior){const identity=cityIdentity(b);kit.label({x:b.x,y:y+2.36,z:b.entry.z+1.97,w:4.9,h:.72,text:identity.name,subline:identity.room,colour:identity.colour});}
 }
 export function sign(scene,text,x,y,z,width=6,rotation=0,dark=false,posts=false){
-  // R51 palette correction: the dark-teal board (#3d5550) is unlit
-  // MeshBasicMaterial — through ACES its deep tone crushses to a black slab
-  // (the keeper gable "void"). Weathered sage-cream paint with dark slate
-  // lettering reads as a painted signboard at dusk instead.
-  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=96;const c=canvas.getContext('2d');c.fillStyle=dark?'#d6d0ae':'#8e9377';c.fillRect(0,0,512,96);c.strokeStyle=dark?'#4b6255':'#e0dcc0';c.lineWidth=3;c.strokeRect(7,7,498,82);c.fillStyle=dark?'#3d5550':'#38423c';c.font='600 36px Georgia';c.textAlign='center';c.textBaseline='middle';c.fillText(text,256,48,475);
-  weatherBoard(c,0,0,512,96,[...text].reduce((s,ch)=>s+ch.charCodeAt(0),0)+7,dark?'#d6d0ae':'#8e9377');
-  const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.minFilter=T.LinearFilter;
-  const m=new T.Mesh(new T.PlaneGeometry(width,width*96/512),worldBoardMaterial(texture,dark?0xd6d0ae:0x554a38));m.position.set(x,y,z);m.rotation.y=rotation;scene.add(m);
+  // R60 signboard reliability fix: render onto a 512x128 POT canvas and upload
+  // via explicit DataTexture (no NPOT CanvasTexture completeness hazard under
+  // SwiftShader) with a physical weathered-timber backing board behind it.
+  const cw=512,ch=128,canvas=document.createElement('canvas');canvas.width=cw;canvas.height=ch;
+  const c=canvas.getContext('2d'),bg=dark?'#cfc7a4':'#a6a588';
+  c.fillStyle=bg;c.fillRect(0,0,cw,ch);
+  c.strokeStyle=dark?'#4b6255':'#ddd7b8';c.lineWidth=4;c.strokeRect(9,9,cw-18,ch-18);
+  c.fillStyle=dark?'#2f413b':'#2a332d';c.font='700 44px Georgia, serif';c.textAlign='center';c.textBaseline='middle';c.fillText(text,cw/2,ch/2,cw-42);
+  weatherBoard(c,0,0,cw,ch,[...text].reduce((s,ch)=>s+ch.charCodeAt(0),0)+7,bg);
+  const img=c.getImageData(0,0,cw,ch);
+  const texture=new T.DataTexture(new Uint8Array(img.data.buffer),cw,ch,T.RGBAFormat);
+  texture.flipY=true;texture.colorSpace=T.SRGBColorSpace;texture.minFilter=T.LinearFilter;texture.magFilter=T.LinearFilter;texture.generateMipmaps=false;texture.needsUpdate=true;
+  const boardH=width*96/512;
+  const frontMat=new T.MeshLambertMaterial({map:texture,emissive:0xffffff,emissiveMap:texture,emissiveIntensity:.38,side:T.FrontSide});
+  const m=new T.Mesh(new T.PlaneGeometry(width,boardH),frontMat);
+  m.position.set(x,y,z);m.rotation.y=rotation;scene.add(m);
+  const backMat=new T.MeshStandardMaterial({color:dark?0xb8b08e:0x554a38,roughness:.88,metalness:.02});
+  const backing=new T.Mesh(new T.BoxGeometry(width+.12,boardH+.10,.08),backMat);
+  backing.position.set(x-Math.sin(rotation)*.048,y,z-Math.cos(rotation)*.048);backing.rotation.y=rotation;backing.castShadow=true;backing.receiveShadow=true;scene.add(backing);
   // Free-standing road signs need their own supports; building-mounted signs do
   // not. Posts land on the actual ground and stop just under the board so the
   // sign never reads as a floating slab.
@@ -419,7 +430,7 @@ function streetDetails(scene,kit,data,lampSpots){
   // house footprints and access paths. A second scenery grid grew into homes.
 }
 function createSky(scene){
-  const uniforms={time:{value:0},sun:{value:new T.Vector3(-115,135,72).normalize()},top:{value:new T.Color(0x1a2a36)},bottom:{value:new T.Color(0x9b7a5e)},cloudLight:{value:new T.Color(0xcaaa8a)},cloudShade:{value:new T.Color(0x2f3d47)}};
+  const uniforms={time:{value:0},sun:{value:new T.Vector3(-115,135,72).normalize()},top:{value:new T.Color(0x16222c)},bottom:{value:new T.Color(0x5e4535)},cloudLight:{value:new T.Color(0xb69170)},cloudShade:{value:new T.Color(0x262f37)}};
   const material=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms,vertexShader:'varying vec3 vDir; void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`
    varying vec3 vDir;uniform float time;uniform vec3 sun,top,bottom,cloudLight,cloudShade;
    ${skyNoise}
@@ -602,101 +613,92 @@ function createLampPools(scene,spots){
 }
 function fract(x){return x-Math.floor(x);}
 function createWater(scene){
-  const n=256,pixels=new Uint8Array(n*n);for(let z=0;z<n;z++)for(let x=0;x<n;x++)pixels[z*n+x]=Math.round(clamp((baseHeight(TERRAIN.minX+x/(n-1)*2950,TERRAIN.minZ+z/(n-1)*2000)+8)/32,0,1)*255);
+  // R60: 512x512 heightfield DataTexture (~5.7m/texel vs old 11.5m/texel)
+  // sharpens shore depth masks while keeping startup & SwiftShader load fast.
+  const n=512,pixels=new Uint8Array(n*n);for(let z=0;z<n;z++)for(let x=0;x<n;x++)pixels[z*n+x]=Math.round(clamp((baseHeight(TERRAIN.minX+x/(n-1)*2950,TERRAIN.minZ+z/(n-1)*2000)+8)/32,0,1)*255);
   const depths=new T.DataTexture(pixels,n,n,T.RedFormat);depths.minFilter=depths.magFilter=T.LinearFilter;depths.needsUpdate=true;
-  const uniforms={time:{value:0}},material=new T.MeshStandardMaterial({color:0x0d2830,roughness:.22,metalness:.05,envMapIntensity:.65});
+  const uniforms={time:{value:0}},material=new T.MeshStandardMaterial({color:0x0b2229,roughness:.27,metalness:.04,envMapIntensity:.55});
   material.onBeforeCompile=shader=>{
     shader.uniforms.uTime=uniforms.time;shader.uniforms.uCoast={value:depths};
     shader.uniforms.tRefl=planarReflUniforms.tRefl;shader.uniforms.tReflBlur=planarReflUniforms.tReflBlur;shader.uniforms.uReflMatrix=planarReflUniforms.uReflMatrix;shader.uniforms.uReflEnabled=planarReflUniforms.uReflEnabled;
     shader.vertexShader='uniform float uTime;uniform mat4 uReflMatrix;varying vec3 vWater;varying vec4 vWaterRefl;\n'+shader.vertexShader;
-    shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal=normalize(vec3(-cos(position.x*.022+uTime*.55)*.00924,-cos(position.y*.034-uTime*.4)*.00918,1.));');
-    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.z+=sin(position.x*.022+uTime*.55)*.42+sin(position.y*.034-uTime*.4)*.27;vec4 wWp=modelMatrix*vec4(transformed,1.);vWater=wWp.xyz;vWaterRefl=uReflMatrix*wWp;');
+    shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal=normalize(vec3(-cos(position.x*.022+uTime*.55)*.0040,-cos(position.y*.034-uTime*.4)*.0041,1.));');
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.z+=sin(position.x*.022+uTime*.55)*.18+sin(position.y*.034-uTime*.4)*.12;vec4 wWp=modelMatrix*vec4(transformed,1.);vWater=wWp.xyz;vWaterRefl=uReflMatrix*wWp;');
     shader.fragmentShader='uniform float uTime,uReflEnabled;uniform sampler2D uCoast,tRefl,tReflBlur;varying vec3 vWater;varying vec4 vWaterRefl;\n'+skyNoise+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
      vec2 coastUv=(vWater.xz-vec2(-1400.,-1000.))/vec2(2950.,2000.);
      float ground=texture2D(uCoast,coastUv).r*32.-8.;float depth=max(0.,vWater.y-ground);
-     float swell=artField(vWater.xz*.014+vec2(uTime*.006,0.));
-     diffuseColor.rgb*=.86+swell*.18;
-     // Beer-Lambert style absorption: red attenuates fastest, so shallows read
-     // as murky olive-silt and deep water as brooding slate-teal (Finch,
-     // GPU Gems ch.1; Schlick 1994 fresnel below). Depth-dependent absorption
-     // replaces the single flat deep-color mix that read as bright grey milk.
-     vec3 absorb=exp(-depth*vec3(.45,.22,.15));
-     vec3 siltBody=vec3(.050,.054,.042);
-     vec3 deepBody=vec3(.010,.026,.034);
-     vec3 waterBody=mix(deepBody,siltBody,absorb);
-     vec3 wetSandEdge=vec3(.072,.068,.052);
-     waterBody=mix(wetSandEdge,waterBody,smoothstep(0.,.22,depth));
-     diffuseColor.rgb=mix(waterBody,diffuseColor.rgb,.35);
-     // R49 shore-locked foam: the old wash noise phase-scrambled with depth
-     // and its band reached 1.6m deep, so foam blobs peppered open shallows
-     // as cow-spots. Foam is now the PRODUCT of the shore band — strictly zero
-     // beyond ~0.55m depth — with shore-parallel ripple bands and only mild
-     // noise breakup, per the GPU Gems ch.1 shoreline treatment.
-     float shoreBand=1.-smoothstep(.04,.55,depth);
-     float wash=sin(depth*22.-uTime*1.9+artNoise(vWater.xz*.14)*1.1)*.5+.5;
-     // R52 review convergence: 2.2/m noise with a narrow threshold window was
-     // the salt-and-pepper stipple — broad undulating fbm with a wide window
-     // reads as foam sheets, muted cool-cream instead of bright static.
-     float foamN=artNoise(vWater.xz*.85+vec2(uTime*.06,0.));
-     float foam=smoothstep(.48,.82,shoreBand*(.52+.38*wash+.42*foamN));
-     float foamFade=1.-smoothstep(60.,150.,length(cameraPosition-vWater));
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.45,.48,.46),foam*.55*foamFade);
-     vec3 toEye=normalize(cameraPosition-vWater);float horizon=pow(1.-abs(toEye.y),4.2);
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.35,.38),horizon*.26);
-     // Wind-rippled water breaks into painterly tonal dabs even outside the
-     // sun path — without this the shallows read as flat milk. Distance-faded
-     // for temporal stability.
-     float wDistC=length(cameraPosition-vWater);
-     float dab=artNoise(vWater.xz*.55+vec2(uTime*.35,-uTime*.25))-.5;
-     float dab2=artNoise(vWater.xz*.23-vec2(uTime*.18,uTime*.1))-.5;
-     // Shallows keep their translucency: high-contrast dabs only belong on
-     // deeper water — in the shore band they aliased into gravel speckle.
-     float dabDepth=smoothstep(.15,.9,depth);
-     diffuseColor.rgb*=1.+(dab*.08+dab2*.10)*mix(.35,1.,dabDepth)*(1.-smoothstep(28.,130.,wDistC));
+     float swell=artField(vWater.xz*.016+vec2(uTime*.006,0.));
+     // R60 brooding coastal storm water: dark slate-teal Beer-Lambert body at
+     // all depths (eliminating the muddy brown siltBody carpet), with foam
+     // strictly gated to the actual 0.03-0.42m shoreline band.
+     vec3 absorb=exp(-depth*vec3(1.10,.62,.44));
+     vec3 shallowBody=vec3(.018,.044,.048);
+     vec3 deepBody=vec3(.007,.020,.029);
+     vec3 waterBody=mix(deepBody,shallowBody,absorb)*(.88+swell*.22);
+     diffuseColor.rgb=mix(waterBody,diffuseColor.rgb,.22);
+     float shoreBand=smoothstep(.03,.10,depth)*(1.-smoothstep(.16,.42,depth));
+     float wash=sin(depth*18.-uTime*1.6+artField(vWater.xz*.12)*2.4)*.5+.5;
+     float foamField=artField(vWater.xz*.35+vec2(uTime*.04,0.));
+     float foam=smoothstep(.46,.82,shoreBand*(.48+.36*wash+.44*foamField));
+     float foamFade=1.-smoothstep(55.,145.,length(cameraPosition-vWater));
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.38,.40,.38),foam*.52*foamFade);
+     vec3 toEye=normalize(cameraPosition-vWater);
     `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
      vec2 wpW=vWater.xz;
-     // Regular wave cosines alias into a moire checker at distance — attenuate
-     // amplitudes with range (subpixel waves integrate flat), keeping a floor
-     // so the sun-glitter path keeps some sparkle.
      float wDist=length(cameraPosition-vWater);
-     float wAtt=mix(1.,.28,smoothstep(70.,420.,wDist));
-     // Neon/Hydrogen convergence: high-frequency wave normals in the shallows
-     // aliased into gravel stipple. Calm the normals where the water is thin
-     // and let the bed read through a smooth refractive surface instead.
-     float groundW=texture2D(uCoast,coastUv).r*32.-8.;
-     float depthW=max(0.,vWater.y-groundW);
-     float shallowCalm=smoothstep(.05,1.25,depthW);
-     wAtt*=mix(.25,1.,shallowCalm);
-     float w1=cos(wpW.x*.28+wpW.y*.14+uTime*.90)*.068*wAtt;
-     float w2=cos(wpW.x*-.19+wpW.y*.37-uTime*1.15)*.056*wAtt;
-     float w3=cos(wpW.x*.75+wpW.y*-.62+uTime*1.65)*.024*wAtt;
-     float rn=(artNoise(wpW*.9+vec2(uTime*.35,-uTime*.25))-.5)*wAtt;
-     vec3 wNorm=normalize(vec3(-(w1+w2+rn*.06),1.,-(w2+w3+rn*.06)));
+     float wAtt=mix(1.,.26,smoothstep(45.,320.,wDist));
+     // Rotated multi-octave wave slopes + smooth FBM break up repetitive bars
+     // and eliminate shallow gravel stipple under antialias:false.
+     float w1=cos(wpW.x*.24+wpW.y*.17+uTime*.85)*.048*wAtt;
+     float w2=cos(wpW.x*-.18+wpW.y*.31-uTime*1.05)*.040*wAtt;
+     float w3=cos(wpW.x*.46+wpW.y*-.38+uTime*1.35)*.018*wAtt;
+     vec2 rp=wpW*.34+vec2(uTime*.14,-uTime*.11);
+     float rxW=(artField(rp+vec2(.15,0.))-artField(rp-vec2(.15,0.)))*.14*wAtt;
+     float rzW=(artField(rp+vec2(0.,.15))-artField(rp-vec2(0.,.15)))*.14*wAtt;
+     vec3 wNorm=normalize(vec3(-(w1+w2+rxW),1.,-(w2+w3+rzW)));
      normal=normalize((viewMatrix*vec4(wNorm,0.)).xyz);
     `);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+     // R60 soft-compress & warm directional sun specular column so stormy sea
+     // shimmers broken bronze-amber instead of clipping to a solid white bar.
+     vec3 wSpec=reflectedLight.directSpecular;
+     float wSpecMax=max(max(wSpec.r,wSpec.g),wSpec.b);
+     reflectedLight.directSpecular=(wSpec/(1.+wSpecMax*1.95))*vec3(1.,.78,.50);
+     vec3 wIndS=reflectedLight.indirectSpecular;
+     float wIndMax=max(max(wIndS.r,wIndS.g),wIndS.b);
+     reflectedLight.indirectSpecular=(wIndS/(1.+wIndMax*1.35))*vec3(.92,.82,.72);
+    `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-     if(cameraPosition.x<=340.&&uReflEnabled>.5){
-      vec2 ruv=vWaterRefl.xy/max(vWaterRefl.w,1e-4);
-      vec2 jit=wNorm.xz*0.055;
-      vec3 rSharp=texture2D(tRefl,clamp(ruv+jit,0.002,0.998)).rgb;
-      vec3 rBlur=texture2D(tReflBlur,clamp(ruv+jit*0.5,0.002,0.998)).rgb;
-      vec3 wRefl=mix(rSharp,rBlur,smoothstep(40.,220.,wDist)*.65);
-      float fres=0.02+0.98*pow(1.-clamp(dot(toEye,wNorm),0.,1.),5.0);
-      float rAmt=fres*(1.-smoothstep(180.,620.,wDist))*.84*(1.-foam*.65);
-      wRefl*=vec3(1.,.94,.84);outgoingLight=outgoingLight*(1.-rAmt*.55)+wRefl*rAmt;
+     {
+      vec3 rDir=reflect(-toEye,wNorm);
+      float fres=0.16+0.78*pow(1.-clamp(dot(toEye,wNorm),0.,1.),3.8);
+      vec3 stormSky=mix(vec3(.028,.034,.038),vec3(.095,.066,.046),smoothstep(-.05,.45,rDir.y));
+      vec3 wRefl=stormSky;
+      if(cameraPosition.x<=340.&&uReflEnabled>.5){
+       vec2 ruv=vWaterRefl.xy/max(vWaterRefl.w,1e-4);
+       vec2 jit=wNorm.xz*0.048;
+       vec3 rSharp=texture2D(tRefl,clamp(ruv+jit,0.002,0.998)).rgb;
+       vec3 rBlur=texture2D(tReflBlur,clamp(ruv+jit*0.5,0.002,0.998)).rgb;
+       vec3 pRefl=mix(rSharp,rBlur,smoothstep(35.,200.,wDist)*.65)*vec3(.94,.86,.76);
+       float pPeak=max(max(pRefl.r,pRefl.g),pRefl.b);
+       pRefl=pRefl/(1.+pPeak*.75);
+       wRefl=mix(stormSky,pRefl,1.-smoothstep(180.,600.,wDist));
+      }
+      float rAmt=fres*.82*(1.-foam*.65);
+      outgoingLight=outgoingLight*(1.-rAmt*.55)+wRefl*rAmt;
      }
      #include <opaque_fragment>
     `);
   };
-  const water=new T.Mesh(new T.PlaneGeometry(8000,8000,200,200),material);water.rotation.x=-Math.PI/2;water.position.y=.2;scene.add(water);return {water,uniforms};
+  const water=new T.Mesh(new T.PlaneGeometry(8000,8000,200,200),material);water.rotation.x=-Math.PI/2;water.position.y=.2;water.renderOrder=1;scene.add(water);return {water,uniforms};
 }
 export function createWorld(scene,data,{arrivalTreads=false}={}){
-  scene.background=new T.Color(0x6e6d66);scene.fog=new T.Fog(0x6f6e66,110,900);
+  scene.background=new T.Color(0x3d322b);scene.fog=new T.Fog(0x3d322b,110,900);
   const sky=createSky(scene),rain=createCoastalRain(scene),water=createWater(scene),kit=new Kit(scene),lampSpots=[];
-  const hemi=new T.HemisphereLight(0x93928a,0x2a2e2a,.84);scene.add(hemi);const lighting={key:1.10,fill:1.0};
-  const sun=new T.DirectionalLight(0xffc18a,1.5);sun.position.set(-700,850,250);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-56,right:56,top:56,bottom:-56,near:24,far:300});sun.shadow.bias=-.00025;sun.shadow.normalBias=.06;sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;scene.add(sun,sun.target);const fill=new T.DirectionalLight(0x8a93a0,.55);fill.position.set(620,210,-480);scene.add(fill);const sunDir=new T.Vector3(-115,135,72).normalize(),sunRot=new T.Matrix4().lookAt(new T.Vector3(),sunDir.clone().negate(),new T.Vector3(0,1,0)),sunInv=sunRot.clone().invert(),sunPoint=new T.Vector3(),sunTexel=112/1536;let shadowAt=-Infinity,shadowX=NaN,shadowZ=NaN;
+  const hemi=new T.HemisphereLight(0x8e7c6c,0x282622,.86);scene.add(hemi);const lighting={key:1.10,fill:1.0};
+  const sun=new T.DirectionalLight(0xffc18a,1.5);sun.position.set(-700,850,250);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-56,right:56,top:56,bottom:-56,near:24,far:300});sun.shadow.bias=-.00025;sun.shadow.normalBias=.06;sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;scene.add(sun,sun.target);const fill=new T.DirectionalLight(0x767c84,.42);fill.position.set(620,210,-480);scene.add(fill);const sunDir=new T.Vector3(-115,135,72).normalize(),sunRot=new T.Matrix4().lookAt(new T.Vector3(),sunDir.clone().negate(),new T.Vector3(0,1,0)),sunInv=sunRot.clone().invert(),sunPoint=new T.Vector3(),sunTexel=112/1536;let shadowAt=-Infinity,shadowX=NaN,shadowZ=NaN;
   const terrainMesh=buildTerrain(scene,data.trees);const accessVertices=accessSurface(data.accessPaths,terrainHeight,TERRAIN),accessGeometry=surface(accessVertices),accessUV=[];for(let i=0;i<accessVertices.length;i+=3)accessUV.push(accessVertices[i]/2,accessVertices[i+2]/2);accessGeometry.setAttribute('uv',new T.Float32BufferAttribute(accessUV,2));const accessMesh=new T.Mesh(accessGeometry,new T.MeshStandardMaterial({color:0xb0a17a,map:grain,flatShading:true,roughness:.88,metalness:.02}));accessMesh.receiveShadow=true;scene.add(accessMesh);const wetCityGroup=buildRoads(scene,kit);for(const b of data.buildings){compileBuilding(kit,b,arrivalTreads);compilePieces(kit,cityForecourtPlan(b,groundHeight).pieces);}
   for(const t of data.trees)tree(kit,t.x,t.y,t.z,t.scale,t.kind,t.rotation);
   for(const r of data.rocks)kit.add('rock',r.x,r.y+r.s*.35,r.z,r.s,r.s*.7,r.s*.8,0x9da68e,r.r);
@@ -735,13 +737,13 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
     // rock/mud, and isolated tufts on the barren splat read as floating
     // spiders. Finite-difference slope approximates the shader's mask.
     const slopeT=Math.hypot(terrainHeight(x+1.2,z)-terrainHeight(x-1.2,z),terrainHeight(x,z+1.2)-terrainHeight(x,z-1.2))/2.4;
-    if(y<5||slopeT>.42||reservedPlace(x,z,.9)||settlementReserved(x,z,1.5)||accessReserved(data.accessPaths,x,z,1.3)||r.distance<r.width*.5+2||data.buildings.some(b=>Math.abs(x-b.x)<b.w*.5+3&&Math.abs(z-b.z)<b.d*.5+3))continue;
-    const s=.42+rng()*.45;
+    if(y<5||slopeT>.22||reservedPlace(x,z,.9)||settlementReserved(x,z,1.5)||accessReserved(data.accessPaths,x,z,1.3)||r.distance<r.width*.5+3.2||data.buildings.some(b=>Math.abs(x-b.x)<b.w*.5+3&&Math.abs(z-b.z)<b.d*.5+3))continue;
+    const s=.40+rng()*.38;
     for(let j=0;j<3;j++){
-      const a=j*2.4,x1=x+Math.cos(a)*.65,z1=z+Math.sin(a)*.65;
+      const a=j*2.4,x1=x+Math.cos(a)*.52,z1=z+Math.sin(a)*.52;
       const rotation=rng()*6;
       if(arrivalHouse&&entranceHeight(arrivalHouse,x1,z1)!==null)continue;
-      kit.add('tuft',x1,terrainHeight(x1,z1)-.015,z1,s,s,s,i%3?0x78864c:0xa2a66b,rotation,null,4);
+      kit.add('tuft',x1,terrainHeight(x1,z1)-.02,z1,s,s,s,i%3?0x4d5d38:0x616b3f,rotation,null,4);
     }
     if(i%5===0&&(!arrivalHouse||entranceHeight(arrivalHouse,x,z)===null))kit.add('rock',x,y+.22,z,.6,.38,.6,0x738657);
   }

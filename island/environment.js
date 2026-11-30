@@ -7,23 +7,23 @@ export function createEnvironment(renderer,scene){
  const w=1024,h=512,c=document.createElement('canvas');c.width=w;c.height=h;
  const x=c.getContext('2d');
  const g=x.createLinearGradient(0,0,0,h);
- g.addColorStop(0,'#182733');g.addColorStop(.26,'#354b58');g.addColorStop(.45,'#6d7a78');g.addColorStop(.50,'#a48364');g.addColorStop(.52,'#343730');g.addColorStop(.72,'#1e2421');g.addColorStop(1,'#0e1211');
+ g.addColorStop(0,'#141c24');g.addColorStop(.26,'#262e34');g.addColorStop(.45,'#443933');g.addColorStop(.50,'#5d4637');g.addColorStop(.52,'#262420');g.addColorStop(.72,'#181a18');g.addColorStop(1,'#0c0f0e');
  x.fillStyle=g;x.fillRect(0,0,w,h);
- // Layered silver-slate storm cloud streaks for crisp specular/glass/puddle reflections.
+ // Layered muted warm-umber storm cloud streaks so wet specular belongs to the dusk sky.
  for(let i=0;i<48;i++){
   const yy=h*(.04+Math.random()*.42),ww=w*(.10+Math.random()*.40),hh=3+Math.random()*16;
   const grd=x.createLinearGradient(0,yy-hh,0,yy+hh);
-  grd.addColorStop(0,'rgba(210,224,230,0)');grd.addColorStop(.5,`rgba(222,232,236,${.05+Math.random()*.12})`);grd.addColorStop(1,'rgba(210,224,230,0)');
+  grd.addColorStop(0,'rgba(168,142,120,0)');grd.addColorStop(.5,`rgba(176,146,120,${.04+Math.random()*.08})`);grd.addColorStop(1,'rgba(168,142,120,0)');
   x.fillStyle=grd;x.fillRect(w*Math.random()-ww*.5,yy-hh,ww,hh*2);
  }
- // Soft silver-warm storm sky break aligned to sunDir = (-115, 135, 72).normalize().
+ // Restrained warm storm sky break aligned to sunDir = (-115, 135, 72).normalize().
  const sx=w*.34,sy=h*.34,rad=x.createRadialGradient(sx,sy,0,sx,sy,200);
- rad.addColorStop(0,'rgba(255,206,154,.76)');rad.addColorStop(.22,'rgba(240,188,142,.40)');rad.addColorStop(.55,'rgba(172,178,174,.12)');rad.addColorStop(1,'rgba(172,178,174,0)');
+ rad.addColorStop(0,'rgba(228,170,118,.44)');rad.addColorStop(.24,'rgba(196,144,102,.24)');rad.addColorStop(.55,'rgba(112,96,86,.08)');rad.addColorStop(1,'rgba(112,96,86,0)');
  x.fillStyle=rad;x.fillRect(0,0,w,h);
  const tex=new T.CanvasTexture(c);tex.mapping=T.EquirectangularReflectionMapping;tex.colorSpace=T.SRGBColorSpace;tex.needsUpdate=true;
  const pmrem=new T.PMREMGenerator(renderer);pmrem.compileEquirectangularShader();
  const env=pmrem.fromEquirectangular(tex).texture;
- scene.environment=env;scene.environmentIntensity=.76;
+ scene.environment=env;scene.environmentIntensity=.52;
  pmrem.dispose();tex.dispose();
  return env;
 }

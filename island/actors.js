@@ -5,7 +5,7 @@ import {ENEMY_ROLES,hearNoise,canSeePlayer,neighbourField,attackConnects} from '
 import * as T from '../vendor/three.module.js';
 import {clone} from '../vendor/utils/SkeletonUtils.js';
 import {loadGlb} from '../assets/load-glb.js';
-import {terrainHeight,groundHeight,clamp} from './data.js';
+import {terrainHeight,groundHeight,effectFloorHeight,clamp} from './data.js';
 import {walkableLine,createPathQueue} from './navigation.js';
 import {clearShot} from './simulation.js';
 import {stylizeModel} from './retro-materials.js';
@@ -36,7 +36,7 @@ export async function loadActors(scene,data,onProgress){
     // R47 grounding: a soft blob shadow travels with the infected (the rig
     // root tracks terrain height as it walks), sealing the feet to the ground
     // instead of the slight hover they read with no contact response.
-    root.add(model);root.add(contactShadow(1.55,1.55));sleepHiddenBranch(root);root.position.set(source.x,groundHeight(source.x,source.z),source.z);scene.add(root);
+    root.add(model);root.add(contactShadow(1.55,1.55));sleepHiddenBranch(root);root.position.set(source.x,effectFloorHeight(source.x,source.z,groundHeight(source.x,source.z)),source.z);scene.add(root);
     const mixer=new T.AnimationMixer(model),actions={};for(const clip of asset.animations)actions[clip.name]=mixer.clipAction(clip);
     const enemy={...source,role,variant:['ash witness','drowned dockworker','fever runner'][variant],lastKnown:null,sightTimer:0,seesPlayer:false,attackYaw:0,root,model,mixer,actions,state:'',cooldown:0,notice:0,alive:true,home:{x:source.x,z:source.z},hit:0,path:[],navTimer:0,attackTimer:0};setEnemyAction(enemy,'idle');enemy.action.time=(source.phase%1)*enemy.action.getClip().duration;enemies.push(enemy);
   }

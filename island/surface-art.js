@@ -57,8 +57,8 @@ export function installCoastalFog(){
  vec3 sunDir = vec3(-0.5999, 0.7042, 0.3756);
  float sunAmt = max(dot(fdir, sunDir), 0.0);
  vec3 fc = fogColor;
- fc = mix(fc, fogColor * vec3(1.10, 1.08, 1.05) + vec3(0.05, 0.05, 0.04), pow(sunAmt, 5.0) * 0.36);
- fc = mix(fc, fc * vec3(0.84, 0.90, 0.96), clamp(-fdir.y * 1.8, 0.0, 1.0) * 0.25);
+ fc = mix(fc, fogColor * vec3(0.76, 0.72, 0.70), smoothstep(0.02, 0.28, max(fdir.y, 0.0)) * 0.55);
+ fc += vec3(0.11, 0.068, 0.036) * pow(sunAmt, 4.0) * 0.32;
  gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, fogAmt);
 #endif`;
 }
@@ -74,6 +74,32 @@ export const lampUniforms={
  colorInt:{value:Array.from({length:12},()=>new T.Vector3(0,0,0))},
  count:{value:0},
 };
+// R60 ground-shader analytic contact occlusion: nearest-8 live actors packed
+// into shared uniforms so wet streets and terrain suppress diffuse, lamp pools,
+// and glossy planar reflections directly beneath boots and legs.
+export const contactCasterUniforms={
+ casters:{value:Array.from({length:8},()=>new T.Vector4(0,-999,0,0))},
+ count:{value:0},
+};
+export function updateContactCasters(enemies,camPos){
+ if(!enemies||!enemies.length||!camPos){contactCasterUniforms.count.value=0;return;}
+ const near=[];
+ for(let i=0;i<enemies.length;i++){
+  const e=enemies[i];
+  if(!e||!e.alive||!e.root?.visible)continue;
+  const p=e.root.position;
+  const dx=p.x-camPos.x,dz=p.z-camPos.z,d2=dx*dx+dz*dz;
+  if(d2<3600)near.push({x:p.x,y:p.y,z:p.z,d2});
+ }
+ near.sort((a,b)=>a.d2-b.d2);
+ const n=Math.min(near.length,8);
+ for(let i=0;i<8;i++){
+  const u=contactCasterUniforms.casters.value[i];
+  if(i<n){u.set(near[i].x,near[i].y,near[i].z,1.);}
+  else{u.set(0,-999,0,0);}
+ }
+ contactCasterUniforms.count.value=n;
+}
 export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  const physical=shader.fragmentShader.includes('roughnessmap_fragment');
  shader.vertexShader='attribute float artSlope;attribute float artLitter;varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;\n'+shader.vertexShader;
@@ -84,10 +110,13 @@ export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  shader.uniforms.uLampPosRad=lampUniforms.posRad;
  shader.uniforms.uLampColorInt=lampUniforms.colorInt;
  shader.uniforms.uLampCount=lampUniforms.count;
+ shader.uniforms.uContactCasters=contactCasterUniforms.casters;
+ shader.uniforms.uContactCount=contactCasterUniforms.count;
  shader.uniforms.uGroundAlbedo={value:groundAtlas.albedo};
  shader.uniforms.uGroundNormal={value:groundAtlas.normal};
  attachDetailUniforms(shader);
  shader.fragmentShader=`uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
+uniform vec4 uContactCasters[8];uniform int uContactCount;
 varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;
  uniform vec4 artRoadSegments[${segments.length}];
  uniform vec4 artRoadPaint[${segments.length}];
@@ -114,12 +143,27 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  soil=mix(soil,${rgb(0x42583f)},smoothstep(.55,.85,artField(land*.017+2.9))*.30);
  soil*=.92+tuft*.14;
  soil*=.94+artNoise(land*.63)*.10;soil*=1.+(artNoise(vec2(land.x*2.6,land.y*.36))-.5)*.10;
- // R50 splat feathering: slope-space smoothsteps compress to razor edges in
- // world space on fast banks — the MS-Paint cutout look. Wider bands plus
- // stronger noise warp break the contour into a painterly feathered edge.
- float seamWarp=(artField(land*.06+5.3)-.5)*.11+(artNoise(land*.41)-.5)*.045;
- float microW=(artNoise(land*1.45)-.5)*.16;
- float exposed=smoothstep(.015,.21,vSlope+(field-.5)*.085+seamWarp+microW);
+ // R50/R60 splat feathering: widen slope band + stronger noise warp and add a
+ // large-scale muted olive-ochre meadow tint to break up two-tone camo blobs.
+ float meadowOchre=smoothstep(.38,.78,artField(land*.024+11.3));
+ soil=mix(soil,${rgb(0x635b3a)},meadowOchre*.26);
+ float artAsphalt=0.,roadVerge=0.,roadNear=0.,rd=9999.,rw=0.;vec3 rc=vec3(0.);
+ if(vGround.x<110.&&${roadBounds}){
+  for(int i=0;i<artRoadCount;i++){
+   vec4 segment=artRoadSegments[i];vec2 a=segment.xy,ab=segment.zw-a;
+   float t=clamp(dot(land-a,ab)/dot(ab,ab),0.,1.);
+   float d=length(land-a-ab*t);
+   if(d<rd){rd=d;vec4 paint=artRoadPaint[i];rw=paint.w;rc=paint.rgb;}
+  }
+  float edge=(artNoise(land*1.7)-.5)*.28+(artField(land*.32)-.5)*.45;
+  artRoad=1.-smoothstep(rw-.08,rw+.16,rd+edge*.32);
+  artAsphalt=artRoad;
+  roadVerge=(1.-smoothstep(rw-.06,rw+1.75,rd+edge*1.35))*(1.-artRoad);
+  roadNear=1.-smoothstep(rw+.5,rw+6.5,rd);
+ }
+ float seamWarp=(artField(land*.06+5.3)-.5)*.16+(artNoise(land*.41)-.5)*.07;
+ float microW=(artNoise(land*1.45)-.5)*.18;
+ float exposed=smoothstep(.045,.34,vSlope+(field-.5)*.13+seamWarp+microW)*(1.-roadNear*.82);
  // R46 band-limiting: when the strata phase changes faster than ~1 cycle per
  // pixel the sine aliases into herringbone moire on steep cuts. Attenuate the
  // amplitude toward zero as fwidth(phase) approaches Nyquist instead — the
@@ -133,41 +177,36 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  vec3 sand=mix(${rgb(0x4d5752)},${rgb(0x7a7e72)},smoothstep(.2,3.6,vGround.y))*(.93+tuft*.12);
  soil=mix(soil,sand,shore*(1.-exposed*.5));
  float umber=smoothstep(.46,.94,artField(land*.019+4.2)+(artNoise(land*.31)-.5)*.14+(artNoise(land*1.3+2.7)-.5)*.22);
- soil=mix(soil,${rgb(0x5a4a33)},umber*.42*(1.-exposed*.35)*(1.-shore));
+ soil=mix(soil,${rgb(0x5a4a33)},umber*.34*(1.-exposed*.35)*(1.-shore)*(1.-roadNear*.80));
  diffuseColor.rgb=mix(diffuseColor.rgb,soil,.86);
- float artAsphalt=0.;
- if(vGround.x<110.&&${roadBounds}){float rd=9999.;float rw=0.;vec3 rc=vec3(0.);
- for(int i=0;i<artRoadCount;i++){
-   vec4 segment=artRoadSegments[i];vec2 a=segment.xy,ab=segment.zw-a;
-   float t=clamp(dot(land-a,ab)/dot(ab,ab),0.,1.);
-   float d=length(land-a-ab*t);
-   if(d<rd){rd=d;vec4 paint=artRoadPaint[i];rw=paint.w;rc=paint.rgb;}
+ if(artRoad>.001||roadVerge>.001){
+  vec3 vergeCol=mix(${rgb(0x4a4c42)},${rgb(0x3a3b34)},artNoise(land*.62));
+  diffuseColor.rgb=mix(diffuseColor.rgb,vergeCol,roadVerge*.72);
+  float asphalt=artNoise(land*.16);
+  float roadPatch=smoothstep(.66,.84,asphalt);
+  float wheel=1.-smoothstep(.04,.13,abs(abs(rd/max(rw,.001))-.56));
+  float useMark=.72+.14*artNoise(land*.5)-roadPatch*.12-wheel*.18;
+  diffuseColor.rgb=mix(diffuseColor.rgb,rc*useMark,artRoad);
  }
- float edge=artNoise(land*1.7)*.16;float shoulder=1.-smoothstep(rw+.55,rw+.85,rd+edge);
- float paving=1.-smoothstep(rw-.07,rw+.07,rd+edge*.35);artRoad=paving;
- artAsphalt=paving;
- diffuseColor.rgb=mix(diffuseColor.rgb,${rgb(0x4c5448)},shoulder);
- float asphalt=artNoise(land*.16);
- float roadPatch=smoothstep(.70,.86,asphalt);
- float wheel=1.-smoothstep(.035,.11,abs(abs(rd/max(rw,.001))-.58));
- float useMark=.80+.13*artNoise(land*.5)-roadPatch*.09-wheel*.12;
- diffuseColor.rgb=mix(diffuseColor.rgb,rc*useMark,paving);}
  float artDist=length(cameraPosition-vGroundWorld);
  vec2 gRawUv=artDetailUv(vGroundWorld,artWorldNormal)*.5;
  vec2 gDx=dFdx(gRawUv)*.4375,gDy=dFdy(gRawUv)*.4375;
  vec2 gUv=clamp(fract(gRawUv),.015,.985);
- float gBiome=artField(land*.038+1.9);
- float gRole=(artRoad>.5||shore>.3||exposed>.35)?3.:(gBiome<.38?0.:gBiome>.74?2.:1.);
- vec2 gOff=vec2(mod(gRole,2.)*.5,floor(gRole/2.)*.5);
- vec2 gSample=gUv*.4375+vec2(.03125)+gOff;
+ // R60 seamless grass-detail atlas: exact 2-tap budget (zero binary gRole
+ // tile switch, zero SwiftShader bloat). Restores rich painterly olive-green
+ // meadow hue while keeping road/verge/rock transitions completely feathered.
+ vec2 gSample=gUv*.4375+vec2(.03125)+vec2(.5,0.);
  vec4 gAlbedo=textureGrad(uGroundAlbedo,gSample,gDx,gDy);
  vec4 gNormal=textureGrad(uGroundNormal,gSample,gDx,gDy);
- float atlasFade=(1.-artAsphalt*.7)*(1.-smoothstep(18.,58.,artDist));
- diffuseColor.rgb=mix(diffuseColor.rgb,gAlbedo.rgb,.40*atlasFade);
- float litterMask=smoothstep(.07,.62,vLitter+(artNoise(land*.53)-.5)*.40)*(1.-artRoad)*(1.-shore*.6)*(1.-exposed*.35);
+ float atlasFade=(1.-artAsphalt*.70)*(1.-smoothstep(18.,58.,artDist));
+ float grassAtlasMask=(1.-artAsphalt)*(1.-roadVerge*.78)*(1.-exposed*.70)*(1.-shore*.70);
+ diffuseColor.rgb=mix(diffuseColor.rgb,gAlbedo.rgb,.44*atlasFade*grassAtlasMask);
+ float gLum=dot(gAlbedo.rgb,vec3(.299,.587,.114));
+ diffuseColor.rgb*=mix(1.,.86+gLum*.32,.40*atlasFade*(1.-grassAtlasMask));
+ float litterMask=smoothstep(.07,.62,vLitter+(artNoise(land*.53)-.5)*.40)*(1.-artRoad)*(1.-roadNear*.75)*(1.-shore*.6)*(1.-exposed*.35);
  vec3 litterCol=mix(${rgb(0x453824)},${rgb(0x5d4c2e)},artNoise(land*.83));
  litterCol*=.86+artNoise(land*2.1)*.22+artNoise(land*.21)*.12;
- diffuseColor.rgb=mix(diffuseColor.rgb,litterCol,litterMask*.86);
+ diffuseColor.rgb=mix(diffuseColor.rgb,litterCol,litterMask*.82);
  vec2 gSlope=(gNormal.rg*2.-1.)*.52;
  artWorldNormal=artApplyDetail(artWorldNormal,vec4(gSlope*.5+.5,0.,0.),atlasFade);
  float artFade=1.-smoothstep(42.,70.,artDist);
@@ -176,26 +215,27 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  float artDetailStrength=artFade*mix(.42,.95,max(exposed,artRoad));
  artWorldNormal=artApplyDetail(artWorldNormal,artDetail,artDetailStrength);
  float artRough=clamp(.90+(artDetail.b-.5)*.16,.48,.99);artRough=mix(artRough,gNormal.a,.34*atlasFade);
- // R50: in a rainstorm the whole asphalt ribbon is damp — the old noise gate
- // left most of the rural road bone-dry. Baseline damp everywhere, patchy
- // deeper puddles on top.
- float wet=artAsphalt*clamp(.34+.86*smoothstep(.34,.62,artField(vGroundWorld.xz*.048)),0.,1.);
+ // R50/R60: rain-soaked rural asphalt with distinct damp baseline and dark
+ // reflective puddle pockets + damp roadside verge darkening.
+ vec2 rwWarp=vGroundWorld.xz+vec2(artField(vGroundWorld.xz*.04+.5)-.5,artField(vGroundWorld.xz*.04+3.7)-.5)*9.;
+ float rPuddleN=artField(rwWarp*.075)*.65+artNoise(vGroundWorld.xz*.26)*.35;
+ float wet=artAsphalt*clamp(.46+.74*smoothstep(.34,.62,rPuddleN),0.,1.);
  float wetSand=(1.-smoothstep(1.1,2.9,vGround.y))*(1.-artRoad);
- float artPuddle=clamp(wet+wetSand*.46,0.,1.);
+ float artPuddle=clamp(wet+roadVerge*.28+wetSand*.46,0.,1.);
  float dampSoil=smoothstep(.40,.74,artField(land*.071+7.31)+.22*artNoise(land*.29))*(1.-artRoad)*(1.-exposed*.15)*(1.-shore*.5);
  diffuseColor.rgb*=1.-dampSoil*.34;
  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.84,1.05,.88),dampSoil*.7);
  artRough=mix(artRough,.74,dampSoil*.30);
- diffuseColor.rgb*=1.-wet*.38-wetSand*.12;
+ diffuseColor.rgb*=1.-wet*.46-roadVerge*.14-wetSand*.12;
  artWorldNormal=mix(artWorldNormal,normalize(vGroundNormal),wet*.88);
- artRough=mix(artRough,.16,artPuddle*.82);
+ artRough=mix(artRough,.16,artPuddle*.84);
  float midPatch=artField(land*.107+2.71)+.3*artNoise(land*.41);
  diffuseColor.rgb*=.83+midPatch*.30;
  float wetRock=smoothstep(.38,.72,artField(land*.083+5.17)+.25*artNoise(land*.33))*exposed*(1.-artRoad);
  diffuseColor.rgb*=1.-wetRock*.40;
  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.88,.96,1.02),wetRock*.6);
  artRough=mix(artRough,.52,wetRock*.45);
- artRough=clamp(artRough+(midPatch-.62)*.20,.30,.99);
+ artRough=clamp(artRough+(midPatch-.62)*.20,.18,.99);
  diffuseColor.rgb*=.92+artDetail.a*.12;
  `);
  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
@@ -204,9 +244,22 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  shader.fragmentShader=shader.fragmentShader.replace(outTarget,`${outTarget}
   vec3 artV=normalize(vViewPosition);
   vec3 smoothViewN=normalize((viewMatrix*vec4(normalize(vGroundNormal),0.)).xyz);
-  float artFres=pow(1.-saturate(dot(smoothViewN,artV)),4.5);
-  float artFresFade=1.-smoothstep(28.,85.,artDist);
-  outgoingLight+=vec3(.38,.38,.34)*artFres*artPuddle*.17*artFresFade;
+  float artFres=pow(1.-saturate(dot(smoothViewN,artV)),4.0);
+  float artFresFade=1.-smoothstep(30.,95.,artDist);
+  outgoingLight+=vec3(.44,.35,.27)*artFres*artPuddle*.24*artFresFade;
+ {
+  float tContactAO=1.;
+  for(int ci=0;ci<4;ci++){
+   if(ci>=uContactCount)break;
+   vec4 cc=uContactCasters[ci];
+   if(abs(vGroundWorld.y-cc.y)>1.35)continue;
+   vec2 cd=vGroundWorld.xz-cc.xz;
+   float r2=dot(cd,cd);
+   float occ=clamp(exp(-r2/.18)*.84+exp(-r2/1.35)*.34,0.,.88)*cc.w;
+   tContactAO*=1.-occ;
+  }
+  outgoingLight*=tContactAO;
+ }
  {
   float lampWet=saturate(artRoad*.85+artPuddle*1.2+wetSand*.4);
   vec3 lampDiffuse=vec3(0.),lampSpec=vec3(0.);
@@ -596,24 +649,25 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
   shader.fragmentShader=shader.fragmentShader.replace(archOutTarget,`${archOutTarget}
    vec3 artV=normalize(vViewPosition);
    float artFres=pow(1.-saturate(dot(normal,artV)),3.4);
-   // R48 shared analytic streetlamps on props/architecture: container walls,
-   // crate stacks and building faces beside a lit pole now catch its amber
-   // pool. Diffuse-only loop for cost — the wet-specular streak stays a
-   // ground effect; height-compensated falloff matches the terrain.
+   // R48/R60 shared analytic streetlamps on props/architecture: softened
+   // horizontal falloff + wrapped diffuse so poles, crates, barrels and
+   // containers beside a lit streetlamp visibly catch warm amber spill.
    {
     vec3 aLampD=vec3(0.);
     for(int li=0;li<12;li++){
      if(li>=uLampCount)break;
      vec3 lp=uLampPosRad[li].xyz;float lr=uLampPosRad[li].w;
      vec3 ld=lp-vArtWorld;
-     float d2=dot(ld.xz,ld.xz)+36.;float d=sqrt(d2);
+     float d2=dot(ld.xz,ld.xz)*.55+10.;float d=sqrt(d2);
      float dr=saturate(1.-pow(d/lr,4.));float atten=dr*dr/(d2+1.);
      if(atten<.0004)continue;
      vec3 ldir=ld/max(d,.001);
-     float ndl=saturate(dot(artWorldNormal,ldir));
+     float ndl=clamp(dot(artWorldNormal,ldir)*.68+.32,0.,1.);
      aLampD+=uLampColorInt[li]*atten*ndl;
     }
-    outgoingLight+=aLampD*diffuseColor.rgb*.85;
+    vec3 aWarm=aLampD*diffuseColor.rgb*2.65;
+    float awMax=max(max(aWarm.r,aWarm.g),aWarm.b);
+    outgoingLight+=aWarm/(1.+awMax*.45);
    }
    if(!${physical}){
     vec3 artWorldV=normalize(cameraPosition-vArtWorld);
@@ -703,9 +757,9 @@ export function createWetCityMaterial(kind='road'){
  const isRoad=kind==='road';
  const material=new T.MeshStandardMaterial({
   color:isRoad?0x353b3e:0x7a807a,
-  roughness:isRoad?.62:.78,
+  roughness:isRoad?.64:.78,
   metalness:0,
-  envMapIntensity:isRoad?.88:.80,
+  envMapIntensity:isRoad?.56:.52,
  });
  material.userData.artDebug=artDetailDebug;
  const {minX:ox,minZ:oz}={minX:CITY_GROUND.originX,minZ:CITY_GROUND.originZ};
@@ -715,6 +769,8 @@ export function createWetCityMaterial(kind='road'){
   shader.uniforms.uLampPosRad=lampUniforms.posRad;
   shader.uniforms.uLampColorInt=lampUniforms.colorInt;
   shader.uniforms.uLampCount=lampUniforms.count;
+  shader.uniforms.uContactCasters=contactCasterUniforms.casters;
+  shader.uniforms.uContactCount=contactCasterUniforms.count;
   const set=isRoad?pbrTextures.asphalt:pbrTextures.concrete;
   shader.uniforms.uCityD=set.diff;
   shader.uniforms.uCityN=set.nor;
@@ -738,6 +794,7 @@ export function createWetCityMaterial(kind='road'){
 
   shader.fragmentShader=`uniform sampler2D uCityD,uCityN,uCityA,tRefl,tReflBlur;
 uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
+uniform vec4 uContactCasters[8];uniform int uContactCount;
 uniform float uReflTime,uReflEnabled;
 varying vec3 vWPos;
 varying vec3 vWNorm;
@@ -761,18 +818,20 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+shader.fragmentShader;
    float onNS=1.-smoothstep(6.2,7.6,abs(rx)),onEW=1.-smoothstep(6.2,7.6,abs(rz));
    float laneNS=max(1.-smoothstep(.20,.54,abs(abs(rx)-2.15)),1.-smoothstep(.20,.54,abs(abs(rx)-3.65)))*onNS;
    float laneEW=max(1.-smoothstep(.20,.54,abs(abs(rz)-2.15)),1.-smoothstep(.20,.54,abs(abs(rz)-3.65)))*onEW;
-   vec2 warp=wp+vec2(artField(wp*.045+.5)-.5,artField(wp*.045+3.7)-.5)*13.;
-   float basin=artField(warp*.078)*.62+artNoise(wp*.28)*.24+artNoise(wp*.72)*.14;
+   // R60 isotropic two-scale domain-warped puddles: breaks long horizontal
+   // smeared ribbons into organic rain pools with crisp micro-aggregate edges.
+   vec2 warp=wp+vec2(artField(wp*.052+.5)-.5,artField(wp*.052+3.7)-.5)*15.;
+   float basin=artField(warp*.105)*.58+artField(wp*.29+vec2(5.1,-2.3))*.28+artNoise(wp*.78)*.14;
    float tracks=clamp(max(laneNS,laneEW)*(.45+.55*artNoise(warp*.14)),0.,1.);
-   float curbNear=(1.-smoothstep(5.4,7.4,min(abs(rx),abs(rz))))*.09;
-   wDamp=wUp*smoothstep(.28,.54,basin+tracks*.10+curbNear);
-   wPuddle=wUp*smoothstep(.70,.86,basin+tracks*.10+curbNear);
+   float curbNear=(1.-smoothstep(5.4,7.4,min(abs(rx),abs(rz))))*.04;
+   wDamp=wUp*smoothstep(.24,.50,basin+tracks*.06+curbNear);
+   wPuddle=wUp*smoothstep(.54,.76,basin+tracks*.04+curbNear);
    diffuseColor.rgb*=mix(.70,.94,wear)*(.86+agg*.18-rep*.12)*mix(1.,pLum*1.48,.46);
-   diffuseColor.rgb*=1.-tracks*.16;
-   diffuseColor.rgb*=mix(1.,.66,wDamp)*mix(1.,.44,wPuddle);
-   wRough=clamp(.46+(pA.g-.5)*.82,.26,.96);
-   wRough=mix(wRough,clamp(.34+(pA.g-.5)*.45,.20,.58),wDamp);
-   wRough=mix(wRough,.11,wPuddle);
+   diffuseColor.rgb*=1.-tracks*.14;
+   diffuseColor.rgb*=mix(1.,.64,wDamp)*mix(1.,.46,wPuddle);
+   wRough=clamp(.48+(pA.g-.5)*.80,.28,.96);
+   wRough=mix(wRough,clamp(.36+(pA.g-.5)*.44,.22,.60),wDamp);
+   wRough=mix(wRough,.17,wPuddle);
    `:`
    vec2 slab=wp*.6;slab.x+=mod(floor(slab.y),2.)*.5;
    vec2 sf=fract(slab),saa=max(fwidth(slab),vec2(.012));
@@ -780,20 +839,20 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+shader.fragmentShader;
    float curbWear=(abs(rx)<8.25||abs(rz)<8.25)?.82:1.;
    float slabTilt=(artHash(floor(slab))-.5)*.14;
    float walkNoise=artField(wp*.088+vec2(4.1,1.7))*.58+artNoise(wp*.28)*.28+artNoise(wp*.68)*.14-slabTilt;
-   float curbPool=(abs(rx)<9.4||abs(rz)<9.4)?.09:0.;
+   float curbPool=(abs(rx)<9.4||abs(rz)<9.4)?.06:0.;
    wDamp=wUp*smoothstep(.30,.56,walkNoise+curbPool);
-   wPuddle=wUp*smoothstep(.74,.90,walkNoise+curbPool);
+   wPuddle=wUp*smoothstep(.66,.86,walkNoise+curbPool);
    diffuseColor.rgb*=mix(.84,1.,curbWear)*(.76+.12*artHash(floor(slab))-.22*joint)*mix(1.,pLum*1.44,.44);
    if(wUp<.5)diffuseColor.rgb*=.72;
    diffuseColor.rgb*=mix(1.,.74,wDamp)*mix(1.,.54,wPuddle);
    wRough=clamp(.64+(pA.g-.5)*.78,.32,.97);
    wRough=mix(wRough,clamp(.42+(pA.g-.5)*.46,.26,.68),wDamp);
-   wRough=mix(wRough,.14,wPuddle);
+   wRough=mix(wRough,.18,wPuddle);
    `}
-   wWorldN=artApplyDetail(wWorldN,pN,2.10*(1.-wPuddle*.78));
-   float ripFade=1.-smoothstep(18.,58.,wDist);
-   rSlope=wetRainSlope(wp,uReflTime)*wPuddle*ripFade*.065;
-   wWorldN=normalize(mix(wWorldN,vec3(-rSlope.x,1.,-rSlope.y),wPuddle*.92));
+   wWorldN=artApplyDetail(wWorldN,pN,2.10*(1.-wPuddle*.72));
+   float ripFade=1.-smoothstep(18.,52.,wDist);
+   rSlope=wetRainSlope(wp,uReflTime)*wPuddle*ripFade*.042;
+   wWorldN=normalize(mix(wWorldN,vec3(-rSlope.x,1.,-rSlope.y),wPuddle*.88));
    wN=wWorldN;
   `);
 
@@ -803,59 +862,83 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    normal=normalize((viewMatrix*vec4(wN,0.)).xyz);
   `);
+  shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+   // R60 luminance-preserving HDR specular glare compression: keeps wet
+   // aggregate sheen rich and storm-warm instead of blowing out cold white.
+   vec3 cSpec=reflectedLight.directSpecular;
+   float cSpecMax=max(max(cSpec.r,cSpec.g),cSpec.b);
+   reflectedLight.directSpecular=(cSpec/(1.+cSpecMax*1.65))*vec3(1.,.86,.72);
+   vec3 cIndSpec=reflectedLight.indirectSpecular;
+   float cIndMax=max(max(cIndSpec.r,cIndSpec.g),cIndSpec.b);
+   reflectedLight.indirectSpecular=(cIndSpec/(1.+cIndMax*1.25))*vec3(.96,.88,.80);
+  `);
   const outTarget='vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';
   shader.fragmentShader=shader.fragmentShader.replace(outTarget,`${outTarget}
-   // R48: the harbor/city wet asphalt is where lamp streaks matter most — this
-   // surface is modular city mesh, not terrain, so it needs its own loop.
-   // Diffuse pools plus the wet-mirror streak, capped amber through ACES.
+   // R48/R60: harbor/city wet asphalt analytic streetlamp pools + wet amber
+   // streaks, clearly visible over the compressed storm sky reflection.
    {
     vec3 cLampD=vec3(0.),cLampS=vec3(0.);
     vec3 cVW=normalize(cameraPosition-vWPos);
-    float lampWet=saturate(wDamp*.7+wPuddle*1.3)*wUp;
+    float lampWet=saturate(wDamp*.75+wPuddle*1.35)*wUp;
     for(int li=0;li<12;li++){
      if(li>=uLampCount)break;
      vec3 lp=uLampPosRad[li].xyz;float lr=uLampPosRad[li].w;
      vec3 ld=lp-vWPos;
-     float d2=dot(ld.xz,ld.xz)+36.;float d=sqrt(d2);
+     float d2=dot(ld.xz,ld.xz)+22.;float d=sqrt(d2);
      float dr=saturate(1.-pow(d/lr,4.));float atten=dr*dr/(d2+1.);
      if(atten<.0004)continue;
      vec3 ldir=ld/max(d,.001);
      float ndl=saturate(dot(wN,ldir));
      cLampD+=uLampColorInt[li]*atten*ndl;
      vec3 lh=normalize(cVW+ldir);
-     float lsp=pow(saturate(dot(wN,lh)),mix(24.,120.,1.-wRough));
-     cLampS+=uLampColorInt[li]*min(atten*lsp,1.5)*lampWet;
+     float lsp=pow(saturate(dot(wN,lh)),mix(22.,96.,1.-wRough));
+     cLampS+=uLampColorInt[li]*min(atten*lsp,1.55)*lampWet;
     }
-    outgoingLight+=cLampD*diffuseColor.rgb*.85;
-    outgoingLight+=cLampS*vec3(1.,.80,.52)*.9;
+    outgoingLight+=cLampD*diffuseColor.rgb*1.05;
+    outgoingLight+=cLampS*vec3(1.,.76,.46)*1.05;
    }
    if(uArtDebug>.5&&uArtDebug<1.5)outgoingLight=wN*.5+.5;
    else if(uArtDebug>1.5&&uArtDebug<2.5)outgoingLight=vec3(pow(clamp(wRough,0.,1.),2.2));
   `);
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+   float cContactAO=1.;
+   for(int ci=0;ci<4;ci++){
+    if(ci>=uContactCount)break;
+    vec4 cc=uContactCasters[ci];
+    if(abs(vWPos.y-cc.y)>1.35)continue;
+    vec2 cd=vWPos.xz-cc.xz;
+    float r2=dot(cd,cd);
+    float occ=clamp(exp(-r2/.18)*.86+exp(-r2/1.35)*.38,0.,.88)*cc.w;
+    cContactAO*=1.-occ;
+   }
    if(wUp>.5&&uReflEnabled>.5&&uArtDebug<.5){
     vec2 ruv=vReflUv.xy/max(vReflUv.w,1e-4);
-    vec2 gJit=(wN.xz)*(0.046*wPuddle+0.014);
+    vec2 gJit=(wN.xz)*(0.036*wPuddle+0.012);
     vec2 uvSharp=clamp(ruv+gJit,0.002,0.998);
     vec2 uvBlur=clamp(ruv+gJit*0.45,0.002,0.998);
     vec2 aa=vec2(.0018,.0030);
     vec3 rSharp=(texture2D(tRefl,clamp(uvSharp+vec2(aa.x,aa.y),0.002,0.998)).rgb+texture2D(tRefl,clamp(uvSharp+vec2(-aa.x,aa.y),0.002,0.998)).rgb+texture2D(tRefl,clamp(uvSharp+vec2(aa.x,-aa.y),0.002,0.998)).rgb+texture2D(tRefl,clamp(uvSharp+vec2(-aa.x,-aa.y),0.002,0.998)).rgb)*.25;
     vec3 rBlur=texture2D(tReflBlur,uvBlur).rgb;
-    vec3 rCol=mix(rBlur,rSharp,smoothstep(.35,.90,wPuddle)*.58);
+    vec3 rCol=mix(rBlur,rSharp,smoothstep(.30,.85,wPuddle)*.62);
+    rCol*=vec3(.94,.88,.82);
+    float rPeak=max(max(rCol.r,rCol.g),rCol.b);
+    rCol=rCol/(1.+rPeak*.65);
     vec3 rV=normalize(vViewPosition);
     float NoV=clamp(dot(normal,rV),0.,1.);
-    float fres=0.06+0.94*pow(1.-NoV,3.2);
+    float fres=0.04+0.56*pow(1.-NoV,3.6);
     float dFade=1.-smoothstep(90.,240.,wDist);
-    float reflAmt=mix(${isRoad?'.12':'.06'},${isRoad?'.82':'.72'},wPuddle)*mix(.32,1.,fres)*dFade;
-    reflAmt*=.52+.48*artField(wp*.53+1.7);
-    outgoingLight=outgoingLight*(1.-reflAmt*.48)+rCol*reflAmt;
+    float reflAmt=mix(${isRoad?'.08':'.04'},${isRoad?'.68':'.58'},wPuddle)*mix(.28,1.,fres)*dFade;
+    reflAmt*=.48+.52*artField(wp*.53+1.7);
+    reflAmt*=mix(1.,cContactAO,.94);
+    outgoingLight=outgoingLight*(1.-reflAmt*.46)+rCol*reflAmt*cContactAO;
    }
+   outgoingLight*=cContactAO;
    #include <opaque_fragment>
    if(uArtDebug>.5&&uArtDebug<1.5)gl_FragColor=vec4(wN*.5+.5,1.);
    else if(uArtDebug>1.5&&uArtDebug<2.5)gl_FragColor=vec4(vec3(clamp(wRough,0.,1.)),1.);
   `);
  };
- material.customProgramCacheKey=()=>`blackwater-wet-city-${kind}-v1`;
+ material.customProgramCacheKey=()=>`blackwater-wet-city-${kind}-v2`;
  return material;
 }
 

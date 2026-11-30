@@ -6,24 +6,24 @@ import {accessReserved} from './access-plan.js';
 
 function fernGeometry(){
  const points=[],tri=(a,b,c)=>points.push(...a,...b,...c,...c,...b,...a);
- for(let j=0;j<11;j++){
-  const a=j*2.39996,dx=Math.cos(a),dz=Math.sin(a),length=.68+(j%3)*.09;
-  // Narrow blades that arch out then droop: half the old paddle width,
-  // and the frond tip falls back toward the ground like real forest ferns.
-  const at=(t,side=0)=>[dx*t*length-dz*side,Math.sin(t*2.6)*.40*(1-t*.28),dz*t*length+dx*side];
-  for(let s=1;s<=5;s++){const t=s*.16,w=.085*(1-t)+.018;for(const side of [-1,1])tri(at(t-.11),at(t+.1,side*w),at(t+.14));}
-  tri(at(.75,-.018),at(1.05),at(.75,.018));
+ for(let j=0;j<9;j++){
+  const a=j*2.39996,dx=Math.cos(a),dz=Math.sin(a),length=.46+(j%3)*.07;
+  // R60 fuller compact fern fronds with wider leaf silhouette so ground cover
+  // reads as lush coastal foliage instead of thin radiating spider legs.
+  const at=(t,side=0)=>[dx*t*length-dz*side,Math.sin(t*2.45)*.32*(1-t*.22),dz*t*length+dx*side];
+  for(let s=1;s<=4;s++){const t=s*.19,w=.135*(1-t*.75)+.028;for(const side of [-1,1])tri(at(t-.13),at(t+.10,side*w),at(t+.16));}
+  tri(at(.72,-.024),at(1.02),at(.72,.024));
  }
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.computeVertexNormals();return g;
 }
 
 function tuftGeometry(){
- // Grass tufts: many thin short blades that arch outward instead of a few
- // tall vertical paddles — the old silhouette read as agave, not grass.
+ // R60 grass clumps: compact upright clustered blades with tight root spread
+ // (never wide flat radiating spider legs) so tufts grow out of the meadow.
  const p=[];
- for(let i=0;i<12;i++){
-  const a=i*2.39996,dx=Math.cos(a),dz=Math.sin(a),r=(i%3)*.13,h=.30+(i%4)*.09,w=.042;
-  const lean=.30+(i%3)*.10;
+ for(let i=0;i<10;i++){
+  const a=i*2.39996,dx=Math.cos(a),dz=Math.sin(a),r=(i%3)*.035,h=.22+(i%4)*.06,w=.036;
+  const lean=.08+(i%3)*.05;
   const a0=[dx*r-dz*w,0,dz*r+dx*w],b=[dx*r+dz*w,0,dz*r-dx*w],c=[dx*(r+lean),h,dz*(r+lean)];
   p.push(...a0,...b,...c,...c,...b,...a0);
  }
@@ -33,14 +33,14 @@ function tuftGeometry(){
 export function coastalBotany(kit,data){
  kit.geometries.fern=fernGeometry();kit.geometries.tuft=tuftGeometry();const rng=random(26016);let count=0,shrubs=0,saplings=0,deadfall=0;
  const ground=(x,z,margin=.7)=>{const y=terrainHeight(x,z),r=roadAt(x,z);if(y<4||y>85||reservedPlace(x,z,margin)||settlementReserved(x,z,margin)||accessReserved(data.accessPaths||[],x,z,margin)||r.distance<r.width/2+1.6+margin)return null;
-  if(Math.abs(terrainHeight(x+.5,z)-terrainHeight(x-.5,z))>.65||Math.abs(terrainHeight(x,z+.5)-terrainHeight(x,z-.5))>.65)return null;
+  if(Math.abs(terrainHeight(x+.5,z)-terrainHeight(x-.5,z))>.34||Math.abs(terrainHeight(x,z+.5)-terrainHeight(x,z-.5))>.34)return null;
   if(data.buildings.some(b=>Math.abs(x-b.x)<b.w/2+3+margin&&Math.abs(z-b.z)<b.d/2+4+margin))return null;
   return y;
  };
  const plant=(x,z,s)=>{const y=ground(x,z);if(y===null)return;
   const minY=Math.min(y,terrainHeight(x+.55,z),terrainHeight(x-.55,z),terrainHeight(x,z+.55),terrainHeight(x,z-.55));
-  if(y-minY>.35)return;
-  kit.add('fern',x,minY-.06,z,s,s,s,[0x6a7444,0x7d7f4c,0x4e5e3f][count++%3],rng()*6.28,null,4);
+  if(y-minY>.20)return;
+  kit.add('fern',x,minY-.06,z,s,s,s,[0x495b35,0x5a683b,0x3d4f32][count++%3],rng()*6.28,null,4);
  };
  // Colonies follow actual canopy, with open trail edges and patchy gaps.
  // This is static instanced ground cover, not a per-frame particle carpet.
