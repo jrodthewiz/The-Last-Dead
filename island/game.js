@@ -33,7 +33,7 @@ import {createEnvironment, ENVIRONMENT_SEED} from './environment.js';
 import {lightingDefaults, streetlampResponse, wetSurfaceResponse} from './lighting-tuning.js';
 import {createPlanarReflection} from './planar-reflection.js';
 import {contactShadow} from './contact-shadow.js';
-import {loadActors,updateEnemies,damageEnemy,Soundscape,setEnemyAction,resetNavigation,cullActorViews} from './actors.js';
+import {loadActors,updateEnemies,damageEnemy,Soundscape,setEnemyAction,resetNavigation,cullActorViews,groundEnemyFeet} from './actors.js';
 import {freshState,readSave,writeSave,stepPlayer,supportHeight,viewCeiling,objective,allRelaysRestored,restoredRelayCount,restoreRelay,rayBox,clearShot} from './simulation.js';
 import {makeRifle} from './carbine.js';
 import {createFeedback} from './feedback.js';
@@ -335,7 +335,7 @@ function frame(now,draw=true){
 
     autosave+=dt;if(autosave>45){save();autosave=0;}if(state.health<=0&&mode==='playing')showOverlay('dead');
     uiElapsed+=dt;if(uiElapsed>.12){updateHUD();uiElapsed=0;}updateScavenging(dt);
-  }else if(mode==='flight'){flight.update(dt,raw,keys);for(const e of actors.enemies){e.root.visible=e.root.position.distanceToSquared(camera.position)<180*180;if(e.root.visible)e.mixer.update(dt);}
+  }else if(mode==='flight'){flight.update(dt,raw,keys);for(const e of actors.enemies){e.root.visible=e.root.position.distanceToSquared(camera.position)<180*180;if(e.root.visible){e.mixer.update(dt);if(e.alive)groundEnemyFeet(e,e.root.position.y);}}
   }else if(mode==='inspection'){inspection.update(dt,innerWidth,innerHeight);
   }else if(mode==='title'||mode==='loading'||(mode==='settings'&&settingsFrom==='title')){
     camera.position.set(-610+Math.sin(elapsed*.025)*16,155,550);camera.lookAt(-85,26,-45);camera.fov=58;camera.updateProjectionMatrix();
@@ -404,9 +404,14 @@ function createLightingReview(shopLamp){
       if(zombie&&actor){
         actor.x=zombie.x;
         actor.z=zombie.z;
-        actor.root.position.set(actor.x,grid.effectFloorAt(actor.x,actor.z),actor.z);
+        const floorY=grid.effectFloorAt(actor.x,actor.z);
+        actor.root.position.set(actor.x,floorY,actor.z);
         actor.root.rotation.y=zombie.yaw??0;
-        setEnemyAction(actor,zombie.walk?'walk':'idle');
+        if(zombie.run&&actor.actions.AshWitness_Run){
+          actor.state='run';
+          actor.action=actor.actions.AshWitness_Run;
+          actor.action.reset().setEffectiveWeight(1).play();
+        }else setEnemyAction(actor,zombie.run?'run':zombie.walk?'walk':'idle');
         if(actor.action){
           // A frozen review frame never advances the outgoing crossfade.
           for(const action of Object.values(actor.actions))if(action!==actor.action)action.stop();
@@ -414,6 +419,7 @@ function createLightingReview(shopLamp){
           actor.action.time=(zombie.animationTime??0)%actor.action.getClip().duration;
           actor.mixer.update(0);
         }
+        groundEnemyFeet(actor,floorY);
       }else if(actor){
         actor.x=rest.x;
         actor.z=rest.z;

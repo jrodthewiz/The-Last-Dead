@@ -492,12 +492,16 @@ export function paintStylizedEntity(material, mode = 'zombie') {
     shader.uniforms.uLampColorInt = lampUniforms.colorInt;
     shader.uniforms.uLampCount = lampUniforms.count;
 
-    // World-space position/normal varyings for the analytic lamp loop. Injected
-    // after fog_vertex so skinning/instancing transforms are already final.
-    shader.vertexShader = 'varying vec3 vEntWPos;\nvarying vec3 vEntWN;\n' + shader.vertexShader;
+    // World-space position/normal plus bind-pose height/position for crisp
+    // faceted directional lighting, streetlamp rim, and motion-locked boot &
+    // trouser weathering that never swims or shifts when a boot lifts.
+    // Injected after fog_vertex so skinning/instancing transforms are final.
+    shader.vertexShader = 'varying vec3 vEntWPos;\nvarying vec3 vEntWN;\nvarying float vEntRestY;\nvarying vec3 vEntRestP;\n' + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace(
       '#include <fog_vertex>',
       `#include <fog_vertex>
+vEntRestY = position.y;
+vEntRestP = position;
 #ifdef USE_INSTANCING
 vEntWPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
 vEntWN = normalize(mat3(modelMatrix) * (mat3(instanceMatrix) * objectNormal));
@@ -507,15 +511,28 @@ vEntWN = normalize(mat3(modelMatrix) * objectNormal);
 #endif`
     );
 
-    shader.fragmentShader = 'uniform vec4 uEntityParams;\nuniform vec3 uEntityRimColor;\nuniform float uStreetlampResponse;\nuniform vec4 uLampPosRad[12];\nuniform vec3 uLampColorInt[12];\nuniform int uLampCount;\nvarying vec3 vEntWPos;\nvarying vec3 vEntWN;\n' + shader.fragmentShader;
+    shader.fragmentShader = 'uniform vec4 uEntityParams;\nuniform vec3 uEntityRimColor;\nuniform float uStreetlampResponse;\nuniform vec4 uLampPosRad[12];\nuniform vec3 uLampColorInt[12];\nuniform int uLampCount;\nvarying vec3 vEntWPos;\nvarying vec3 vEntWN;\nvarying float vEntRestY;\nvarying vec3 vEntRestP;\nfloat entHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat entNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(entHash(i),entHash(i+vec2(1,0)),f.x),mix(entHash(i+vec2(0,1)),entHash(i+vec2(1,1)),f.x),f.y);}\n' + shader.fragmentShader;
 
-    // R47 albedo floor: linear values below ~0.04 collapse to pure black under
-    // ACES, erasing all interior detail on dark cloth. The floor keeps the
-    // horror-corpse palette while preserving fold/separation readability.
+    // R63 character material readability: bind-pose-locked worn scuffed leather
+    // boots and weathered dark charcoal-umber trousers with visible grime/fabric
+    // variation that stays readable even on shadowed folds.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
-diffuseColor.rgb = max(diffuseColor.rgb, vec3(.075));`
+float eIsZombie = step(.35, uEntityParams.x);
+float eBootMask = eIsZombie * (1. - smoothstep(.11, .21, vEntRestY));
+float eTrouserMask = eIsZombie * smoothstep(.13, .23, vEntRestY) * (1. - smoothstep(.86, 1.04, vEntRestY));
+float eClothGrain = entNoise(vEntRestP.xy * 18. + vEntRestP.zy * 14.) * .58 + entNoise(vEntRestP.xz * 36. + vEntRestP.y * 28.) * .42;
+float eGrime = entNoise(vEntRestP.xy * 7.5 + vEntRestP.zy * 6.2);
+diffuseColor.rgb *= mix(1., .80 + eClothGrain * .34 + (eGrime - .5) * .16, eIsZombie * .82);
+// Consistent worn scuffed dark-brown leather on BOTH planted and raised boots
+float eScuff = smoothstep(.52, .86, eClothGrain);
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.24, .16, .11) + vec3(.044, .028, .018) * eScuff, eBootMask * .92);
+// Weathered dark charcoal-umber trousers with readable fabric/mud variation
+float eCuffDamp = eIsZombie * smoothstep(.12, .18, vEntRestY) * (1. - smoothstep(.20, .38, vEntRestY));
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.58, .53, .47) + vec3(.026, .022, .018) * eGrime, eTrouserMask * .74);
+diffuseColor.rgb *= 1. - eCuffDamp * .14;
+diffuseColor.rgb = max(diffuseColor.rgb, vec3(.078, .072, .066));`
     );
     const outTarget = isPhysical
       ? 'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;'
@@ -525,22 +542,24 @@ diffuseColor.rgb = max(diffuseColor.rgb, vec3(.075));`
       outTarget,
       `${outTarget}
 vec3 eV = normalize(vViewPosition);
-vec3 eWN = normalize(vEntWN);
-// Hemisphere sky/ground fill — storm-cloud ambient from above, dark olive
-// bounce from below. Restrained so warm streetlamp key light contrasts cleanly
-// against the cool shadowed side without crushing folds to black.
-vec3 eHemi = mix(vec3(.036,.042,.040), vec3(.088,.098,.112), eWN.y * .5 + .5);
-outgoingLight += eHemi * diffuseColor.rgb * 1.75;
+vec3 eVW = normalize(cameraPosition - vEntWPos);
+// R63 true world-space flat facet normal: restores crisp low-poly sculptural
+// planes on trousers, creases, and boots instead of smooth vertex mush.
+vec3 eCross = cross(dFdx(vEntWPos), dFdy(vEntWPos));
+vec3 eWN = dot(eCross, eCross) > 1e-10 ? normalize(eCross) : normalize(vEntWN);
+if (dot(eWN, eVW) < 0.) eWN = -eWN;
+// Cool coastal storm sky fill vs subtle warm damp-asphalt bounce: preserves
+// clear faceted fold & grime detail on shadowed dark trousers (zero black crush).
+vec3 eHemi = mix(vec3(.072, .066, .060), vec3(.142, .148, .160), eWN.y * .5 + .5);
+float eShadowFacet = .78 + .42 * clamp(dot(eWN, normalize(vec3(-.38, .68, .62))) * .5 + .5, 0., 1.);
+outgoingLight += eHemi * diffuseColor.rgb * 1.68 * eShadowFacet;
 #if NUM_DIR_LIGHTS > 0
 vec3 eL = normalize(directionalLights[0].direction);
 float eWrap = saturate(dot(normal, eL) * .5 + .5);
 outgoingLight += directionalLights[0].color * diffuseColor.rgb * eWrap * uEntityParams.x * .34;
-// R47 rim correction: the broad pow-2.8 fresnel read as neon edging on dark
-// trousers. Tight grazing-only rim at reduced weight — cloth edge separation
-// without the glow.
-float eFres = pow(1. - saturate(dot(normal, eV)), 4.5);
-float eRimMask = mix(.45, 1., saturate(dot(normal, eL) * .5 + .5));
-outgoingLight += uEntityRimColor * eFres * eRimMask * uEntityParams.y * .26;
+float eFres = pow(1. - saturate(dot(normal, eV)), 4.0);
+float eRimMask = mix(.42, 1., saturate(dot(normal, eL) * .5 + .5));
+outgoingLight += uEntityRimColor * eFres * eRimMask * uEntityParams.y * .24;
 if (uEntityParams.z > .01) {
  vec3 eH = normalize(eV + eL);
  float eSpec = pow(saturate(dot(normal, eH)), mix(12., 56., 1. - uEntityParams.w));
@@ -548,12 +567,10 @@ if (uEntityParams.z > .01) {
  outgoingLight += directionalLights[0].color * vec3(.84, .90, .92) * eBand * uEntityParams.z * (.25 + .75 * saturate(dot(normal, eL)));
 }
 #endif
-// R48/R60 shared analytic streetlamps: softened horizontal falloff + wrapped
-// warm diffuse + bounded lamp-facing amber grazing rim so characters standing
-// beside a lit harbor pole unmistakably sit inside its warm pool.
+// R63 directional streetlamp key + warm amber grazing rim: crisp lit-vs-shadow
+// split across faceted trousers & worn leather boots.
 {
  vec3 lampD = vec3(0.), lampS = vec3(0.), lampR = vec3(0.);
- vec3 eVW = normalize(cameraPosition - vEntWPos);
  for (int li = 0; li < 12; li++) {
   if (li >= uLampCount) break;
   vec3 lp = uLampPosRad[li].xyz; float lr = uLampPosRad[li].w;
@@ -562,26 +579,28 @@ if (uEntityParams.z > .01) {
   float dr = saturate(1. - pow(d / lr, 4.)); float atten = dr * dr / (d2 + 1.);
   if (atten < .0004) continue;
   vec3 ldir = mix(ld / max(d, .001), normalize(ld + vec3(0., .0001, 0.)), uStreetlampResponse);
-  float ndl = clamp(dot(eWN, ldir) * mix(.72, .60, uStreetlampResponse) + mix(.28, .40, uStreetlampResponse), 0., 1.);
-  lampD += uLampColorInt[li] * atten * ndl * mix(3.8, 4.6, uStreetlampResponse);
+  float ndlRaw = dot(eWN, ldir);
+  float ndl = pow(saturate(ndlRaw * .84 + .16), 1.18);
+  lampD += uLampColorInt[li] * atten * ndl * mix(3.9, 4.9, uStreetlampResponse);
   vec3 lh = normalize(eVW + ldir);
-  float lsp = pow(saturate(dot(eWN, lh)), 28.);
-  lampS += uLampColorInt[li] * min(atten * lsp, 1.2);
-  float rimMask = smoothstep(-.15, .55, dot(eWN, ldir));
-  float lRim = pow(1. - saturate(dot(eWN, eVW)), mix(2.8, 3.4, uStreetlampResponse)) * rimMask;
+  float bootGloss = mix(22., 52., eBootMask);
+  float lsp = pow(saturate(dot(eWN, lh)), bootGloss) * mix(1., 1.65, eBootMask);
+  lampS += uLampColorInt[li] * min(atten * lsp, 1.25);
+  float rimMask = smoothstep(-.08, .55, ndlRaw);
+  float lRim = pow(1. - saturate(dot(eWN, eVW)), mix(2.5, 2.75, uStreetlampResponse)) * rimMask;
   lampR += uLampColorInt[li] * atten * lRim;
  }
- vec3 warmDiff = lampD * diffuseColor.rgb * 1.15;
+ vec3 warmDiff = lampD * diffuseColor.rgb * 1.24;
  float wdMax = max(max(warmDiff.r, warmDiff.g), warmDiff.b);
- outgoingLight += warmDiff / (1. + wdMax * .45);
- vec3 warmRim = lampR * vec3(1.0, .58, .22) + lampS * .18;
+ outgoingLight += warmDiff / (1. + wdMax * .42);
+ vec3 warmRim = lampR * vec3(1.0, .58, .18) * 1.38 + lampS * vec3(1.0, .72, .38) * mix(.16, .24, eBootMask);
  float wrMax = max(max(warmRim.r, warmRim.g), warmRim.b);
- outgoingLight += (warmRim / (1. + wrMax * .85)) * mix(.58, .49, uStreetlampResponse);
+ outgoingLight += (warmRim / (1. + wrMax * .80)) * mix(.64, .60, uStreetlampResponse);
 }`
     );
   };
 
-  const suffix = isPhysical ? '-stylized-entity-std-v2' : '-stylized-entity-lambert-v2';
+  const suffix = isPhysical ? '-stylized-entity-std-v5' : '-stylized-entity-lambert-v5';
   material.customProgramCacheKey = () => previousKey() + suffix;
   material.needsUpdate = true;
   return material;

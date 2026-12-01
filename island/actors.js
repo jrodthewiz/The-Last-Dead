@@ -12,6 +12,127 @@ import {stylizeModel} from './retro-materials.js';
 import {createParkedVehicleBatches} from './parked-vehicle-batches.js';
 import {contactShadow} from './contact-shadow.js';
 
+const _footA=new T.Vector3(),_footB=new T.Vector3(),_footV=new T.Vector3();
+
+function findFootNodes(model){
+  const lFoot=model.getObjectByName('LeftFoot')||model.getObjectByName('mixamorigLeftFoot');
+  const lToe=model.getObjectByName('LeftToeBase')||model.getObjectByName('mixamorigLeftToeBase');
+  const rFoot=model.getObjectByName('RightFoot')||model.getObjectByName('mixamorigRightFoot');
+  const rToe=model.getObjectByName('RightToeBase')||model.getObjectByName('mixamorigRightToeBase');
+  return lFoot&&rFoot?{lFoot,lToe:lToe||lFoot,rFoot,rToe:rToe||rFoot}:null;
+}
+
+// Measure each variant's actual skinned lowest boot vertices per locomotion
+// clip (Idle, Shuffle, Chase, Run) once at template load time. Per-clip
+// planted-phase calibration ensures Shuffle/Idle remove hover gaps cleanly to
+// ~0mm while Run/Chase never over-drive rotating ankles into the road.
+function calibrateFootOffsets(asset,bounds,scale){
+  const probe=clone(asset.scene);
+  probe.scale.setScalar(scale);
+  probe.position.set(-(bounds.min.x+bounds.max.x)*scale/2,-bounds.min.y*scale,-(bounds.min.z+bounds.max.z)*scale/2);
+  const nodes=findFootNodes(probe);
+  const fallback={footOff:.13*scale,toeOff:.05*scale};
+  if(!nodes)return {byClip:{},fallback};
+  const skinned=[];
+  probe.traverse(o=>{if(o.isSkinnedMesh)skinned.push(o);});
+  const rFootP=new T.Vector3(),rToeP=new T.Vector3();
+  const samplePose=(footList,toeList)=>{
+    probe.updateMatrixWorld(true);
+    nodes.lFoot.getWorldPosition(_footA);
+    nodes.lToe.getWorldPosition(_footB);
+    nodes.rFoot.getWorldPosition(rFootP);
+    nodes.rToe.getWorldPosition(rToeP);
+    let minL=Infinity,minR=Infinity;
+    for(const sm of skinned){
+      sm.skeleton.update();
+      const count=sm.geometry.attributes.position.count;
+      for(let i=0;i<count;i++){
+        sm.getVertexPosition(i,_footV).applyMatrix4(sm.matrixWorld);
+        if(_footV.y>.48)continue;
+        const dL=(_footV.x-_footA.x)**2+(_footV.z-_footA.z)**2;
+        const dR=(_footV.x-rFootP.x)**2+(_footV.z-rFootP.z)**2;
+        if(dL<=dR){if(dL<.12&&_footV.y<minL)minL=_footV.y;}
+        else{if(dR<.12&&_footV.y<minR)minR=_footV.y;}
+      }
+    }
+    // Use the lower (stance) boot on each frame so mid-air ankle tilt does not bias calibration.
+    const stanceL=Number.isFinite(minL)&&minL<=minR+.012;
+    const stanceR=Number.isFinite(minR)&&minR<=minL+.012;
+    if(stanceL&&minL<.08){footList.push(_footA.y-minL);toeList.push(_footB.y-minL);}
+    if(stanceR&&minR<.08){footList.push(rFootP.y-minR);toeList.push(rToeP.y-minR);}
+  };
+  const pickOff=(arr,lo,hi,def)=>{
+    if(!arr.length)return def;
+    arr.sort((a,b)=>a-b);
+    // 70th percentile of stance-boot offsets tracks flat & toe-off cleanly without sinking.
+    const v=arr[Math.min(arr.length-1,Math.floor(arr.length*.7))];
+    return clamp(v,lo,hi);
+  };
+  const restF=[],restT=[];
+  samplePose(restF,restT);
+  const baseCal={
+    footOff:pickOff(restF,.09*scale,.26*scale,fallback.footOff),
+    toeOff:pickOff(restT,.032*scale,.18*scale,fallback.toeOff),
+  };
+  const byClip={};
+  const mixer=new T.AnimationMixer(probe);
+  for(const clip of asset.animations.filter(c=>/Idle|Shuffle|Chase|Run/i.test(c.name))){
+    const act=mixer.clipAction(clip);
+    act.reset().setEffectiveWeight(1).play();
+    const fArr=[],tArr=[];
+    const steps=10;
+    for(let s=0;s<steps;s++){
+      act.time=(s/steps)*clip.duration;
+      mixer.update(0);
+      samplePose(fArr,tArr);
+    }
+    act.stop();
+    byClip[clip.name]={
+      footOff:pickOff(fArr,.09*scale,.26*scale,baseCal.footOff),
+      toeOff:pickOff(tArr,.032*scale,.18*scale,baseCal.toeOff),
+    };
+  }
+  return {byClip,fallback:baseCal};
+}
+
+// Seat the lowest stance boot flush onto floorY during grounded locomotion
+// (idle/walk/run) and cache exact world sole centers, forward axes and lift
+// heights for the ground shader's per-foot contact occlusion and lifted shadows.
+export function groundEnemyFeet(e,floorY){
+  const rig=e?.footRig;
+  if(!rig||!e.root)return;
+  e.model.position.y=rig.baseModelY;
+  if(!e.alive){e.footState=null;return;}
+  const grounded=e.state==='idle'||e.state==='walk'||e.state==='run'||!e.state;
+  const clipName=e.action?.getClip?.()?.name;
+  const cal=(clipName&&rig.byClip?.[clipName])||rig.fallback;
+  e.root.updateMatrixWorld(true);
+  rig.lFoot.getWorldPosition(_footA);rig.lToe.getWorldPosition(_footB);
+  const lSoleRaw=Math.min(_footB.y-cal.toeOff,_footA.y-cal.footOff);
+  const lx=_footA.x*.38+_footB.x*.62,lz=_footA.z*.38+_footB.z*.62;
+  let ldx=_footB.x-_footA.x,ldz=_footB.z-_footA.z;
+  const lLen=Math.hypot(ldx,ldz);
+  if(lLen>1e-4){ldx/=lLen;ldz/=lLen;}else{ldx=Math.sin(e.root.rotation.y);ldz=Math.cos(e.root.rotation.y);}
+  rig.rFoot.getWorldPosition(_footA);rig.rToe.getWorldPosition(_footB);
+  const rSoleRaw=Math.min(_footB.y-cal.toeOff,_footA.y-cal.footOff);
+  const rx=_footA.x*.38+_footB.x*.62,rz=_footA.z*.38+_footB.z*.62;
+  let rdx=_footB.x-_footA.x,rdz=_footB.z-_footA.z;
+  const rLen=Math.hypot(rdx,rdz);
+  if(rLen>1e-4){rdx/=rLen;rdz/=rLen;}else{rdx=Math.sin(e.root.rotation.y);rdz=Math.cos(e.root.rotation.y);}
+  const stanceErr=Math.min(lSoleRaw,rSoleRaw)-floorY;
+  // Pull hover gaps down cleanly to floorY while preventing upward drift or penetration.
+  const seat=grounded?clamp(stanceErr,-.006,.042):0;
+  if(seat!==0){
+    e.model.position.y=rig.baseModelY-seat;
+    e.root.updateMatrixWorld(true);
+  }
+  const leftLift=Math.max(0,lSoleRaw-seat-floorY);
+  const rightLift=Math.max(0,rSoleRaw-seat-floorY);
+  if(!e.footState)e.footState={left:{x:0,z:0,y:0,lift:0,dx:0,dz:1},right:{x:0,z:0,y:0,lift:0,dx:0,dz:1}};
+  e.footState.left.x=lx;e.footState.left.z=lz;e.footState.left.y=floorY;e.footState.left.lift=leftLift;e.footState.left.dx=ldx;e.footState.left.dz=ldz;
+  e.footState.right.x=rx;e.footState.right.z=rz;e.footState.right.y=floorY;e.footState.right.lift=rightLift;e.footState.right.dx=rdx;e.footState.right.dz=rdz;
+}
+
 export async function loadActors(scene,data,onProgress){
   const [zombie,truck,sedan,runner,dockworker]=await Promise.all([
     loadGlb(new URL('../assets/models/afterlife-ash-witness-motion-v07.glb',import.meta.url).href),
@@ -21,24 +142,28 @@ export async function loadActors(scene,data,onProgress){
     loadGlb(new URL('../assets/models/zombie-variants/drowned-dockworker.glb',import.meta.url).href),
   ]);
   const enemies=[];
-  const templates=[zombie,dockworker,runner].map(asset=>{
+  const templates=[zombie,dockworker,runner].map((asset,ti)=>{
     const bounds=new T.Box3().setFromObject(asset.scene);
     // The pose bounds are already needed for scale. Reuse their enclosing
     // sphere on each clone instead of skinning every vertex of every infected
     // again on the first draw. These actors use distance culling, not spheres.
     asset.scene.traverse(o=>{if(o.isSkinnedMesh&&o.boundingBox)o.boundingSphere=o.boundingBox.getBoundingSphere(new T.Sphere());});
-    return {asset,bounds};
+    const refScale=(ti===2?1.85:1.95)/(bounds.max.y-bounds.min.y);
+    const footCal=calibrateFootOffsets(asset,bounds,refScale);
+    return {asset,bounds,footCal};
   });
   for(const [index,source] of data.enemies.entries()){
-    const role=index%4===2?'runner':'shambler',variant=role==='runner'?2:index%3===1?1:0,{asset,bounds}=templates[variant],scale=(role==='runner'?1.85:1.95)/(bounds.max.y-bounds.min.y);
-    const root=new T.Group(),model=clone(asset.scene);model.scale.setScalar(scale);model.position.set(-(bounds.min.x+bounds.max.x)*scale/2,-bounds.min.y*scale,-(bounds.min.z+bounds.max.z)*scale/2);model.rotation.y=0;
-    stylizeModel(model,{entity:'zombie'});model.traverse(o=>{if(o.isMesh)for(const m of(Array.isArray(o.material)?o.material:[o.material]))m.color?.multiply(new T.Color(role==='runner'?0xbcc3b3:0xc6c7b5));});model.traverse(o=>{if(o.isMesh)o.frustumCulled=false;});
-    // R47 grounding: a soft blob shadow travels with the infected (the rig
-    // root tracks terrain height as it walks), sealing the feet to the ground
-    // instead of the slight hover they read with no contact response.
-    root.add(model);root.add(contactShadow(1.55,1.55));sleepHiddenBranch(root);root.position.set(source.x,effectFloorHeight(source.x,source.z,groundHeight(source.x,source.z)),source.z);scene.add(root);
+    const role=index%4===2?'runner':'shambler',variant=role==='runner'?2:index%3===1?1:0,{asset,bounds,footCal}=templates[variant],scale=(role==='runner'?1.85:1.95)/(bounds.max.y-bounds.min.y);
+    const root=new T.Group(),model=clone(asset.scene);model.scale.setScalar(scale);const baseModelY=-bounds.min.y*scale;model.position.set(-(bounds.min.x+bounds.max.x)*scale/2,baseModelY,-(bounds.min.z+bounds.max.z)*scale/2);model.rotation.y=0;
+    stylizeModel(model,{entity:'zombie'});model.traverse(o=>{if(o.isMesh)for(const m of(Array.isArray(o.material)?o.material:[o.material]))m.color?.multiply(new T.Color(role==='runner'?0xa5aa9c:0xafb0a0));});model.traverse(o=>{if(o.isMesh)o.frustumCulled=false;});
+    // R63 grounding: per-foot analytic sole contact and lifted-boot projected
+    // shadows in the ground shader replace the static 1.55m pelvis blob disc so
+    // planted soles seal cleanly while raised boots keep daylight underneath.
+    root.add(model);sleepHiddenBranch(root);root.position.set(source.x,effectFloorHeight(source.x,source.z,groundHeight(source.x,source.z)),source.z);scene.add(root);
     const mixer=new T.AnimationMixer(model),actions={};for(const clip of asset.animations)actions[clip.name]=mixer.clipAction(clip);
-    const enemy={...source,role,variant:['ash witness','drowned dockworker','fever runner'][variant],lastKnown:null,sightTimer:0,seesPlayer:false,attackYaw:0,root,model,mixer,actions,state:'',cooldown:0,notice:0,alive:true,home:{x:source.x,z:source.z},hit:0,path:[],navTimer:0,attackTimer:0};setEnemyAction(enemy,'idle');enemy.action.time=(source.phase%1)*enemy.action.getClip().duration;enemies.push(enemy);
+    const footNodes=findFootNodes(model);
+    const footRig=footNodes?{...footNodes,byClip:footCal.byClip,fallback:footCal.fallback,baseModelY}:null;
+    const enemy={...source,role,variant:['ash witness','drowned dockworker','fever runner'][variant],lastKnown:null,sightTimer:0,seesPlayer:false,attackYaw:0,root,model,mixer,actions,footRig,footState:null,state:'',cooldown:0,notice:0,alive:true,home:{x:source.x,z:source.z},hit:0,path:[],navTimer:0,attackTimer:0};setEnemyAction(enemy,'idle');enemy.action.time=(source.phase%1)*enemy.action.getClip().duration;enemies.push(enemy);
   }
   function vehicle(template,x,z,angle,drive=false){
     const model=template.scene.clone(true),box=new T.Box3().setFromObject(model),s=4.8/Math.max(box.max.x-box.min.x,box.max.z-box.min.z);model.scale.setScalar(s);model.position.set(-(box.max.x+box.min.x)*s/2,-box.min.y*s,-(box.max.z+box.min.z)*s/2);
@@ -103,6 +228,7 @@ export function updateEnemies(enemies,primary,grid,dt,time,onDamage,companions=[
   const moved=Math.hypot(e.x-oldX,e.z-oldZ);if(['walk','run'].includes(next)&&moved<dt*.04)next='idle';setEnemyAction(e,next);e.root.position.set(e.x,visualFloor(e.x,e.z),e.z);
   if(e.attackTimer===0){const fx=moved>.001?e.x-oldX:dx,fz=moved>.001?e.z-oldZ:dz,targetYaw=Math.atan2(fx,fz),turn=Math.atan2(Math.sin(targetYaw-e.root.rotation.y),Math.cos(targetYaw-e.root.rotation.y));e.root.rotation.y+=turn*(1-Math.exp(-9*dt));}
   if(e.action){if(['walk','run'].includes(next))e.action.timeScale=clamp(moved/Math.max(dt,.001)/(next==='run'?2:1),.25,1.65);else e.action.timeScale=next==='attack'?.48/role.windup:1;}e.mixer.update(dt);
+  if(e.root.visible)groundEnemyFeet(e,e.root.position.y);
  }
  paths.advance();
 }

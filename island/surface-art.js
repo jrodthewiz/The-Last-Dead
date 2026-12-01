@@ -75,31 +75,109 @@ export const lampUniforms={
  colorInt:{value:Array.from({length:12},()=>new T.Vector3(0,0,0))},
  count:{value:0},
 };
-// R60 ground-shader analytic contact occlusion: nearest-8 live actors packed
-// into shared uniforms so wet streets and terrain suppress diffuse, lamp pools,
-// and glossy planar reflections directly beneath boots and legs.
+// R63 ground-shader per-foot analytic grounding & lifted-boot projected shadow:
+// nearest-4 live actors (up to 8 individual boots) packed with sole center,
+// floor height, actual sole lift above floor, and boot forward axis so planted
+// soles seal tightly while raised boots keep wet asphalt & daylight visible
+// underneath with a softer offset projected shadow.
 export const contactCasterUniforms={
  casters:{value:Array.from({length:8},()=>new T.Vector4(0,-999,0,0))},
  count:{value:0},
+ footPos:{value:Array.from({length:8},()=>new T.Vector4(0,-999,0,0))},
+ footDir:{value:Array.from({length:8},()=>new T.Vector4(0,1,.18,.085))},
+ footCount:{value:0},
 };
+const footContactGLSL=`
+vec2 evalFootGrounding(vec3 wPos,vec2 lightOffDir,float puddleMask){
+ float groundAO=1.;
+ float reflAO=1.;
+ for(int fi=0;fi<8;fi++){
+  if(fi>=uFootCount)break;
+  vec4 fp=uFootPos[fi];
+  if(abs(wPos.y-fp.y)>1.25)continue;
+  vec4 fd=uFootDir[fi];
+  vec2 fwd=fd.xy;
+  vec2 right=vec2(-fwd.y,fwd.x);
+  float lift=max(fp.w,0.);
+  vec2 d=wPos.xz-fp.xz;
+  vec2 local=vec2(dot(d,fwd)/max(fd.z,.08),dot(d,right)/max(fd.w,.05));
+  float r2=dot(local,local);
+  float planted=1.-smoothstep(.010,.072,lift);
+  float soleCore=exp(-r2*1.12)*.94*planted;
+  float soleRim=exp(-r2*.38)*.32*planted;
+  float cOcc=clamp(soleCore+soleRim,0.,.95);
+  float lifted=smoothstep(.016,.062,lift)*(1.-smoothstep(.34,.70,lift));
+  vec2 pd=wPos.xz-(fp.xz+lightOffDir*(lift*.30));
+  float spread=1.+lift*2.3;
+  vec2 pLocal=vec2(dot(pd,fwd)/(max(fd.z,.08)*spread),dot(pd,right)/(max(fd.w,.05)*spread*1.15));
+  float pr2=dot(pLocal,pLocal);
+  float projOcc=exp(-pr2*.85)*.60*lifted;
+  float puddleRim=exp(-r2*.24)*.32*planted*puddleMask;
+  float totalOcc=clamp(max(cOcc,projOcc),0.,.95);
+  groundAO*=1.-totalOcc;
+  reflAO*=1.-clamp(max(cOcc*.99,max(projOcc*.70,puddleRim)),0.,.98);
+ }
+ // Slots 0..3 carry faint canopy AO for the 4 nearest per-foot actors (cc.w<=.2);
+ // slots 4..7 carry full soft foot-zone grounding (cc.w>.5) for crowd ranks 5..8
+ // so visual support degrades gracefully in crowds instead of disappearing.
+ for(int ci=0;ci<8;ci++){
+  if(ci>=uContactCount)break;
+  vec4 cc=uContactCasters[ci];
+  if(abs(wPos.y-cc.y)>1.35)continue;
+  vec2 cd=wPos.xz-cc.xz;
+  float cr2=dot(cd,cd);
+  if(cc.w<.35){
+   groundAO*=1.-exp(-cr2/.85)*cc.w;
+  }else{
+   float crowdOcc=clamp(exp(-cr2/.22)*.76+exp(-cr2/1.15)*.28,0.,.84)*cc.w;
+   groundAO*=1.-crowdOcc;
+   reflAO*=1.-crowdOcc*.88;
+  }
+ }
+ return vec2(groundAO,reflAO);
+}
+`;
 export function updateContactCasters(enemies,camPos){
- if(!enemies||!enemies.length||!camPos){contactCasterUniforms.count.value=0;return;}
+ if(!enemies||!enemies.length||!camPos){contactCasterUniforms.count.value=0;contactCasterUniforms.footCount.value=0;return;}
  const near=[];
  for(let i=0;i<enemies.length;i++){
   const e=enemies[i];
   if(!e||!e.alive||!e.root?.visible)continue;
   const p=e.root.position;
   const dx=p.x-camPos.x,dz=p.z-camPos.z,d2=dx*dx+dz*dz;
-  if(d2<3600)near.push({x:p.x,y:p.y,z:p.z,d2});
+  if(d2<3600)near.push({e,x:p.x,y:p.y,z:p.z,d2});
  }
  near.sort((a,b)=>a.d2-b.d2);
  const n=Math.min(near.length,8);
+ const footActors=Math.min(near.length,4);
+ let fi=0;
  for(let i=0;i<8;i++){
   const u=contactCasterUniforms.casters.value[i];
-  if(i<n){u.set(near[i].x,near[i].y,near[i].z,1.);}
+  if(i<n){u.set(near[i].x,near[i].y,near[i].z,i<footActors?.12:.85);}
   else{u.set(0,-999,0,0);}
  }
+ for(let i=0;i<footActors;i++){
+  const e=near[i].e,fs=e.footState;
+  if(fs){
+   for(const f of [fs.left,fs.right]){
+    if(fi>=8)break;
+    contactCasterUniforms.footPos.value[fi].set(f.x,f.y,f.z,f.lift);
+    contactCasterUniforms.footDir.value[fi].set(f.dx,f.dz,.215,.098);
+    fi++;
+   }
+  }else if(fi<8){
+   const sy=Math.sin(e.root.rotation.y||0),cy=Math.cos(e.root.rotation.y||0);
+   contactCasterUniforms.footPos.value[fi].set(near[i].x,near[i].y,near[i].z,0);
+   contactCasterUniforms.footDir.value[fi].set(sy,cy,.22,.15);
+   fi++;
+  }
+ }
+ for(let i=fi;i<8;i++){
+  contactCasterUniforms.footPos.value[i].set(0,-999,0,0);
+  contactCasterUniforms.footDir.value[i].set(0,1,.215,.098);
+ }
  contactCasterUniforms.count.value=n;
+ contactCasterUniforms.footCount.value=fi;
 }
 export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  const physical=shader.fragmentShader.includes('roughnessmap_fragment');
@@ -113,15 +191,19 @@ export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  shader.uniforms.uLampCount=lampUniforms.count;
  shader.uniforms.uContactCasters=contactCasterUniforms.casters;
  shader.uniforms.uContactCount=contactCasterUniforms.count;
+ shader.uniforms.uFootPos=contactCasterUniforms.footPos;
+ shader.uniforms.uFootDir=contactCasterUniforms.footDir;
+ shader.uniforms.uFootCount=contactCasterUniforms.footCount;
  shader.uniforms.uGroundAlbedo={value:groundAtlas.albedo};
  shader.uniforms.uGroundNormal={value:groundAtlas.normal};
  attachDetailUniforms(shader);
  shader.fragmentShader=`uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
 uniform vec4 uContactCasters[8];uniform int uContactCount;
+uniform vec4 uFootPos[8];uniform vec4 uFootDir[8];uniform int uFootCount;
 varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;
  uniform vec4 artRoadSegments[${segments.length}];
  uniform vec4 artRoadPaint[${segments.length}];
- uniform int artRoadCount;uniform sampler2D uGroundAlbedo,uGroundNormal;\n`+DETAIL_PARS+noise+shader.fragmentShader;
+ uniform int artRoadCount;uniform sampler2D uGroundAlbedo,uGroundNormal;\n`+DETAIL_PARS+noise+footContactGLSL+shader.fragmentShader;
  if(!physical)shader.fragmentShader=shader.fragmentShader.replace('#include <lights_lambert_pars_fragment>',toonLambertChunk);
  if(physical){
   shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -249,17 +331,8 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
   float artFresFade=1.-smoothstep(30.,95.,artDist);
   outgoingLight+=vec3(.44,.35,.27)*artFres*artPuddle*.24*artFresFade;
  {
-  float tContactAO=1.;
-  for(int ci=0;ci<4;ci++){
-   if(ci>=uContactCount)break;
-   vec4 cc=uContactCasters[ci];
-   if(abs(vGroundWorld.y-cc.y)>1.35)continue;
-   vec2 cd=vGroundWorld.xz-cc.xz;
-   float r2=dot(cd,cd);
-   float occ=clamp(exp(-r2/.18)*.84+exp(-r2/1.35)*.34,0.,.88)*cc.w;
-   tContactAO*=1.-occ;
-  }
-  outgoingLight*=tContactAO;
+  vec2 tGround=evalFootGrounding(vGroundWorld,vec2(.84,-.54),artPuddle);
+  outgoingLight*=tGround.x;
  }
  {
   float lampWet=saturate(artRoad*.85+artPuddle*1.2+wetSand*.4);
@@ -313,6 +386,11 @@ export function paintArchitecture(material){
   shader.uniforms.uLampPosRad=lampUniforms.posRad;
   shader.uniforms.uLampColorInt=lampUniforms.colorInt;
   shader.uniforms.uLampCount=lampUniforms.count;
+  shader.uniforms.uContactCasters=contactCasterUniforms.casters;
+  shader.uniforms.uContactCount=contactCasterUniforms.count;
+  shader.uniforms.uFootPos=contactCasterUniforms.footPos;
+  shader.uniforms.uFootDir=contactCasterUniforms.footDir;
+  shader.uniforms.uFootCount=contactCasterUniforms.footCount;
   shader.uniforms.uArtWind=wind;
   shader.vertexShader='uniform float uArtWind;\nattribute float artRole;\nattribute float artAO;\nattribute vec4 artMeta;\nvarying float vArtRole;\nvarying float vArtAO;\nvarying vec4 vArtMeta;\nvarying float vArtInstHash;\nvarying vec3 vArtWorld;\nvarying vec3 vArtNormal;\nvarying vec2 vArtUv;\n'+shader.vertexShader;
   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -331,13 +409,15 @@ export function paintArchitecture(material){
    if(artRole>3.5&&artRole<4.5){float wind=sin(uArtWind*1.25+vArtWorld.x*.08+vArtWorld.z*.06);transformed.x+=wind*.028*max(0.,position.y+.6);transformed.z+=sin(uArtWind*.9+vArtWorld.x*.09)*.016*max(0.,position.y+.6);}`);
   shader.fragmentShader=`uniform sampler2D uPlasterD,uPlasterN,uPlasterA,uBrickD,uBrickN,uBrickA;
 uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
+uniform vec4 uContactCasters[8];uniform int uContactCount;
+uniform vec4 uFootPos[8];uniform vec4 uFootDir[8];uniform int uFootCount;
 varying float vArtRole;
 varying float vArtAO;
 varying vec4 vArtMeta;
 varying float vArtInstHash;
 varying vec3 vArtWorld;
 varying vec3 vArtNormal;
-varying vec2 vArtUv;\n`+DETAIL_PARS+noise+`
+varying vec2 vArtUv;\n`+DETAIL_PARS+noise+footContactGLSL+`
 vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFloor,out vec3 rEmit){
  vec3 tAx=abs(nW.x)>.5?vec3(0.,0.,1.):vec3(1.,0.,0.);
  vec3 bAx=vec3(0.,1.,0.);
@@ -670,6 +750,10 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     float awMax=max(max(aWarm.r,aWarm.g),aWarm.b);
     outgoingLight+=aWarm/(1.+awMax*.45);
    }
+   if(nWorld.y>.7&&(uFootCount>0||uContactCount>0)){
+    vec2 aGround=evalFootGrounding(vArtWorld,vec2(.84,-.54),artCityWet);
+    outgoingLight*=aGround.x;
+   }
    if(!${physical}){
     vec3 artWorldV=normalize(cameraPosition-vArtWorld);
     vec3 artRefl=reflect(-artWorldV,artWorldNormal);
@@ -757,10 +841,10 @@ vec2 wetRainSlope(vec2 p,float t){
 export function createWetCityMaterial(kind='road'){
  const isRoad=kind==='road';
  const material=new T.MeshStandardMaterial({
-  color:isRoad?0x353b3e:0x7a807a,
-  roughness:isRoad?.64:.78,
+  color:isRoad?0x4c5156:0x7e837e,
+  roughness:isRoad?.68:.80,
   metalness:0,
-  envMapIntensity:isRoad?.56:.52,
+  envMapIntensity:isRoad?.46:.44,
  });
  material.userData.artDebug=artDetailDebug;
  const {minX:ox,minZ:oz}={minX:CITY_GROUND.originX,minZ:CITY_GROUND.originZ};
@@ -772,6 +856,9 @@ export function createWetCityMaterial(kind='road'){
   shader.uniforms.uLampCount=lampUniforms.count;
   shader.uniforms.uContactCasters=contactCasterUniforms.casters;
   shader.uniforms.uContactCount=contactCasterUniforms.count;
+  shader.uniforms.uFootPos=contactCasterUniforms.footPos;
+  shader.uniforms.uFootDir=contactCasterUniforms.footDir;
+  shader.uniforms.uFootCount=contactCasterUniforms.footCount;
   const set=isRoad?pbrTextures.asphalt:pbrTextures.concrete;
   shader.uniforms.uCityD=set.diff;
   shader.uniforms.uCityN=set.nor;
@@ -797,10 +884,11 @@ export function createWetCityMaterial(kind='road'){
   shader.fragmentShader=`uniform sampler2D uCityD,uCityN,uCityA,tRefl,tReflBlur;
 uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
 uniform vec4 uContactCasters[8];uniform int uContactCount;
+uniform vec4 uFootPos[8];uniform vec4 uFootDir[8];uniform int uFootCount;
 uniform float uReflTime,uReflEnabled,uWetSurfaceResponse;
 varying vec3 vWPos;
 varying vec3 vWNorm;
-varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+shader.fragmentShader;
+varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.fragmentShader;
 
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    vec3 wN=normalize(vWNorm);
@@ -810,30 +898,38 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+shader.fragmentShader;
    float wPuddle=0.,wDamp=0.,wRough=.76;
    vec3 wWorldN=wN;
    vec2 rSlope=vec2(0.);
-   vec2 cityUv=artDetailUv(vWPos,wN)*(${isRoad?'.18':'.24'});
+   vec2 cityUv=artDetailUv(vWPos,wN)*(${isRoad?'.52':'.28'});
    vec4 pD=texture2D(uCityD,cityUv),pN=texture2D(uCityN,cityUv),pA=texture2D(uCityA,cityUv);
    float pLum=dot(pD.rgb,vec3(.333));
    float rx=mod(wp.x-(${ox.toFixed(1)})+${(spacing*.5).toFixed(1)},${spacing.toFixed(1)})-${(spacing*.5).toFixed(1)};
    float rz=mod(wp.y-(${oz.toFixed(1)})+${(spacing*.5).toFixed(1)},${spacing.toFixed(1)})-${(spacing*.5).toFixed(1)};
    ${isRoad?`
-   float agg=artNoise(wp*2.6),wear=artField(wp*.065),rep=smoothstep(.70,.84,artNoise(wp*.08));
+   // Multi-scale crisp mineral asphalt aggregate & fine stones (kills smooth clay)
+   float grit1=artNoise(wp*8.5),grit2=artNoise(wp*19.5),grit3=artNoise(wp*42.0);
+   float stoneGrain=grit1*.48+grit2*.34+grit3*.18;
+   float wear=artField(wp*.085),rep=smoothstep(.70,.84,artNoise(wp*.09));
+   float crack=smoothstep(.80,.94,1.-abs(artNoise(wp*1.55+vec2(artField(wp*.42),artField(wp*.42+5.2))*.75)*2.-1.));
    float onNS=1.-smoothstep(6.2,7.6,abs(rx)),onEW=1.-smoothstep(6.2,7.6,abs(rz));
    float laneNS=max(1.-smoothstep(.20,.54,abs(abs(rx)-2.15)),1.-smoothstep(.20,.54,abs(abs(rx)-3.65)))*onNS;
    float laneEW=max(1.-smoothstep(.20,.54,abs(abs(rz)-2.15)),1.-smoothstep(.20,.54,abs(abs(rz)-3.65)))*onEW;
-   // R60 isotropic two-scale domain-warped puddles: breaks long horizontal
-   // smeared ribbons into organic rain pools with crisp micro-aggregate edges.
-   vec2 warp=wp+vec2(artField(wp*.052+.5)-.5,artField(wp*.052+3.7)-.5)*15.;
-   float basin=artField(warp*.105)*.58+artField(wp*.29+vec2(5.1,-2.3))*.28+artNoise(wp*.78)*.14;
+   // R63 physically-based wet asphalt: gritty cool-charcoal mineral road broken
+   // by crisp multi-scale organic standing puddles pooled in micro-depressions.
+   vec2 warp=wp+vec2(artField(wp*.085+.5)-.5,artField(wp*.085+3.7)-.5)*5.8;
+   float basin=artField(warp*.17)*.50+artField(wp*.46+vec2(4.3,-2.1))*.32+artNoise(wp*1.35)*.18;
+   float microH=(pA.g-.5)*.14+(stoneGrain-.5)*.11;
    float tracks=clamp(max(laneNS,laneEW)*(.45+.55*artNoise(warp*.14)),0.,1.);
    float curbNear=(1.-smoothstep(5.4,7.4,min(abs(rx),abs(rz))))*.04;
-   wDamp=wUp*smoothstep(.24,.50,basin+tracks*.06+curbNear);
-   wPuddle=wUp*smoothstep(.54,.76,basin+tracks*.04+curbNear);
-   diffuseColor.rgb*=mix(.70,.94,wear)*(.86+agg*.18-rep*.12)*mix(1.,pLum*1.48,.46);
-   diffuseColor.rgb*=1.-tracks*.14;
-   diffuseColor.rgb*=mix(1.,mix(.64,.76,uWetSurfaceResponse),wDamp)*mix(1.,.46,wPuddle);
-   wRough=clamp(.48+(pA.g-.5)*.80,.28,.96);
-   wRough=mix(wRough,clamp(mix(.36,.43,uWetSurfaceResponse)+(pA.g-.5)*.44,.22,.64),wDamp);
-   wRough=mix(wRough,.17,wPuddle);
+   float pField=basin+tracks*.07+curbNear-microH;
+   wDamp=wUp*smoothstep(.18,.40,pField);
+   wPuddle=wUp*smoothstep(.46,.55,pField);
+   float grainFade=(1.-smoothstep(10.,36.,wDist))*(1.-smoothstep(.08,.30,length(fwidth(wp))));
+   float grainMod=mix(1.,.74+stoneGrain*.48-crack*.24,grainFade);
+   diffuseColor.rgb*=mix(.82,1.14,wear)*grainMod*(1.-rep*.10)*mix(.72,1.28,pLum);
+   diffuseColor.rgb*=1.-tracks*.12;
+   diffuseColor.rgb*=mix(1.,mix(.74,.82,uWetSurfaceResponse),wDamp)*mix(1.,.36,wPuddle);
+   wRough=clamp(.64+(pA.g-.5)*.50+(stoneGrain-.5)*.26*grainFade,.40,.94);
+   wRough=mix(wRough,clamp(mix(.52,.58,uWetSurfaceResponse)+(pA.g-.5)*.34+(stoneGrain-.5)*.18*grainFade,.34,.78),wDamp);
+   wRough=mix(wRough,.045,wPuddle);
    `:`
    vec2 slab=wp*.6;slab.x+=mod(floor(slab.y),2.)*.5;
    vec2 sf=fract(slab),saa=max(fwidth(slab),vec2(.012));
@@ -843,18 +939,26 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+shader.fragmentShader;
    float walkNoise=artField(wp*.088+vec2(4.1,1.7))*.58+artNoise(wp*.28)*.28+artNoise(wp*.68)*.14-slabTilt;
    float curbPool=(abs(rx)<9.4||abs(rz)<9.4)?.06:0.;
    wDamp=wUp*smoothstep(.30,.56,walkNoise+curbPool);
-   wPuddle=wUp*smoothstep(.66,.86,walkNoise+curbPool);
-   diffuseColor.rgb*=mix(.84,1.,curbWear)*(.76+.12*artHash(floor(slab))-.22*joint)*mix(1.,pLum*1.44,.44);
+   wPuddle=wUp*smoothstep(.64,.74,walkNoise+curbPool);
+   diffuseColor.rgb*=mix(.84,1.,curbWear)*(.78+.12*artHash(floor(slab))-.22*joint)*mix(.80,1.22,pLum);
    if(wUp<.5)diffuseColor.rgb*=.72;
-   diffuseColor.rgb*=mix(1.,.74,wDamp)*mix(1.,.54,wPuddle);
-   wRough=clamp(.64+(pA.g-.5)*.78,.32,.97);
-   wRough=mix(wRough,clamp(.42+(pA.g-.5)*.46,.26,.68),wDamp);
-   wRough=mix(wRough,.18,wPuddle);
+   diffuseColor.rgb*=mix(1.,.76,wDamp)*mix(1.,.50,wPuddle);
+   wRough=clamp(.66+(pA.g-.5)*.64,.38,.96);
+   wRough=mix(wRough,clamp(.48+(pA.g-.5)*.40,.30,.72),wDamp);
+   wRough=mix(wRough,.08,wPuddle);
    `}
-   wWorldN=artApplyDetail(wWorldN,pN,2.10*(1.-wPuddle*.72));
-   float ripFade=1.-smoothstep(18.,52.,wDist);
-   rSlope=wetRainSlope(wp,uReflTime)*wPuddle*ripFade*.042;
-   wWorldN=normalize(mix(wWorldN,vec3(-rSlope.x,1.,-rSlope.y),wPuddle*.88));
+   wWorldN=artApplyDetail(wWorldN,pN,${isRoad?'1.32':'1.35'}*(1.-wPuddle*.94));
+   ${isRoad?`
+   float pebbleFade=(1.-smoothstep(8.,26.,wDist))*(1.-smoothstep(.04,.16,length(fwidth(wp))))*(1.-wPuddle*.95)*wUp;
+   if(pebbleFade>.01){
+    vec2 rotUv=mat2(.8,-.6,.6,.8)*cityUv*2.35;
+    vec4 pN2=texture2D(uCityN,rotUv);
+    wWorldN=artApplyDetail(wWorldN,pN2,.78*pebbleFade);
+   }
+   `:''}
+   float ripFade=(1.-smoothstep(16.,46.,wDist))*(1.-smoothstep(.08,.28,length(fwidth(wp))));
+   rSlope=wetRainSlope(wp,uReflTime)*wPuddle*ripFade*.028;
+   wWorldN=normalize(mix(wWorldN,normalize(vec3(-rSlope.x,1.,-rSlope.y)),wPuddle*.96));
    wN=wWorldN;
   `);
 
@@ -865,74 +969,92 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+shader.fragmentShader;
    normal=normalize((viewMatrix*vec4(wN,0.)).xyz);
   `);
   shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
-   // R60 luminance-preserving HDR specular glare compression: keeps wet
-   // aggregate sheen rich and storm-warm instead of blowing out cold white.
+   // R63 glare separation: damp mineral asphalt stays matte-gritty instead of
+   // catching a continuous gray IBL band; standing puddles stay mirror-crisp.
    vec3 cSpec=reflectedLight.directSpecular;
    float cSpecMax=max(max(cSpec.r,cSpec.g),cSpec.b);
-   reflectedLight.directSpecular=(cSpec/(1.+cSpecMax*1.65))*vec3(1.,.86,.72);
+   reflectedLight.directSpecular=(cSpec/(1.+cSpecMax*1.75))*vec3(.96,.88,.80)*mix(.38,1.,wPuddle);
    vec3 cIndSpec=reflectedLight.indirectSpecular;
    float cIndMax=max(max(cIndSpec.r,cIndSpec.g),cIndSpec.b);
-   reflectedLight.indirectSpecular=(cIndSpec/(1.+cIndMax*1.25))*vec3(.96,.88,.80);
+   reflectedLight.indirectSpecular=(cIndSpec/(1.+cIndMax*1.55))*vec3(.88,.86,.84)*mix(.20,.88,wPuddle);
   `);
   const outTarget='vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';
   shader.fragmentShader=shader.fragmentShader.replace(outTarget,`${outTarget}
-   // R48/R60: harbor/city wet asphalt analytic streetlamp pools + wet amber
-   // streaks, clearly visible over the compressed storm sky reflection.
+   // R63 cool-charcoal mineral dusk bounce + physical lamp-local warm amber
+   // puddle reflection streaks (derivative-safe, zero coordinate moire).
+   vec2 cShadowDir=vec2(.84,-.54);
+   float cBestLamp=0.;
+   outgoingLight+=diffuseColor.rgb*vec3(.074,.080,.090)*wUp*(1.-wPuddle*.64);
    {
-    vec3 cLampD=vec3(0.),cLampS=vec3(0.);
+    vec3 cLampD=vec3(0.),cLampS=vec3(0.),cPuddleAmber=vec3(0.);
     vec3 cVW=normalize(cameraPosition-vWPos);
-    float lampWet=saturate(wDamp*.75+wPuddle*1.35)*wUp;
+    float cNoV=clamp(dot(wN,cVW),0.,1.);
+    float cFres=0.06+0.94*pow(1.-cNoV,3.6);
+    vec3 cReflDir=reflect(-cVW,wN);
+    vec2 rXZ=normalize(cReflDir.xz+vec2(1e-5));
     for(int li=0;li<12;li++){
      if(li>=uLampCount)break;
      vec3 lp=uLampPosRad[li].xyz;float lr=uLampPosRad[li].w;
      vec3 ld=lp-vWPos;
-     float d2=dot(ld.xz,ld.xz)+22.;float d=sqrt(d2);
+     float d2=dot(ld.xz,ld.xz)+24.;float d=sqrt(d2);
      float dr=saturate(1.-pow(d/lr,4.));float atten=dr*dr/(d2+1.);
      if(atten<.0004)continue;
+     float hl=length(ld.xz);
+     if(atten>cBestLamp){
+      cBestLamp=atten;
+      if(hl>.05)cShadowDir=-ld.xz/hl;
+     }
      vec3 ldir=ld/max(d,.001);
      float ndl=saturate(dot(wN,ldir));
      cLampD+=uLampColorInt[li]*atten*ndl;
      vec3 lh=normalize(cVW+ldir);
-     float lsp=pow(saturate(dot(wN,lh)),mix(22.,96.,1.-wRough));
-     cLampS+=uLampColorInt[li]*min(atten*lsp,1.55)*lampWet;
+     // Damp gritty asphalt catches restrained warm mineral sheen (no orange wash)
+     float dampSp=pow(saturate(dot(wN,lh)),28.)*wDamp*(1.-wPuddle)*.22;
+     cLampS+=uLampColorInt[li]*min(atten*dampSp,.42);
+     // Standing puddles reflect warm golden-amber strictly along the physical
+     // lamp reflection corridor, broken organically by rain-rippled wN + soft
+     // lamp-local water variation (zero absolute-coord sine moire).
+     vec2 lXZ=ld.xz/max(hl,.05);
+     float hAlign=pow(saturate(dot(rXZ,lXZ)),22.);
+     float vAlign=exp(-pow((cReflDir.y-ldir.y)*2.5,2.0));
+     vec2 lpLocal=vWPos.xz-lp.xz;
+     float ripVar=.72+.28*artNoise(lpLocal*1.8+vec2(0.,uReflTime*.45));
+     float pudTight=pow(saturate(dot(wN,lh)),95.)*1.45;
+     float pudRibbon=hAlign*vAlign*(.38+.62*cFres)*ripVar*1.95;
+     cPuddleAmber+=uLampColorInt[li]*min(atten*(pudTight+pudRibbon),2.15)*wPuddle*wUp;
     }
-    outgoingLight+=cLampD*diffuseColor.rgb*1.05;
-    outgoingLight+=cLampS*vec3(1.,.76,.46)*1.05;
+    outgoingLight+=cLampD*diffuseColor.rgb*1.12;
+    outgoingLight+=cLampS*vec3(1.,.72,.40)*.68;
+    outgoingLight+=cPuddleAmber*vec3(1.,.62,.22)*1.28;
    }
    if(uArtDebug>.5&&uArtDebug<1.5)outgoingLight=wN*.5+.5;
    else if(uArtDebug>1.5&&uArtDebug<2.5)outgoingLight=vec3(pow(clamp(wRough,0.,1.),2.2));
   `);
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-   float cContactAO=1.;
-   for(int ci=0;ci<4;ci++){
-    if(ci>=uContactCount)break;
-    vec4 cc=uContactCasters[ci];
-    if(abs(vWPos.y-cc.y)>1.35)continue;
-    vec2 cd=vWPos.xz-cc.xz;
-    float r2=dot(cd,cd);
-    float occ=clamp(exp(-r2/.18)*.86+exp(-r2/1.35)*.38,0.,.88)*cc.w;
-    cContactAO*=1.-occ;
-   }
+   vec2 cGround=evalFootGrounding(vWPos,cShadowDir,wPuddle);
+   float cContactAO=cGround.x;
+   float cReflAO=cGround.y;
    if(wUp>.5&&uReflEnabled>.5&&uArtDebug<.5){
     vec2 ruv=vReflUv.xy/max(vReflUv.w,1e-4);
-    vec2 gJit=(wN.xz)*(0.036*wPuddle+0.012);
+    vec2 gJit=(wN.xz)*(0.032*wPuddle+0.008);
     vec2 uvSharp=clamp(ruv+gJit,0.002,0.998);
     vec2 uvBlur=clamp(ruv+gJit*0.45,0.002,0.998);
-    vec2 aa=vec2(.0018,.0030);
+    vec2 aa=vec2(.0016,.0028);
     vec3 rSharp=(texture2D(tRefl,clamp(uvSharp+vec2(aa.x,aa.y),0.002,0.998)).rgb+texture2D(tRefl,clamp(uvSharp+vec2(-aa.x,aa.y),0.002,0.998)).rgb+texture2D(tRefl,clamp(uvSharp+vec2(aa.x,-aa.y),0.002,0.998)).rgb+texture2D(tRefl,clamp(uvSharp+vec2(-aa.x,-aa.y),0.002,0.998)).rgb)*.25;
     vec3 rBlur=texture2D(tReflBlur,uvBlur).rgb;
-    vec3 rCol=mix(rBlur,rSharp,smoothstep(.30,.85,wPuddle)*.62);
-    rCol*=vec3(.94,.88,.82);
+    vec3 rCol=mix(rBlur,rSharp,smoothstep(.12,.68,wPuddle)*.88);
+    rCol*=vec3(.88,.84,.82);
     float rPeak=max(max(rCol.r,rCol.g),rCol.b);
-    rCol=rCol/(1.+rPeak*.65);
+    rCol=rCol/(1.+rPeak*1.10);
     vec3 rV=normalize(vViewPosition);
     float NoV=clamp(dot(normal,rV),0.,1.);
-    float fres=0.04+0.56*pow(1.-NoV,3.6);
-    float dFade=1.-smoothstep(90.,240.,wDist);
-    float reflAmt=mix(${isRoad?'mix(.08,.055,uWetSurfaceResponse)':'.04'},${isRoad?'.68':'.58'},wPuddle)*mix(.28,1.,fres)*dFade;
-    reflAmt*=.48+.52*artField(wp*.53+1.7);
-    reflAmt*=mix(1.,cContactAO,.94);
-    outgoingLight=outgoingLight*(1.-reflAmt*.46)+rCol*reflAmt*cContactAO;
+    float fres=0.05+0.85*pow(1.-NoV,4.0);
+    float dFade=1.-smoothstep(85.,230.,wDist);
+    // Crisp reflections live strictly inside standing puddles; damp asphalt
+    // keeps its gritty charcoal mineral texture without a gray glare sheet.
+    float reflAmt=mix(${isRoad?'mix(.012,.009,uWetSurfaceResponse)':'.012'},${isRoad?'.72':'.54'},wPuddle)*mix(.28,1.,fres)*dFade;
+    reflAmt*=cReflAO;
+    outgoingLight=outgoingLight*(1.-reflAmt*.50)+rCol*reflAmt;
    }
    outgoingLight*=cContactAO;
    #include <opaque_fragment>
@@ -940,7 +1062,7 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+shader.fragmentShader;
    else if(uArtDebug>1.5&&uArtDebug<2.5)gl_FragColor=vec4(vec3(clamp(wRough,0.,1.)),1.);
   `);
  };
- material.customProgramCacheKey=()=>`blackwater-wet-city-${kind}-v2`;
+ material.customProgramCacheKey=()=>`blackwater-wet-city-${kind}-v4`;
  return material;
 }
 
