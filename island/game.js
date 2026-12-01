@@ -367,10 +367,17 @@ function createLightingReview(shopLamp){
   const actor=actors.enemies.find(enemy=>enemy.actions&&enemy.alive);
   const rest=actor&&{x:actor.x,z:actor.z,position:actor.root.position.clone(),rotation:actor.root.rotation.clone()};
   for(const enemy of actors.enemies)enemy.mixer?.update(.2);
-  function snapshot(){
+  function snapshot(posedActor=null){
     camera.updateMatrixWorld(true);
     return {
       image:renderer.domElement.toDataURL('image/png'),
+      actor:posedActor&&{
+        position:posedActor.root.position.toArray(),
+        yaw:posedActor.root.rotation.y,
+        floor:grid.effectFloorAt(posedActor.x,posedActor.z),
+        clip:posedActor.action?.getClip().name,
+        clipTime:posedActor.action?.time
+      },
       camera:{
         position:camera.position.toArray(),
         quaternion:camera.quaternion.toArray(),
@@ -397,10 +404,12 @@ function createLightingReview(shopLamp){
       if(zombie&&actor){
         actor.x=zombie.x;
         actor.z=zombie.z;
-        actor.root.position.set(actor.x,grid.floorAt(actor.x,actor.z)+.12,actor.z);
+        actor.root.position.set(actor.x,grid.effectFloorAt(actor.x,actor.z),actor.z);
         actor.root.rotation.y=zombie.yaw??0;
         setEnemyAction(actor,zombie.walk?'walk':'idle');
         if(actor.action){
+          // A frozen review frame never advances the outgoing crossfade.
+          for(const action of Object.values(actor.actions))if(action!==actor.action)action.stop();
           actor.action.stopFading().setEffectiveWeight(1);
           actor.action.time=(zombie.animationTime??0)%actor.action.getClip().duration;
           actor.mixer.update(0);
@@ -412,7 +421,7 @@ function createLightingReview(shopLamp){
         actor.root.rotation.copy(rest.rotation);
       }
       frame(frameTime);
-      return snapshot();
+      return snapshot(zombie?actor:null);
     },
     beginWalk(x,z,yaw){
       const api=window.__BLACKWATER__;
