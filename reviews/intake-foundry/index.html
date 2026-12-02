@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Intake Foundry lighting review · The Last Dead</title>
+  <style>
+    :root{color-scheme:dark;background:#15191b;color:#f0efec;font:16px system-ui}
+    body{margin:0 auto;max-width:110rem;padding:clamp(1rem,4vw,3rem)}
+    header{max-width:68ch}h1{font-size:clamp(2rem,5vw,3.5rem);margin:.5rem 0}
+    a{color:#c6dada}p{line-height:1.55}section{margin-top:2rem}
+    .pair{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+    figure{margin:0}figcaption{margin-bottom:.4rem;font-weight:600}
+    img{width:100%;height:auto;display:block;background:#101416}
+    @media(max-width:720px){.pair{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">The Last Dead</a>
+    <h1>Intake Foundry lighting review</h1>
+    <p>Keep the stock lighting. The softer lantern made minor changes to the floor, and the stronger Sluice light brought out the valve. Neither made the sign easier to read from the tested approach.</p>
+    <p>Captured on a GTX 1650 using native WebGPU at exposure 1.13. Each row uses the same camera and simulation state.</p>
+    <p><strong>Pending:</strong> The revised Sluice camera angle and live stalker at 4.17 seconds are awaiting a separate hardware capture.</p>
+  </header>
+  <main>
+    <section aria-labelledby="arrival">
+      <h2 id="arrival">Receiving Dock</h2>
+      <div class="pair">
+        <figure><figcaption>Stock lighting</figcaption><a href="arrival-native.png"><img src="arrival-native.png" width="960" height="540" alt="Receiving Dock with stock lighting"></a></figure>
+        <figure><figcaption>Softer lantern</figcaption><a href="arrival-soft-lantern.png"><img src="arrival-soft-lantern.png" width="960" height="540" alt="Receiving Dock with the wider lantern beam"></a></figure>
+        <figure><figcaption>Stronger Sluice light</figcaption><a href="arrival-waypoint-practical.png"><img src="arrival-waypoint-practical.png" width="960" height="540" alt="Receiving Dock with the stronger Sluice practical"></a></figure>
+      </div>
+    </section>
+    <section aria-labelledby="approach">
+      <h2 id="approach">Sluice threshold</h2>
+      <div class="pair">
+        <figure><figcaption>Stock lighting</figcaption><a href="approach-native.png"><img src="approach-native.png" width="960" height="540" loading="lazy" alt="Stock lighting at the Sluice threshold"></a></figure>
+        <figure><figcaption>Softer lantern</figcaption><a href="approach-soft-lantern.png"><img src="approach-soft-lantern.png" width="960" height="540" loading="lazy" alt="Sluice threshold with the wider lantern beam"></a></figure>
+        <figure><figcaption>Stronger Sluice light</figcaption><a href="approach-waypoint-practical.png"><img src="approach-waypoint-practical.png" width="960" height="540" loading="lazy" alt="Threshold with the stronger Sluice practical"></a></figure>
+      </div>
+    </section>
+    <section aria-labelledby="sluice">
+      <h2 id="sluice">Inside the Sluice</h2>
+      <div class="pair">
+        <figure><figcaption>Stock lighting</figcaption><a href="sluice-native.png"><img src="sluice-native.png" width="960" height="540" loading="lazy" alt="Inside the Sluice with stock lighting"></a></figure>
+        <figure><figcaption>Softer lantern</figcaption><a href="sluice-soft-lantern.png"><img src="sluice-soft-lantern.png" width="960" height="540" loading="lazy" alt="Inside the Sluice with the wider lantern beam"></a></figure>
+        <figure><figcaption>Stronger Sluice light</figcaption><a href="sluice-waypoint-practical.png"><img src="sluice-waypoint-practical.png" width="960" height="540" loading="lazy" alt="Inside the Sluice with brighter valve highlights"></a></figure>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

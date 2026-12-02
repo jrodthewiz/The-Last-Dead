@@ -159,7 +159,7 @@ export const RUNTIME_FILES = [
   'weapon-arc.js',
   'style.css',
 ];
-export const RUNTIME_DIRECTORIES = ['vendor', 'assets', 'public', 'playground', 'island', 'coop'];
+export const RUNTIME_DIRECTORIES = ['vendor', 'assets', 'public', 'playground', 'island', 'coop', 'reviews/intake-foundry'];
 // Preserve source art in the repository, but omit references and superseded
 // models that the game and included review pages never request at runtime.
 export const RELEASE_ASSET_EXCLUSIONS = [

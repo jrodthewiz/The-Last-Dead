@@ -10,7 +10,11 @@ import {newRun,tick,canStand} from '../engine.js';
 const coastal=makeHarborCourse({openWorld:true});
 const mutable=()=>({...coastal,obstacles:coastal.obstacles.map(b=>({...b}))});
 const box=(minX=0,maxX=1,minY=0,maxY=1)=>({minX,maxX,minY,maxY});
-const snapshot=r=>JSON.stringify(r,(k,v)=>k==='course'||k==='world'?undefined:v);
+function snapshot(run){
+ // Compare mutable simulation state without traversing course and world owners.
+ const {course,sourceCourse,_verminCourse,world,...state}=run;
+ return state;
+}
 test('registration freezes final native authority without changing identity or values',()=>{
  assert.ok(Object.isFrozen(coastal.obstacles));assert.ok(coastal.obstacles.every(Object.isFrozen));
  assert.equal(coastal.obstacles.filter(b=>b.id?.startsWith('customs-service-stair-')).length,3);
@@ -61,13 +65,23 @@ test('simulation authority parity, actual visit reduction and CPU-only tick benc
  const linear=mutable(),indexed={...coastal,enemies:[]};registerImmutablePropObstacles(indexed);
  linear.enemies=[];
  const a=newRun(linear),b=newRun(indexed);
- for(const r of [a,b])Object.assign(r,{mode:'play',health:100000,waveDelay:999,lowTide:null,vehicle:null,x:55,y:15,angle:0});
+ // Both vehicle facades register their own indexes. Benchmark the intended
+ // static walking authorities directly, with dynamic vehicles disabled.
+ for(const [r,course] of [[a,linear],[b,indexed]])Object.assign(r,{
+  course,_verminCourse:course,vehicle:null,vehicleFleet:null,vehiclePhysics:null,
+  mode:'play',health:100000,waveDelay:999,lowTide:null,x:55,y:15,angle:0,
+  harborProgress:{initialized:true,ready:false}
+ });
  const wa=setPropCollisionMeasurement(linear),wb=setPropCollisionMeasurement(indexed);
  for(let i=0;i<240;i++){
   const input={forward:i<120?.4:-.4,strafe:i%60<30?.1:-.1,jump:i===100};
-  tick(a,1/120,input);tick(b,1/120,input);assert.equal(snapshot(a),snapshot(b),`simulation tick ${i}`);
+  tick(a,1/120,input);tick(b,1/120,input);assert.deepEqual(snapshot(a),snapshot(b),`simulation tick ${i}`);
  }
- assert.equal(wa.queries,wb.queries);assert.ok(wb.narrowVisits<wa.narrowVisits*.1,'actual movement narrow phase visits reduced over 90%');
+ assert.ok(wa.queries>0,'movement exercised the measured static prop queries');
+ assert.equal(wa.queries,wb.queries);
+ assert.equal(wa.linearQueries,wa.queries);
+ assert.equal(wb.indexedQueries,wb.queries);
+ assert.ok(wb.narrowVisits<wa.narrowVisits*.1,'actual movement narrow phase visits reduced over 90%');
  const visits={linear:{...wa},indexed:{...wb}};
  setPropCollisionMeasurement(linear,false);setPropCollisionMeasurement(indexed,false);
  const times={linear:[],indexed:[]};
@@ -78,9 +92,9 @@ test('simulation authority parity, actual visit reduction and CPU-only tick benc
   for(let i=0;i<240;i++)tick(run,1/120,{forward:(batch%2?-.15:.15),strafe:.05});
   times[kind].push((performance.now()-t)/240);
  }
- assert.equal(snapshot(a),snapshot(b));
+ assert.deepEqual(snapshot(a),snapshot(b));
  const stats=values=>{values.sort((a,b)=>a-b);return{medianMsPerTick:values[Math.floor(values.length/2)],p95MsPerTick:values[Math.floor(values.length*.95)]};};
- const report={scope:'CPU-only actual engine.tick walking, empty-enemy coastal road; no renderer/GPU/FPS measurement',obstacles:indexed.obstacles.length,parityTicks:240,visits,resources:propCollisionDiagnostics(indexed),timing:{linear:stats(times.linear),indexed:stats(times.indexed)},batches:12,ticksPerBatch:240};
+ const report={scope:'CPU-only engine.tick walking on an empty-enemy coastal road with static prop collision and dynamic vehicles disabled',obstacles:indexed.obstacles.length,parityTicks:240,visits,resources:propCollisionDiagnostics(indexed),timing:{linear:stats(times.linear),indexed:stats(times.indexed)},batches:12,ticksPerBatch:240};
  await mkdir(new URL('../output/performance/',import.meta.url),{recursive:true});await writeFile(new URL('../output/performance/harbor-collision-broadphase.json',import.meta.url),JSON.stringify(report,null,2));
  console.log(JSON.stringify(report));
 });
