@@ -38,7 +38,7 @@ Restore three emergency stations and reach the evacuation ferry. All 248 buildin
 
 Choose **Play together** to host a public waiting expedition or join an open frequency. The host chooses **Depart together** when both survivors are present. Infected, objectives and trucks are shared; inventories are personal. Co-op expeditions last for the session and never overwrite your solo journey. Closing the host ends the expedition. See [multiplayer and hosting](docs/blackwater-multiplayer.md).
 
-City upper storeys remain scenery; the original dungeon and co-op implementation is preserved locally at **/legacy.html**. The Unity project is separate. Existing work and legacy saves have been retained.
+Play [The Last Dead · Blackwater](https://thelastdead.jrod.download/) from the island title screen. Old dungeon bookmarks redirect to the island. The expedition armory reuses the original weapon models and first-person hands.
 
 The title screen uses an authored angular wordmark and a console-style selection list. Forest undergrowth follows canopy and terrain, with clustered grass, ferns, young trees, shrubs and fallen branches; roads, footpaths and entrances remain reserved. Small ground cover uses short-range spatial batches and does not cast thousands of individual shadows.
 

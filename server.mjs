@@ -323,6 +323,11 @@ export function createStaticServer({ root = DEFAULT_ROOT, spaFallback = true } =
       return;
     }
     try {
+      if (/^\/legacy(?:\.html)?\/?$/.test(pathname)) {
+        response.writeHead(308, { Location: '/' });
+        response.end();
+        return;
+      }
       const file = await findFile(absoluteRoot, pathname, spaFallback);
       if (!file) {
         sendText(response, 404, 'Not Found');

@@ -14,6 +14,9 @@ import { ROOM_PATH, d1Rooms, roomRequest } from '../coop/rooms.js';
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (/^\/legacy(?:\.html)?\/?$/.test(url.pathname)) {
+      return Response.redirect('https://thelastdead.jrod.download/', 308);
+    }
 
     // Canonical hostname is thelastdead.jrod.download. lastdead was detached
     // 2026-11-27 (NXDOMAIN like blackwater); this 308 remains as defense-in-depth

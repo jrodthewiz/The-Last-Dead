@@ -1,8 +1,7 @@
 // Deploy verification for The Last Dead · Blackwater on Cloudflare.
 // Run with: node worker/verify-deploy.mjs
 const ORIGINS = [
-  'https://lastdead.jrod.download',
-  'https://blackwater.jrod.download',
+  'https://thelastdead.jrod.download',
 ];
 
 const results = [];
@@ -27,6 +26,10 @@ async function getText(url, attempts = 6) {
 for (const origin of ORIGINS) {
   const page = await getText(`${origin}/`);
   const html = await page.text();
+  for (const path of ['/legacy?world=island', '/legacy.html']) {
+    const oldEntry = await getText(origin + path);
+    check('Retired bookmark opens the island', oldEntry.status === 308 && oldEntry.headers.get('location') === origin + '/', path);
+  }
   check(`${origin}/ status 200`, page.status === 200, `status ${page.status}`);
   check(`${origin}/ is the game shell`, /<title>The Last Dead · Blackwater<\/title>/.test(html) && html.includes('./island/game.js'), `${html.length} bytes`);
   check(`${origin}/?room=TEST01&autoJoin=1 status 200`, (await getText(`${origin}/?room=TEST01&autoJoin=1`)).status === 200);
@@ -85,9 +88,9 @@ for (const origin of ORIGINS) {
 }
 
 // Hub aliases must still resolve through the existing 307s.
-for (const alias of ['https://jrod.download/lastdead', 'https://jrod.download/thelastdead']) {
+for (const alias of ['https://jrod.download/lastdead', 'https://jrod.download/thelastdead', 'https://jrod.download/blackwater']) {
   const response = await fetch(alias, { redirect: 'manual' });
-  check(`${alias} -> lastdead.jrod.download`, response.status === 307 && response.headers.get('location') === 'https://lastdead.jrod.download/', `${response.status} ${response.headers.get('location')}`);
+  check(`${alias} opens Blackwater`, response.status === 307 && response.headers.get('location') === ORIGINS[0] + '/', `${response.status} ${response.headers.get('location')}`);
 }
 
 const failed = results.filter((result) => !result.ok);

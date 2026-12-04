@@ -10,7 +10,6 @@ const DIST_ROOT = path.resolve(PROJECT_ROOT, 'dist');
 // publish tests, docs, source maps from another project, or local secrets.
 export const RUNTIME_FILES = [
   'index.html',
-  'legacy.html',
   'first-person-pass.js',
   'fps-arms-review.html', 'fps-arms-review.js',
   'first-person-motion.js',
