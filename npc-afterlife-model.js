@@ -440,13 +440,15 @@ export function animateAfterlifeModel(root,enemy={},now=0,seed=0){
  restoreCharacterArticulation(state.articulation);
  if(enemy.meleeHitId&&!state.meleeReaction)state.meleeReaction=createMeleeReaction(state.model,{seed:enemy.id});
  if(state.meleeReaction)restoreMeleeReaction(state.meleeReaction);
- const dt=state.last===null?0:Math.min(.05,Math.max(0,(now-state.last)/1000));
+ const elapsed=state.last===null?0:Math.max(0,(now-state.last)/1000);
+ const dt=Math.min(.05,elapsed);
  state.last=now;state.seed=seed;
  const dx=root.position.x-state.lastPosition.x,dz=root.position.z-state.lastPosition.z;
  const distance=state.hasLastPosition?Math.hypot(dx,dz):0;
  // Spawns, teleports and knockback must not turn into a burst of running steps.
  const traveled=dt>0&&distance<.8&&!enemy.dead&&!(enemy.stagger>0)?distance:0;
- const measuredSpeed=traveled/Math.max(.001,dt);
+ // Smoothing may be bounded after a hitch, but root travel spans the entire frame.
+ const measuredSpeed=traveled/Math.max(.001,elapsed);
  state.lastPosition.set(root.position.x,root.position.y,root.position.z);state.hasLastPosition=true;
  const moved=Math.min(6.5,Math.max(0,measuredSpeed));
  state.motion+=(moved-state.motion)*(1-Math.exp(-12*dt));
@@ -486,10 +488,10 @@ export function animateAfterlifeModel(root,enemy={},now=0,seed=0){
  const combatLock=enemy.dead||enemy.attacking||enemy.strike>0||enemy.stagger>0||['windup','held','terminal'].includes(enemy.bitePhase);
  const forward=-(dx*Math.sin(state.facingYaw||0)+dz*Math.cos(state.facingYaw||0));
  if(traveled>.0001)state.gaitDirection=forward<-.25*traveled?-1:1;
- const turnTravel=!combatLock&&traveled<.002?Math.abs(turn)*.22:0;
- const turnSpeed=dt>0?turnTravel/dt:0;
+ const turnTravel=!combatLock&&traveled<.002?turn*.22:0;
+ const turnSpeed=dt>0?Math.abs(turnTravel)/dt:0;
  state.turnMotion+=(turnSpeed-state.turnMotion)*(1-Math.exp(-12*dt));
- state.gaitPhase=((state.gaitPhase+state.gaitDirection*(traveled+turnTravel)/stride)%1+1)%1;
+ state.gaitPhase=((state.gaitPhase+(state.gaitDirection*traveled+turnTravel)/stride)%1+1)%1;
  for(const action of state.gaitActions){action.paused=true;action.time=state.gaitPhase*action.getClip().duration;}
  const grapple=enemy.bitePhase==='windup'||enemy.bitePhase==='held'||enemy.bitePhase==='terminal';
  const riseTarget=enemy.bitePhase==='windup'?THREE.MathUtils.smoothstep(Number(enemy.biteProgress)||0,0,.78):grapple?1:0;

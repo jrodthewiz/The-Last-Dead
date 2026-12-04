@@ -15,6 +15,17 @@ export function buildBasementReturn(root,course){
   for(let i=0;i<10;i++)box(1.32,.065,.09,0,.35+i*.3,1.05);
   box(1.7,.46,.13,0,2.9,1.14,amber);
   for(const x of [-1,1])box(.12,.9,.12,x,.45,1.5);
+  if(!upper&&p.destination==='island'){
+    // Match the exterior stair's paired dark and amber threshold markings.
+    // Keep the central walkable opening and the basement light rig clear.
+    const safetyPaint=new THREE.MeshStandardMaterial({color:0xdb9d47,roughness:.7,metalness:.2});
+    const rubber=new THREE.MeshStandardMaterial({color:0x242924,roughness:.93});
+    for(const side of [-1,1])for(let stripe=0;stripe<5;stripe++){
+      const mark=box(.24,.012,.17,side*1.1,.022,.36+stripe*.28,stripe%2?rubber:safetyPaint);
+      mark.name='CustomsReturnSafetyMark';
+      mark.castShadow=false;
+    }
+  }
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
   const ctx=canvas.getContext('2d');ctx.fillStyle='#172421';ctx.fillRect(0,0,512,128);ctx.fillStyle='#f6dba2';ctx.textAlign='center';ctx.font='bold 38px sans-serif';ctx.fillText(upper?`↑ BASEMENT ${course.dungeonIndex}`:'↑ BLACKWATER ISLAND',256,53);ctx.font='24px sans-serif';ctx.fillText(upper?'RETURN LIFT / E OR Q':'CUSTOMS SERVICE STAIRS / E OR Q',256,95);
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;

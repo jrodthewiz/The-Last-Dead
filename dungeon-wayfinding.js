@@ -39,6 +39,9 @@ export function planDungeonWayfinding(course) {
     return choices.slice(0, room.kind === 'hub' || room.kind === 'arena' ? 2 : 1).flatMap(opening => {
       if (!NORMAL[opening.side]) return [];
       const normal = NORMAL[opening.side];
+      // Hang the Sluice plaque on the approach side of the first Intake rib.
+      // The threshold lenses and practical still belong to the actual opening.
+      const plaqueStandOff = opening.id === 'f1-o-sluice-s' ? 3.65 : 0;
       return [{ roomId: room.id, name: room.name || room.id, role, atlasRow,
       number: number >= 0 ? String(number + 1).padStart(2, '0') : '—',
       openingId: opening.id, normal, yaw: Math.atan2(normal[0], normal[1]),
@@ -46,6 +49,7 @@ export function planDungeonWayfinding(course) {
       // cell centres along their tangent, so add half a cell on that axis.
       x: opening.anchor.x * CELL + (opening.axis === 'h' ? CELL * .5 : 0) + normal[0] * .9,
       z: opening.anchor.y * CELL + (opening.axis === 'v' ? CELL * .5 : 0) + normal[1] * .9,
+      plaqueStandOff,
       width: Math.max(CELL, (opening.widthCells || opening.width || 1) * CELL),
       }];
     });
@@ -121,7 +125,9 @@ export function buildDungeonWayfinding(parent, course) {
   const marker = new THREE.Object3D(), signGeometries = [], cues = [];
   const tint = new THREE.Color();
   plan.forEach((item, index) => {
-    marker.position.set(item.x, 3.35, item.z); marker.rotation.set(0, item.yaw, 0); marker.scale.set(1, 1, 1); marker.updateMatrix();
+    const plaqueX = item.x + item.normal[0] * item.plaqueStandOff;
+    const plaqueZ = item.z + item.normal[1] * item.plaqueStandOff;
+    marker.position.set(plaqueX, 3.35, plaqueZ); marker.rotation.set(0, item.yaw, 0); marker.scale.set(1, 1, 1); marker.updateMatrix();
     const face = new THREE.PlaneGeometry(4.4, .86);
     const uv = face.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - item.atlasRow / atlasRows - (1 - uv.getY(i)) / atlasRows);
@@ -131,6 +137,7 @@ export function buildDungeonWayfinding(parent, course) {
       const side = j === 0 ? 0 : j === 1 ? -1 : 1;
       marker.position.set(item.x + tangentX * side * (item.width * .5 + .12), j === 0 ? 3.77 : 1.4,
         item.z + tangentZ * side * (item.width * .5 + .12));
+      if (j === 0) { marker.position.x = plaqueX; marker.position.z = plaqueZ; }
       marker.scale.set(j === 0 ? 4.44 : .1, j === 0 ? .055 : .78, .065); marker.updateMatrix();
       indicators.setMatrixAt(index * 3 + j, marker.matrix); indicators.setColorAt(index * 3 + j, tint.setHex(STATES.quiet));
       marker.position.addScaledVector(new THREE.Vector3(item.normal[0], 0, item.normal[1]), -.06);
@@ -141,7 +148,7 @@ export function buildDungeonWayfinding(parent, course) {
     marker.position.set(item.x + tangentX * (item.width * .5 + .34), .18, item.z + tangentZ * (item.width * .5 + .34));
     marker.scale.set(.38, .15, .18); marker.updateMatrix(); mounts.setMatrixAt(index * 6 + 3, marker.matrix);
     for (const [j, side] of [[4, -1], [5, 1]]) {
-      marker.position.set(item.x + tangentX * side * 1.8, 4.64, item.z + tangentZ * side * 1.8);
+      marker.position.set(plaqueX + tangentX * side * 1.8, 4.64, plaqueZ + tangentZ * side * 1.8);
       marker.scale.set(.035, 1.7, .035); marker.updateMatrix(); mounts.setMatrixAt(index * 6 + j, marker.matrix);
     }
     const cue = new THREE.PointLight(0xffbd78, 1.65, 12, 2);

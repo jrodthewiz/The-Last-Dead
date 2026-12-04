@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.js';
 import {buildCoastalBasementEntrance} from '../coastal-basement-visuals.js';
+import {buildBasementReturn} from '../island-basement-visuals.js';
 
 test('service stair construction drains from a true ridge and preserves the island return lane',()=>{
  const material=new THREE.MeshStandardMaterial();
@@ -24,4 +25,25 @@ test('service stair construction drains from a true ridge and preserves the isla
  let triangles=0;
  for(const mesh of world.root.children){assert.equal(mesh.material,material);assert.ok(!new THREE.Box3().setFromObject(mesh).intersectsBox(lane),`clear sixteen metre return lane: ${mesh.name}`);triangles+=(mesh.geometry.index?.count??mesh.geometry.attributes.position.count)/3;}
  assert.ok(triangles<1250,`bounded total triangle count ${triangles}`);
+});
+
+test('matching Customs markings stay beside the return lane and off deeper lifts',()=>{
+ const previous=globalThis.document;
+ globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})};
+ try{
+  const root=new THREE.Group();
+  const course={dungeon:true,dungeonIndex:0,basementPortal:{x:0,y:0,angle:-Math.PI/2,destination:'island'}};
+  const entrance=buildBasementReturn(root,course);
+  const marks=entrance.children.filter(mesh=>mesh.name==='CustomsReturnSafetyMark');
+  assert.equal(marks.length,10);
+  for(const mesh of marks){
+   assert.ok(Math.abs(mesh.position.x)-mesh.geometry.parameters.width/2>=.88,'clear the player radius');
+   assert.ok(mesh.position.y+mesh.geometry.parameters.height/2<.03,'stay against the floor');
+   assert.equal(mesh.castShadow,false);
+  }
+  const upper=buildBasementReturn(root,{...course,dungeonIndex:1,basementPortal:{...course.basementPortal,destination:'upper-floor'}});
+  assert.ok(!upper.getObjectByName('CustomsReturnSafetyMark'));
+ }finally{
+  if(previous===undefined)delete globalThis.document;else globalThis.document=previous;
+ }
 });

@@ -163,6 +163,44 @@ test('retreat reverses the distance-driven gait and a stationary turn has a shuf
  const frozen=state.gaitPhase;for(let i=0;i<10;i++)animateAfterlifeModel(root,e,1240,3);assert.equal(state.gaitPhase,frozen);disposeAfterlifeModel(root);
 });
 
+test('stationary turns step in opposite directions after a retreat',()=>{
+ const steps=[.8,-.8].map(facing=>{
+  const root=fixture(3),state=root.userData.afterlife,e=enemy({facing:0});
+  animateAfterlifeModel(root,e,1000,3);
+  root.position.x=-.03;
+  animateAfterlifeModel(root,e,1020,3);
+  assert.equal(state.gaitDirection,-1);
+  const phase=state.gaitPhase;
+  e.facing=facing;
+  animateAfterlifeModel(root,e,1040,3);
+  assert.equal(state.gaitDirection,-1);
+  assert.equal(root.position.x,-.03);
+  const angle=(state.gaitPhase-phase)*2*Math.PI;
+  disposeAfterlifeModel(root);
+  return Math.atan2(Math.sin(angle),Math.cos(angle));
+ });
+ assert(steps[0]*steps[1]<0,'stationary footwork follows the direction of the turn');
+ assert(Math.abs(steps[0]+steps[1])<1e-6,'mirrored turns cover the same phase distance');
+});
+
+test('a slow render cadence does not promote walking into a chase gait',()=>{
+ const samples=[20,50,100].map(step=>{
+  const root=fixture(3),state=root.userData.afterlife,e=enemy({facing:0});
+  animateAfterlifeModel(root,e,1000,3);
+  for(let elapsed=step;elapsed<=1600;elapsed+=step){
+   root.position.x=elapsed*.001;
+   animateAfterlifeModel(root,e,1000+elapsed,3);
+  }
+  const result={speed:state.motion,chaseBlend:state.chaseBlend};
+  disposeAfterlifeModel(root);
+  return result;
+ });
+ for(const {speed,chaseBlend} of samples){
+  assert.ok(Math.abs(speed-1)<.001,`walking should measure 1 m/s, observed ${speed}`);
+  assert.equal(chaseBlend,0);
+ }
+});
+
 test('procedural life stays active in quiet AI states, freezes at a canonical time, and yields to the contact pose',()=>{
  for(const name of ['dormant','wander','investigate','stalk','flank','recover','emerge']){
   const root=fixture(3),e=enemy({state:name,look:.2}),run={time:0};

@@ -73,6 +73,17 @@ test('stairs reject unsafe, distant, vehicle and co-op use; held interaction can
   run.x+=4;assert.equal(basementPrompt(run),null);
 });
 
+test('a surface-first basement can reconstruct the same seeded open world',()=>{
+ const connection=new IslandBasementConnection();
+ const island=newRun(createSoloCampaignCourse(new URLSearchParams('world=island&worldSeed=42711')));
+ Object.assign(island,island.course.basementPortal,{mode:'play'});
+ const basement=connection.transition(island);
+ const reconstructed=new IslandBasementConnection().transition(basement);
+ assert.ok(reconstructed.course.coastal);
+ assert.equal(reconstructed.course.coastal.cityLootSeed,42711);
+ assert.deepEqual(reconstructed.course.scavengerPickups,island.course.scavengerPickups);
+});
+
 test('climbing faces the island route and permits immediate forward travel without steering',()=>{
  const connection=new IslandBasementConnection(),island=surface(),basement=connection.transition(island),returned=connection.transition(basement);
  assert.equal(returned.angle,Math.PI/2);assert.ok(basementPrompt(returned),'return remains within usable stair range');

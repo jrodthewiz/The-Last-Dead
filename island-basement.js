@@ -48,7 +48,10 @@ export class IslandBasementConnection {
     if(!target&&destination==='island')target=newRun(makeHarborCourse(run.course.surfaceOptions||{openWorld:true,lowTide:true}));
     if(!target&&destination!=='island'){
       const course=makeDungeonCourse(index,{journey:true,extended:true});
-      course.undergroundCampaign=true;course.surfaceOptions=run.course.surfaceOptions||{openWorld:true,lowTide:!!this.island?.lowTide};
+      course.undergroundCampaign=true;
+      course.surfaceOptions=run.course.surfaceOptions||{
+        openWorld:true,lowTide:!!this.island?.lowTide,cityLootSeed:this.island?.course.coastal?.cityLootSeed,
+      };
       target=newRun(attachBasementReturn(course));
       if(destination==='lower-floor'){
         target.journey=createJourney(course,run.journey);
