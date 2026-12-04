@@ -34,7 +34,7 @@ test('cottage domestic zones use visible, solid furniture without obstructing th
  const data=createWorldData(),grid=new SpatialGrid(createColliders(data));let furnished=0;
  for(const b of data.buildings.filter(b=>b.enterable&&b.district==='village'&&!['arrival-house','lightkeeper'].includes(b.id))){
   const p=interiorPlan(b),roles=new Set(p.pieces.map(p=>p.role));furnished++;
-  for(const role of ['kitchen-worktop','sink-basin','bedside-cabinet','bedside-lamp-shade','linen-sideboard'])assert.ok(roles.has(role),b.id+' missing '+role);
+  for(const role of ['kitchen-worktop','sink-bowl-floor','sink-bowl-wall','sink-rim','sink-drain','bedside-cabinet','bedside-lamp-shade','linen-sideboard'])assert.ok(roles.has(role),b.id+' missing '+role);
   for(const name of ['kitchen','bedside-cabinet','linen-sideboard']){
    const s=p.solids.find(s=>s.id===b.id+'-'+name);assert.ok(s,b.id+' missing solid '+name);assert.equal(grid.blocked(s.x,s.z,b.baseY+.2,.2),true);
   }
