@@ -723,6 +723,19 @@ function makeMaterial(base, color, options = {}) {
   return material;
 }
 
+const FOUNDRY_STEEL_MAPS = new WeakMap();
+export function getFoundrySteelMaps(source) {
+  const steel = source || bundledTexture('dread-worn-steel-v1.webp');
+  if (!steel) return null;
+  let maps = FOUNDRY_STEEL_MAPS.get(steel);
+  if (!maps) {
+    const map = roomTexture(steel);
+    maps = { map, bumpMap: linearDetail(map) };
+    FOUNDRY_STEEL_MAPS.set(steel, maps);
+  }
+  return maps;
+}
+
 function createPalette(materials, sector, styleIndex) {
   const base = PALETTES[sector] || PALETTES.bloodworks;
   const styleNumber = Math.abs(Math.floor(styleIndex || 0)) % 4;

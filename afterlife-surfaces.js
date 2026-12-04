@@ -3,6 +3,7 @@ import {
   AFTERLIFE_CUE_PROFILE,
   AFTERLIFE_SURFACE_PROFILE,
   getAfterlifeMoistureTexture,
+  getFoundrySteelMaps,
 } from './room-materials.js';
 
 // This pass is deliberately one-shot.  It gives the world a shared surface
@@ -18,12 +19,21 @@ const FLOOR_PALETTES = {
   'f4-resonance': [0x70604b, 0x49382d, 0x61503b, 0x46372f, 0x938064],
   'f5-last-descent': [0x493c44, 0x2e2830, 0x493a40, 0x322831, 0x79634f],
 };
+const FOUNDRY_FRAME = {
+  ...AFTERLIFE_SURFACE_PROFILE.roomTrim, color: 0x9f9888,
+  moisture: null, clearRoughnessMap: true, roughness: .68, metalness: .36, wornSteel: true,
+};
 
 export function dungeonSurfaceProfile(id) {
   const colors = FLOOR_PALETTES[id];
   if (!colors) return null;
   const roles = ['roomWall', 'roomPanel', 'roomTrim', 'roomFloor', 'roomBone'];
-  return Object.fromEntries(roles.map((role, i) => [role, { ...AFTERLIFE_SURFACE_PROFILE[role], color: colors[i] }]));
+  const profile = Object.fromEntries(roles.map((role, i) => [role, { ...AFTERLIFE_SURFACE_PROFILE[role], color: colors[i] }]));
+  if (id === 'f1-intake-foundry') {
+    Object.assign(profile.roomWall, { moisture: null, clearRoughnessMap: true });
+    Object.assign(profile.roomPanel, { moisture: null, clearRoughnessMap: true, roughness: .76, metalness: .30 });
+  }
+  return profile;
 }
 const ACTOR_FLAGS = Object.freeze([
   'actor', 'enemy', 'player', 'survivor', 'warden', 'bellwraith', 'weapon',
@@ -134,7 +144,8 @@ function styleMaterial(source, role, cue, options, pendingSync = null, lineObjec
   // protected by their sharedAsset marker.
   delete material.userData.sharedLibrary;
 
-  const profile = options.surfaceProfile?.[role] || AFTERLIFE_SURFACE_PROFILE[role];
+  const foundryFrame = !cue && role === 'roomTrim' && source.name === 'TunnelFrame_f1-intake-foundry';
+  const profile = foundryFrame ? FOUNDRY_FRAME : options.surfaceProfile?.[role] || AFTERLIFE_SURFACE_PROFILE[role];
   const cueProfile = options.cueProfile?.[role] || AFTERLIFE_CUE_PROFILE[role];
   if (!profile) return material;
   const sourceColor = source.color?.clone?.() || new THREE.Color(profile.color);
@@ -162,6 +173,16 @@ function styleMaterial(source, role, cue, options, pendingSync = null, lineObjec
     }
   }
 
+  if (profile.clearRoughnessMap) material.roughnessMap = null;
+  if (profile.wornSteel) {
+    const maps = getFoundrySteelMaps(options.materialSources?.wornSteel?.map);
+    if (maps) {
+      Object.assign(material, maps);
+      material.normalMap = null;
+      material.bumpScale = .012;
+    }
+  }
+
   // The existing room tiles already contain grime and fine variation.  A
   // shared role roughness tile adds broad, irregular damp patches to generic
   // world meshes as well without adding a shader or per-frame work.
@@ -182,7 +203,7 @@ function styleMaterial(source, role, cue, options, pendingSync = null, lineObjec
     material.envMapIntensity = Math.min(Number.isFinite(source.envMapIntensity) ? source.envMapIntensity : 1, envScale);
   }
   const mapCapableRole = role === 'roomWall' || role === 'roomPanel' || role === 'roomFloor' || role === 'roomFloorInset' || role === 'roomTrim' || role === 'roomMetal' || role === 'roomBone';
-  if (material !== source && pendingSync && mapCapableRole && options.trackSourceMaterials !== false && sourceMaterialIsKnown(source, options) && !source.map) {
+  if (material !== source && pendingSync && mapCapableRole && options.trackSourceMaterials !== false && sourceMaterialIsKnown(source, options) && !material.map) {
     pendingSync.push({ source, target: material });
   }
   material.needsUpdate = true;
