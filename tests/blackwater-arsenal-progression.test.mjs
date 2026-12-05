@@ -12,7 +12,8 @@ import {AIM_LINES,applySightPose} from '../island/weapon-aim-pose.js';
 test('three new tools are distinct discoveries with committed contact before recovery',()=>{
  const s=freshState(),profiles=['sword','hammer','pipe'].map(id=>WEAPONS.find(w=>w.id===id));
  assert.equal(WEAPONS.length,12);assert.equal(new Set(profiles.map(w=>w.interval)).size,3);assert.equal(new Set(profiles.map(w=>w.damage)).size,3);
- for(const w of profiles){assert.equal(s.armory[w.id].owned,false);assert.ok(w.contact>0&&w.contact<w.interval);assert.equal(repeatsWhileHeld(w),false);assert.equal(w.capacity,0);assert.equal(w.kind,'melee');assert.ok(w.range>=2.5);}
+ for(const w of profiles){assert.equal(s.armory[w.id].owned,false);assert.ok(w.contact>0&&w.contact<w.interval);assert.equal(repeatsWhileHeld(w),false);assert.equal(w.capacity,0);assert.equal(w.kind,'melee');}
+ assert.deepEqual(profiles.map(({id,range})=>[id,range]),[['sword',1.95],['hammer',1.8],['pipe',1.8]]);
 });
 test('discovered tools equip, survive save/load, and cannot be farmed as zero ammunition',()=>{
  for(const id of ['sword','hammer','pipe']){const s=freshState(),c={id:'weapon-'+id,weapon:id};assert.deepEqual(recoverWeapon(s,c),{id:'weapon-'+id,count:1});assert.equal(equip(s,id),true);const storage={setItem(k,v){this.value=v;},getItem(){return this.value;}};writeSave(storage,s);const restored=readSave(storage);assert.equal(restored.weapon,id);assert.equal(restored.armory[id].owned,true);assert.equal(restored.ammo,0);assert.equal(recoverWeapon(restored,c),null);}

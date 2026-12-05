@@ -70,6 +70,8 @@ export function createPlanarReflection(renderer, scene) {
   let bw = 8;
   let bh = 8;
   let scale = 0.30;
+  let dirty = true;
+  let refreshFailed = false;
 
   const setSize = (width, height, nextScale = scale) => {
     scale = nextScale;
@@ -87,11 +89,13 @@ export function createPlanarReflection(renderer, scene) {
       magFilter: T.LinearFilter,
       stencilBuffer: false,
     };
+    dirty = true;
+    planarReflUniforms.uReflEnabled.value = 0;
+    planarReflUniforms.tRefl.value = fallbackTex;
+    planarReflUniforms.tReflBlur.value = fallbackTex;
     rt = new T.WebGLRenderTarget(w, h, { ...opts, depthBuffer: true });
     blurA = new T.WebGLRenderTarget(bw, bh, { ...opts, depthBuffer: false });
     blurB = new T.WebGLRenderTarget(bw, bh, { ...opts, depthBuffer: false });
-    planarReflUniforms.tRefl.value = rt.texture;
-    planarReflUniforms.tReflBlur.value = blurB.texture;
   };
 
   const initialSize = renderer.getDrawingBufferSize(new T.Vector2());
@@ -106,7 +110,10 @@ export function createPlanarReflection(renderer, scene) {
   const lastCamPos = new T.Vector3(1e9, 1e9, 1e9);
   const lastCamQuat = new T.Quaternion();
   let lastPlaneY = NaN;
+  const nextMatrix = new T.Matrix4();
+  let lastAspect = NaN;
   let lastRenderAt = -Infinity;
+  let submerged = false;
 
   return {
     uniforms: planarReflUniforms,
@@ -121,20 +128,24 @@ export function createPlanarReflection(renderer, scene) {
       const planeY = camera.position.x > 340 ? 14.05 : 0.2;
       if (camera.position.y < planeY + 0.05) {
         planarReflUniforms.uReflEnabled.value = 0;
+        submerged = true;
         return;
       }
-      planarReflUniforms.uReflEnabled.value = 1;
+      const exitingWater = submerged;
+      submerged = false;
 
       const now = performance.now();
       const moved = camera.position.distanceToSquared(lastCamPos) > 0.36;
       const turned = 2 * Math.acos(Math.min(1, Math.abs(camera.quaternion.dot(lastCamQuat)))) > 0.05;
       const planeChanged = planeY !== lastPlaneY;
-      const movingDue = (moved || turned) && (now - lastRenderAt >= 65);
+      // The matrix belongs to the captured texture. A FOV-only change in the
+      // main view still projects the same world positions into that texture.
+      const aspectChanged = !Number.isFinite(lastAspect) || Math.abs(camera.aspect - lastAspect) > 0.0001;
+      const movingDue = (moved || turned || aspectChanged) && (now - lastRenderAt >= 65);
       const idleDue = now - lastRenderAt >= 450;
-      const shouldRender = force || planeChanged || (allowAuto && (movingDue || idleDue));
+      const shouldRender = force || dirty || exitingWater || planeChanged || (allowAuto && (movingDue || idleDue));
+      if (!shouldRender) return;
 
-      // Update projection matrix every call from current camera pose so parallax
-      // stays locked even on skipped refresh frames.
       camera.updateMatrixWorld(true);
       forward.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
       right.set(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
@@ -154,31 +165,26 @@ export function createPlanarReflection(renderer, scene) {
       mirrorCam.updateProjectionMatrix();
       mirrorCam.updateMatrixWorld(true);
 
-      planarReflUniforms.uReflMatrix.value
-        .copy(BIAS)
+      nextMatrix.copy(BIAS)
         .multiply(mirrorCam.projectionMatrix)
         .multiply(mirrorCam.matrixWorldInverse);
 
-      if (!shouldRender) return;
-      lastRenderAt = now;
-      lastCamPos.copy(camera.position);
-      lastCamQuat.copy(camera.quaternion);
-      lastPlaneY = planeY;
-
       const prevTarget = renderer.getRenderTarget();
+      const prevFace = renderer.getActiveCubeFace();
+      const prevLevel = renderer.getActiveMipmapLevel();
       const prevAutoReset = renderer.info.autoReset;
-      const savedVis = [];
-      for (const item of hide) {
-        if (!item) continue;
-        if (item.cityOnly && planeY < 10) continue;
-        const obj = item.obj || item;
-        if (obj && obj.visible !== undefined) {
-          savedVis.push([obj, obj.visible]);
-          obj.visible = false;
-        }
-      }
-
+      const savedVis = new Map();
       try {
+        const hideItems = typeof hide === 'function' ? hide() : hide;
+        for (const item of hideItems) {
+          if (!item) continue;
+          if (item.cityOnly && planeY < 10) continue;
+          const obj = item.obj || item;
+          if (obj && obj.visible !== undefined) {
+            if (!savedVis.has(obj)) savedVis.set(obj, obj.visible);
+            obj.visible = false;
+          }
+        }
         renderer.info.autoReset = false;
         renderer.setRenderTarget(rt);
         renderer.clear();
@@ -194,11 +200,30 @@ export function createPlanarReflection(renderer, scene) {
         blurMat.uniforms.uDir.value.set(0, 2.2 / bh);
         renderer.setRenderTarget(blurB);
         renderer.render(fsScene, fsCam);
+      } catch (error) {
+        dirty = true;
+        planarReflUniforms.uReflEnabled.value = 0;
+        if (!refreshFailed) console.warn('Planar reflection refresh failed.', error);
+        refreshFailed = true;
+        return;
       } finally {
         for (const [obj, vis] of savedVis) obj.visible = vis;
         renderer.info.autoReset = prevAutoReset;
-        renderer.setRenderTarget(prevTarget);
+        renderer.setRenderTarget(prevTarget, prevFace, prevLevel);
       }
+
+      // Publish only after the mirror and both blur passes complete.
+      planarReflUniforms.uReflMatrix.value.copy(nextMatrix);
+      planarReflUniforms.tRefl.value = rt.texture;
+      planarReflUniforms.tReflBlur.value = blurB.texture;
+      planarReflUniforms.uReflEnabled.value = 1;
+      dirty = false;
+      refreshFailed = false;
+      lastRenderAt = now;
+      lastCamPos.copy(camera.position);
+      lastCamQuat.copy(camera.quaternion);
+      lastPlaneY = planeY;
+      lastAspect = camera.aspect;
     },
     dispose() {
       rt?.dispose();

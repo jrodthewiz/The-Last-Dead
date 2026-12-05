@@ -123,7 +123,25 @@ export function objective(state){
 }
 // Slab intersection for firearm visibility. Building height matters: a shot
 // above a fence may pass; walls cannot be bypassed by aiming at a hidden actor.
-export function rayBox(origin,dir,b,max=100){let lo=0,hi=max;const bounds=[[b.x-b.w/2,b.x+b.w/2],[b.y,b.y+b.h],[b.z-b.d/2,b.z+b.d/2]];for(let i=0;i<3;i++){if(Math.abs(dir[i])<1e-7){if(origin[i]<bounds[i][0]||origin[i]>bounds[i][1])return null;}else{let a=(bounds[i][0]-origin[i])/dir[i],c=(bounds[i][1]-origin[i])/dir[i];if(a>c)[a,c]=[c,a];lo=Math.max(lo,a);hi=Math.min(hi,c);if(lo>hi)return null;}}return lo;}
+export function rayBox(origin,dir,b,max=100){
+  let lo=0,hi=max;
+  for(let axis=0;axis<3;axis++){
+    let min,upper;
+    if(axis===0){min=b.x-b.w/2;upper=b.x+b.w/2;}
+    else if(axis===1){min=b.y;upper=b.y+b.h;}
+    else{min=b.z-b.d/2;upper=b.z+b.d/2;}
+    const position=origin[axis],direction=dir[axis];
+    if(Math.abs(direction)<1e-7){
+      if(position<min||position>upper)return null;
+      continue;
+    }
+    const a=(min-position)/direction,c=(upper-position)/direction;
+    if(a>c){lo=Math.max(lo,c);hi=Math.min(hi,a);}
+    else{lo=Math.max(lo,a);hi=Math.min(hi,c);}
+    if(lo>hi)return null;
+  }
+  return lo;
+}
 export function clearShot(origin,dir,distance,grid){
   const candidates=new Set();for(let t=0;t<=distance;t+=8)for(const b of grid.query(origin[0]+dir[0]*t,origin[2]+dir[2]*t,9))candidates.add(b);
   for(const b of candidates){const hit=rayBox(origin,dir,b,distance);if(hit!==null&&hit<distance-.1)return false;}return true;

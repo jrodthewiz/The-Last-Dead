@@ -9,7 +9,11 @@ const data=createWorldData(),grid=new SpatialGrid(createColliders(data));
 test('all furnished homes retain a walkable doorway-to-supply route',()=>{
  for(const b of data.buildings.filter(b=>b.enterable)){
   const s={...freshState(),x:b.x,z:b.z+b.d/2-.7,y:b.baseY+.2};
-  for(const [x,z]of [[b.x,b.z+1],[b.x-3,b.z+1]]){
+  const route=[[b.x,b.z+1]];
+  // City businesses have their own fixtures. The home ammo drop exists
+  // only in the residential interiors selected by createWorldData().
+  if(!b.cityInterior)route.push([b.x-3,b.z+1]);
+  for(const [x,z]of route){
    for(let i=0;i<600&&Math.hypot(s.x-x,s.z-z)>.25;i++){s.yaw=Math.atan2(x-s.x,-(z-s.z));stepPlayer(s,{forward:1,strafe:0},data,grid,1/60);}
    assert.ok(Math.hypot(s.x-x,s.z-z)<.3,b.id+' blocked at '+s.x+','+s.z);
   }

@@ -1,12 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Group} from '../vendor/three.module.js';
 import {SpatialGrid,createWorldData,createColliders,random} from '../island/data.js';
 import {supportHeight} from '../island/simulation.js';
 import {findLocalPath,createPathQueue,walkableLine} from '../island/navigation.js';
 import {updateEnemies,navigationMetrics,resetNavigation} from '../island/actors.js';
 import {hearNoise} from '../island/enemy-behavior.js';
 import {interruptEnemy} from '../island/shove.js';
-const actor=(id,x,z)=>({id,x,z,role:'shambler',phase:1,alive:true,health:70,home:{x,z},hit:0,notice:0,cooldown:0,navTimer:0,path:[],attackTimer:0,actions:{},state:'',mixer:{update(){}},root:{position:{x,y:14,z,set(x,y,z){Object.assign(this,{x,y,z});}},rotation:{y:0}}});
+function actor(id,x,z){
+ const root=new Group(),model=new Group();
+ root.position.set(x,14,z);
+ root.add(model);
+ return {id,x,z,role:'shambler',phase:1,alive:true,health:70,home:{x,z},hit:0,notice:0,cooldown:0,navTimer:0,path:[],attackTimer:0,actions:{},state:'',mixer:{update(){}},root,model};
+}
 const makeGrid=()=>{const grid=new SpatialGrid([{x:507,z:10,w:7,d:12,y:0,h:35}]);grid.floorAt=()=>14;return grid;};
 
 test('allocation-free collision checks preserve the deduplicated query result at cell boundaries',()=>{

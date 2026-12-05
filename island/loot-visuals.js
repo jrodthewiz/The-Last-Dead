@@ -70,8 +70,9 @@ export function createLootVisuals(scene,containers){
   for(const e of entries){e.group.visible=camera.distanceToSquared(e.group.position)<110**2;if(!e.group.visible)continue;
    const open=state.backpack.searched.includes(e.c.id),searching=search?.container.id===e.c.id;
    e.lid.rotation.x=searching?searchLidAngle(search.time):T.MathUtils.damp(e.lid.rotation.x,open?-1.35:0,12,dt);
+   if(e.lid.rotation.x>=-.70){e.contents.visible=false;continue;}
    const remaining=open?(state.backpack.remaining[e.c.id]||{}):e.c.loot,signature=Object.entries(remaining).filter(([,n])=>n>0).map(([id,n])=>id+':'+n).sort().join('|');
-   e.contents.visible=e.lid.rotation.x<-.70&&!!signature;
+   e.contents.visible=!!signature;
    if(signature!==e.signature){e.signature=signature;const present=new Set(Object.entries(remaining).filter(([,n])=>n>0).map(([id])=>lootFamily(id)));let slot=0;for(const [family,f]of e.families){f.visible=present.has(family);if(f.visible)f.position.set(-e.width/2+e.width/(present.size+1)*(++slot),0,0);if(family==='linen')for(const mesh of f.userData.stack)mesh.count=Math.min(3,remaining.cloth||0);}}
   }
  }};

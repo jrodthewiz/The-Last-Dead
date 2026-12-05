@@ -3,6 +3,25 @@ import * as T from '../vendor/three.module.js';
 import {FRONTAGES} from './settlement-plan.js';
 import {accessReserved} from './access-plan.js';
 
+function berthFreightCrate(kit,x,z){
+  // Wet timber skids leave a visible fork gap. The original upper load
+  // still seats on the lid at 15.35m.
+  const tarredWood=0x40392c,oldBracing=0x65543d;
+  for(const dx of [-.66,.66])kit.box(x+dx,14.125,z,.34,.15,3.08,tarredWood,0,3);
+  kit.box(x,14.70,z,2.04,1,3.04,tarredWood,0,3);
+  const boards=[0x5a4d3a,0x69573e,0x61513a,0x756147];
+  for(const [i,colour] of boards.entries())kit.box(x,14.331+i*.24,z,2.16,.22,3.16,colour,0,3);
+  kit.box(x,15.275,z,2.2,.15,3.20,0x62523a,0,3);
+
+  // Strap the two approach-facing panels. Exposed brace edges take the wear.
+  for(const dx of [-.90,.90])kit.box(x+dx,14.7,z+1.579,.15,.98,.042,oldBracing,0,3);
+  for(const dz of [-1.34,1.34])kit.box(x+1.079,14.7,z+dz,.042,.98,.15,oldBracing,0,3);
+  const faceDiagonal=new T.Quaternion().setFromEuler(new T.Euler(0,0,-Math.atan2(1.62,.79)));
+  const sideDiagonal=new T.Quaternion().setFromEuler(new T.Euler(Math.atan2(2.49,.79),0,0));
+  kit.add('box',x,14.70,z+1.576,.16,1.87,.042,0x796446,0,faceDiagonal,3);
+  kit.add('box',x+1.076,14.70,z,.042,2.62,.16,0x6d5a41,0,sideDiagonal,3);
+}
+
 export function authoredDetails(scene,kit,data,sign){
   // The crossing has a refuge, an abandoned queue, an exposed span, and a
   // mainland checkpoint. All debris sits outside the shared drivable corridor.
@@ -123,7 +142,8 @@ export function authoredDetails(scene,kit,data,sign){
     kit.box(1208,14.11,z,.55,.12,3.92,idx%2===0?0x9e8442:0x343d3b,0,8);
   }
   for(const [cx,cz] of [[1168,212],[1199,216]]){
-    kit.box(cx,14.70,cz,2.2,1.3,3.2,0x7d6c4d,0,3);
+    if(cx===1168)berthFreightCrate(kit,cx,cz);
+    else kit.box(cx,14.70,cz,2.2,1.3,3.2,0x7d6c4d,0,3);
     kit.box(cx+.15,15.80,cz-.3,1.5,.9,1.8,0x5a6e64,0,0);
     kit.add('cylinder',cx-1.35,14.55,cz+.9,.38,.9,.38,0x8b4c39,0,null,0);
     kit.add('cylinder',cx-1.35,14.55,cz-.8,.38,.9,.38,0x3e5954,0,null,0);

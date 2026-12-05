@@ -73,8 +73,8 @@ class Kit {
   }
 }
 function surface(vertices,colors){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));if(colors)g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
-function buildTerrain(scene,trees=[]){
-  const {minX,maxX,minZ,maxZ,step:s}=TERRAIN,positions=[],colors=[],slopes=[],litter=[],color=new T.Color(),rng=random(711);
+function buildTerrainGeometry(trees){
+  const {minX,maxX,minZ,maxZ,step:s}=TERRAIN,color=new T.Color(),rng=random(711);
   // Forest-floor litter field: pine needles and leaf fall brown the ground
   // beneath and around every non-urban tree. Baked per grid vertex with a
   // spatial hash; the shader softens the edges with noise.
@@ -94,23 +94,50 @@ function buildTerrain(scene,trees=[]){
     heights[(row+1)*stride+col+1]=baseHeight(minX+col*s,minZ+row*s);
   // Interpolate a shared slope field across grid edges; material transitions
   // should follow a bank rather than expose each triangle's separate normal.
-  const slopeAt=i=>{const dx=(heights[i+1]-heights[i-1])/(2*s),dz=(heights[i+stride]-heights[i-stride])/(2*s);return 1-1/Math.sqrt(1+dx*dx+dz*dz);};
-  const smoothNormals=[];
-  const normalAt=i=>{const dx=(heights[i+1]-heights[i-1])/(2*s),dz=(heights[i+stride]-heights[i-stride])/(2*s),len=Math.hypot(dx,1,dz);return [-dx/len,1/len,-dz/len];};
-  for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
-    const x=minX+col*s,z=minZ+row*s,i=(row+1)*stride+col+1;
-    const a=[x,heights[i],z,i],b=[x+s,heights[i+1],z,i+1],c=[x,heights[i+stride],z+s,i+stride],d=[x+s,heights[i+stride+1],z+s,i+stride+1];
-    for(const tri of [[a,c,b],[b,c,d]]){
-      const y=(tri[0][1]+tri[1][1]+tri[2][1])/3;
-      color.setHex(y<3.8?0xc4c199:y>62?0x8b9668:x>330?0x819875:0x718b4d);
-      color.multiplyScalar(.965+rng()*.05);
-      for(const [px,py,pz,index] of tri){positions.push(px,py,pz);colors.push(color.r,color.g,color.b);slopes.push(slopeAt(index));litter.push(litterField(px,pz));smoothNormals.push(...normalAt(index));}
-    }
+  const vertexCount=columns*rows*6;
+  const positions=new Float32Array(vertexCount*3),colors=new Float32Array(vertexCount*3);
+  const normals=new Float32Array(vertexCount*3),uv=new Float32Array(vertexCount*2);
+  const slopes=new Float32Array(vertexCount),litter=new Float32Array(vertexCount);
+  const latticeNormals=new Float32Array(heights.length*3);
+  const latticeSlopes=new Float32Array(heights.length),latticeLitter=new Float32Array(heights.length);
+  for(let row=0;row<=rows;row++)for(let col=0;col<=columns;col++){
+    const i=(row+1)*stride+col+1,dx=(heights[i+1]-heights[i-1])/(2*s),dz=(heights[i+stride]-heights[i-stride])/(2*s);
+    const length=Math.hypot(dx,1,dz);
+    latticeNormals[i*3]=-dx/length;latticeNormals[i*3+1]=1/length;latticeNormals[i*3+2]=-dz/length;
+    latticeSlopes[i]=1-1/Math.sqrt(1+dx*dx+dz*dz);
+    latticeLitter[i]=litterField(minX+col*s,minZ+row*s);
   }
-  const geometry=surface(positions,colors),uv=[];for(let i=0;i<positions.length;i+=3)uv.push(positions[i]/12,positions[i+2]/12);geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  geometry.setAttribute('normal',new T.Float32BufferAttribute(smoothNormals,3));
-  geometry.setAttribute('artSlope',new T.Float32BufferAttribute(slopes,1));
-  geometry.setAttribute('artLitter',new T.Float32BufferAttribute(litter,1));
+  let vertex=0;
+  function emit(i){
+    const x=minX+(i%stride-1)*s,z=minZ+(Math.floor(i/stride)-1)*s,k=vertex*3;
+    positions[k]=x;positions[k+1]=heights[i];positions[k+2]=z;
+    colors[k]=color.r;colors[k+1]=color.g;colors[k+2]=color.b;
+    normals[k]=latticeNormals[i*3];normals[k+1]=latticeNormals[i*3+1];normals[k+2]=latticeNormals[i*3+2];
+    uv[vertex*2]=x/12;uv[vertex*2+1]=z/12;
+    slopes[vertex]=latticeSlopes[i];litter[vertex]=latticeLitter[i];vertex++;
+  }
+  function triangle(a,b,c,x){
+    const y=(heights[a]+heights[b]+heights[c])/3;
+    color.setHex(y<3.8?0xc4c199:y>62?0x8b9668:x>330?0x819875:0x718b4d);
+    color.multiplyScalar(.965+rng()*.05);
+    emit(a);emit(b);emit(c);
+  }
+  for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
+    const x=minX+col*s,i=(row+1)*stride+col+1;
+    triangle(i,i+stride,i+1,x);
+    triangle(i+1,i+stride,i+stride+1,x);
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.BufferAttribute(positions,3));
+  geometry.setAttribute('color',new T.BufferAttribute(colors,3));
+  geometry.setAttribute('normal',new T.BufferAttribute(normals,3));
+  geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
+  geometry.setAttribute('artSlope',new T.BufferAttribute(slopes,1));
+  geometry.setAttribute('artLitter',new T.BufferAttribute(litter,1));
+  return geometry;
+}
+function buildTerrain(scene,trees=[]){
+  const geometry=buildTerrainGeometry(trees);
   const material=new T.MeshStandardMaterial({vertexColors:true,flatShading:false,map:grain,roughness:1,metalness:0,envMapIntensity:.55});material.userData.artDebug=artDetailDebug;
   // Paint the roads on their actual terrain triangles. Separate draped strips
   // fight the ground at grid diagonals and create ragged shoulders on hills.
@@ -375,9 +402,38 @@ function buildBridge(scene,kit){
   sign(scene,'SAINT ORIN',65,22,0,10,Math.PI/2,false,true);
 }
 function buildLandmarks(scene,kit){
-  const y=terrainHeight(-820,-260);
-  kit.add('cylinder',-820,y+13,-260,3.8,26,3.8,0xe1d8b7);kit.add('cylinder',-820,y+18,-260,3.88,4,3.88,0x9b6f53);kit.add('cylinder',-820,y+27,-260,5,.5,5,0x516d65);kit.add('cylinder',-820,y+29,-260,3.4,3.5,3.4,0xd1bd78);kit.add('cone',-820,y+32,-260,4.8,3,4.8,0x506d66);
-  for(let i=0;i<8;i++){const a=i/8*Math.PI*2;kit.box(-820+Math.cos(a)*3.4,y+29,-260+Math.sin(a)*3.4,.2,3.5,.2,COLORS.metal);}
+  const y=terrainHeight(-820,-260),lx=-820,lz=-260;
+  kit.box(lx,y+.45,lz,6.9,.9,6.9,0x7f8676);
+  kit.box(lx,y+1.3,lz,6.35,1,6.35,0x9aa08d);
+  kit.add('cylinder',lx,y+7.5,lz,3.48,11.4,3.48,0xe1d8b7);
+  kit.add('cylinder',lx,y+16.2,lz,3.35,6.4,3.35,0xe1d8b7);
+  kit.add('cylinder',lx,y+22.8,lz,3.15,7,3.15,0xe1d8b7);
+  kit.add('cylinder',lx,y+15.9,lz,3.39,2.8,3.39,0x9b6f53);
+  for(const [ringY,ringR] of [[5.2,3.5],[13.2,3.38],[20.2,3.24],[26,3.16]])kit.add('cylinder',lx,y+ringY,lz,ringR,.32,ringR,0x516d65);
+  const doorA=Math.atan2(25,-20),doorX=lx+Math.sin(doorA)*3.54,doorZ=lz+Math.cos(doorA)*3.54;
+  kit.box(doorX,y+2.25,doorZ,1.05,2.25,.18,0x4d4436,doorA);
+  kit.box(doorX,y+3.48,doorZ,1.35,.22,.24,COLORS.cream,doorA);
+  for(const [winY,winA,winR] of [[9.6,doorA,3.5],[18.2,doorA,3.31],[12.4,doorA+2.1,3.42],[21.8,doorA-2.1,3.2]]){
+    const wx=lx+Math.sin(winA)*winR,wz=lz+Math.cos(winA)*winR;
+    kit.box(wx,y+winY,wz,.62,.9,.12,0x324846,winA);
+    kit.box(wx,y+winY-.55,wz,.82,.14,.16,COLORS.cream,winA);
+  }
+  kit.add('cylinder',lx,y+26.55,lz,4.75,.45,4.75,0x516d65);
+  kit.add('cylinder',lx,y+26.95,lz,3.2,.28,3.2,0x405a55);
+  for(let i=0;i<12;i++){
+    const a=i/12*Math.PI*2,b=(i+1)/12*Math.PI*2,r=4.42;
+    const x1=lx+Math.cos(a)*r,z1=lz+Math.sin(a)*r,x2=lx+Math.cos(b)*r,z2=lz+Math.sin(b)*r;
+    kit.box(x1,y+27.75,z1,.11,1.65,.11,COLORS.metal);
+    kit.rod([x1,y+28.35,z1],[x2,y+28.35,z2],.045,COLORS.metal);
+    kit.rod([x1,y+27.82,z1],[x2,y+27.82,z2],.032,COLORS.metal);
+  }
+  kit.add('cylinder',lx,y+28.85,lz,2.72,3.5,2.72,0xd1bd78);
+  kit.add('cylinder',lx,y+27.18,lz,2.92,.24,2.92,COLORS.metal);
+  kit.add('cylinder',lx,y+30.62,lz,2.92,.24,2.92,COLORS.metal);
+  for(let i=0;i<8;i++){const a=i/8*Math.PI*2;kit.box(lx+Math.cos(a)*2.78,y+28.85,lz+Math.sin(a)*2.78,.13,3.55,.13,COLORS.metal);}
+  kit.add('cone',lx,y+31.7,lz,3.75,2.2,3.75,0x506d66);
+  kit.rod([lx,y+32.55,lz],[lx,y+33.55,lz],.07,COLORS.metal);
+  kit.add('sphere',lx,y+33.58,lz,.22,.22,.22,0xd1bd78);
   const hill=terrainHeight(-420,-280);for(const dx of [-3,3])for(const dz of [-3,3])kit.rod([-420+dx,hill,-280+dz],[-420+dx*.2,hill+31,-280+dz*.2],.2,COLORS.metal);
   for(let i=0;i<6;i++){const h=hill+i*5,w=3-i*.4;kit.rod([-420-w,h,-280-w],[-420+w-.4,h+5,-280-w+.4],.08,COLORS.metal);kit.box(-420,h,-280,2*w,.15,2*w,COLORS.metal);}kit.rod([-420,hill+30,-280],[-420,hill+39,-280],.16,0x86604a);
   // Civic garden: formal paths and a visible clock tower rather than another block.
@@ -393,8 +449,69 @@ function buildLandmarks(scene,kit){
   kit.label({x:970,y:18.4,z:-318.90,w:12.7,h:1.40,text:'NORTHPOINT HOSPITAL',subline:'EMERGENCY / WARD & ADMISSIONS',colour:COLORS.metal});
   // East ferry: pier, mooring posts, hull, cabins, and gangway.
   kit.box(1211,13,300,86,2,24,0x9e9e82,0,14);for(let x=1174;x<1250;x+=8)kit.box(x,14.08,300,.15,.04,24,0x6b7465);
-  kit.box(1250,8,300,25,8,58,0x3d6667);kit.box(1250,12.2,300,26,.7,58,0xb5baa3);kit.box(1250,15,298,18,5,31,0xd6d0b0);kit.box(1250,18.1,298,20,1,34,0x647f77);kit.box(1250,21,289,13,5,11,0xd7d0af);kit.box(1250,21,283.4,11,2,.1,0x446b70);kit.box(1250,24.4,296,3,5,4,0x9d634a);
-  sign(scene,'LAST FERRY',1180,19,292,9);
+  kit.box(1250,8,300,25,8,58,0x3d6667);
+  kit.box(1250,12.2,300,26,.7,58,0xb5baa3);
+  {
+    const x=1250,cabin=0xd6d0b0,housing=0xd7d0af,green=0x647f77,steel=0x405853,glass=0x263f46;
+    kit.box(x,15,298,18,5,31,cabin);
+    kit.box(x,18.1,298,20,1,34,green);
+    for(const side of [-1,1]){
+      const deckSide=x+side*9;
+      kit.box(deckSide+side*.05,16.27,298,.09,1.76,27.6,steel);
+      for(const z of [286,290,294,298,302,306,310]){
+        kit.box(deckSide+side*.11,16.29,z,.05,1.42,3.38,glass);
+        kit.box(deckSide+side*.15,15.52,z,.08,.12,3.47,0x91a299);
+      }
+      // The rail leaves a clear service bay beside the landing.
+      const serviceSide=x+side*9.85;
+      for(const [from,to] of [[278,284],[311,321]]){
+        for(const z of [from,(from+to)/2,to]){
+          kit.box(serviceSide,13.15,z,.16,1.22,.16,steel);
+        }
+        kit.box(serviceSide,13.74,(from+to)/2,.13,.13,to-from,green);
+      }
+      // Roof deck safety rail and a cradled liferaft canister.
+      const roofSide=x+side*9.1;
+      for(const z of [301,305,309,313]){
+        kit.box(roofSide,19.28,z,.17,1.25,.17,steel);
+      }
+      kit.box(roofSide,19.9,307,.14,.15,12,green);
+      kit.box(x+side*7.35,18.77,305,1.32,.31,2.85,steel);
+      kit.rod([x+side*7.35,19.28,303.65],[x+side*7.35,19.28,306.35],.55,0xcdc8b3);
+      for(const z of [304.05,305.95]){
+        kit.box(x+side*7.35,19.3,z,1.15,.115,.19,steel);
+      }
+    }
+    // Forward wheelhouse with a deep brow and glass visible from the pier.
+    kit.box(x,21,289,12.6,4.4,10.6,housing);
+    kit.box(x,23.26,288.85,13.7,.48,11.85,green);
+    kit.box(x,21.72,283.66,10.95,1.97,.09,steel);
+    for(const offset of [-4.15,-1.39,1.39,4.15]){
+      kit.box(x+offset,21.74,283.59,2.52,1.61,.06,glass);
+    }
+    for(const side of [-1,1]){
+      kit.box(x+side*6.36,21.76,288.05,.085,2.03,8.55,steel);
+      for(const z of [284.96,287.95,290.94]){
+        kit.box(x+side*6.42,21.77,z,.055,1.66,2.75,glass);
+      }
+      kit.box(x+side*6.48,20.69,288.05,.17,.18,8.63,green);
+    }
+    // A capped exhaust and bridge radar break the roof line.
+    kit.box(x,24.17,296,3.05,5.0,3.7,0x986448);
+    kit.box(x,26.73,296,3.22,.34,3.86,steel);
+    kit.box(x,24.76,287,.36,2.53,.36,steel);
+    kit.box(x,26.08,287,2.62,.22,.53,0xc5c5aa);
+  }
+  const board={x:1180,y:19,z:292,width:9,rotation:-Math.PI/4};
+  sign(scene,'LAST FERRY',board.x,board.y,board.z,board.width,board.rotation);
+  // Like the other dock signs, these thin posts are visual scenery.
+  const top=board.y-board.width*96/512/2;
+  for(const side of [-1,1]){
+    const offset=(board.width/2-.4)*side;
+    const x=board.x+Math.cos(board.rotation)*offset,z=board.z-Math.sin(board.rotation)*offset;
+    const floor=groundHeight(x,z),height=Math.max(.8,top-floor);
+    kit.box(x,floor+height/2,z,.16,height,.16,0x4a5d53);
+  }
   for(const p of LANDMARKS){if(p.type==='relay'){const pos=stationPosition(p),gy=groundHeight(pos.x,pos.z);kit.box(pos.x,gy+1.05,pos.z,1.2,2.1,.8,0x5b736c);kit.box(pos.x,gy+1.5,pos.z+.43,.65,.5,.07,0xc69b61);kit.rod([pos.x,gy+2,pos.z],[pos.x,gy+5,pos.z],.045,COLORS.metal);}
     if(p.type==='camp'){const gy=groundHeight(p.x,p.z);kit.add('cylinder',p.x,gy+.1,p.z,1.4,.2,1.4,0x686a57);for(let i=0;i<5;i++)kit.box(p.x+Math.cos(i*1.25)*.5,gy+.3,p.z+Math.sin(i*1.25)*.5,.3,.3,1.3,0x5a4a35,i);}
   }

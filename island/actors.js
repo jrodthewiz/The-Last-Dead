@@ -227,7 +227,24 @@ export function updateEnemies(enemies,primary,grid,dt,time,onDamage,companions=[
   if(e.hit>0){next='hit';if(e.attackTimer>0)attackers--;e.attackTimer=0;}
   const moved=Math.hypot(e.x-oldX,e.z-oldZ);if(['walk','run'].includes(next)&&moved<dt*.04)next='idle';setEnemyAction(e,next);e.root.position.set(e.x,visualFloor(e.x,e.z),e.z);
   if(e.attackTimer===0){const fx=moved>.001?e.x-oldX:dx,fz=moved>.001?e.z-oldZ:dz,targetYaw=Math.atan2(fx,fz),turn=Math.atan2(Math.sin(targetYaw-e.root.rotation.y),Math.cos(targetYaw-e.root.rotation.y));e.root.rotation.y+=turn*(1-Math.exp(-9*dt));}
-  if(e.action){if(['walk','run'].includes(next))e.action.timeScale=clamp(moved/Math.max(dt,.001)/(next==='run'?2:1),.25,1.65);else e.action.timeScale=next==='attack'?.48/role.windup:1;}e.mixer.update(dt);
+  const action=e.action;
+  const attackClip=next==='attack'?action?.getClip():null;
+  const syncAttack=attackClip?.name===clips.attack;
+  if(syncAttack){
+    // Windup is simulation-owned. Sample the authored contact on the damage
+    // frame without advancing the attack a render step as it first starts.
+    action.time=clamp(1-e.attackTimer/role.windup,0,1)*(attackClip.userData?.contactSeconds??.48);
+    action.timeScale=0;
+  }else if(action){
+    if(next==='run'){
+      const clip=action.getClip();
+      const stride=clip.userData?.strideMeters;
+      const speed=moved/Math.max(dt,.001);
+      action.timeScale=Number.isFinite(stride)&&stride>0?speed*clip.duration/stride:clamp(speed/2,.25,1.65);
+    }else action.timeScale=next==='walk'?clamp(moved/Math.max(dt,.001),.25,1.65):1;
+  }
+  e.mixer.update(dt);
+  if(syncAttack)action.timeScale=1; // An outgoing crossfade can play the authored follow-through.
   if(e.root.visible)groundEnemyFeet(e,e.root.position.y);
  }
  paths.advance();

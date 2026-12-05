@@ -10,7 +10,7 @@ import {setEnemyAction,groundEnemyFeet} from './actors.js';
 import {supportCorpse} from './corpse-support.js';
 import {clearShot,allRelaysRestored} from './simulation.js';
 import {WEAPONS} from './armory-state.js';
-import {hearNoise} from './enemy-behavior.js';
+import {ENEMY_ROLES,hearNoise} from './enemy-behavior.js';
 import {SHOVE,shoveTarget,interruptEnemy} from './shove.js';
 import {CRIMSON,crimsonCandidate,inCrimsonReach} from './close-combat.js';
 const round=n=>Math.round(n*1000)/1000;
@@ -20,18 +20,26 @@ export function createCoopWorld({scene,gltf,actors,rifle,armory,getState,getGrid
  let started=false,remotePose=null,receivedAt=0,lastShot=0,events=[],eventId=0,ack=0,damage=0,receivedDamage=0,weaponId='',weaponVisual=null,remoteMoving=0,remoteVehicle=-1,vehicleSeq=0,localShot=0;
  const avatar=createMeshySurvivor(gltf.scene,gltf.animations);stylizeModel(avatar);dressSurvivor(avatar,{operator:true});const box=new T.Box3().setFromObject(avatar),scale=1.83/(box.max.y-box.min.y),base=-box.min.y*scale;avatar.scale.setScalar(scale);avatar.visible=false;scene.add(avatar);
  const indicator=document.createElement('div');indicator.id='coop-status';indicator.hidden=true;document.body.append(indicator);
+ let guestAnimationClock=0,hostAnimationTime=null,hostAnimationReceipt=0,hostAnimationRate=1,hostAnimationStep=.05,lastAnimationPacket=null;
  const enemyMap=new Map(actors.enemies.map(e=>[e.id,e])),targets=new Map(),weaponCache=new Map(),p=new T.Vector3(),direction=new T.Vector3();let latest=null;
  let remoteGrab=null,grabDecision=null,grabRequest=null,lastShove=-Infinity,lastNoise=-Infinity,vehicleOwner=-1,vehicleGrant=null,vehicleRequest=null,vehicleAck=0,lastDriven=null,releaseId=0,stepNoise=0;
  const connection=new ExpeditionConnection({packet:packet,onUpdate:receive,onEnd:message=>{returnTitle();reset();notify(message,8);}});
  const ui=createCoopUI(connection,{open(){unlock();},close(){returnTitle();}});
  function pose(){const s=getState();return{x:round(s.x),y:round(s.y),z:round(s.z),yaw:round(s.yaw),pitch:round(s.pitch),health:s.health,weapon:s.weapon,shot:localShot,moving:remoteMoving,vehicle:remoteVehicle};}
  function packet(){const s=getState(),out={v:1,pose:pose()};if(!started)return out;
-  if(connection.role==='host')Object.assign(out,{ack,damage,progress:{relays:s.relays,fuse:s.fuse,generatorReady:s.generatorReady,won:s.won,kills:s.kills},time:s.time,enemies:actors.enemies.map(e=>[e.id,round(e.x),round(e.root.position.y),round(e.z),round(e.root.rotation.y),e.health,e.state,round(e.crimsonWindow||0),!!e.finisherHeld]),vehicles:actors.vehicles.map(v=>[round(v.x),round(v.z),round(v.angle)]),vehicleAck,vehicleGrant,grabDecision});
+  if(connection.role==='host')Object.assign(out,{ack,damage,progress:{relays:s.relays,fuse:s.fuse,generatorReady:s.generatorReady,won:s.won,kills:s.kills},time:s.time,enemies:actors.enemies.map(e=>{
+   const row=[e.id,round(e.x),round(e.root.position.y),round(e.z),round(e.root.rotation.y),e.health,e.state,round(e.crimsonWindow||0),!!e.finisherHeld];
+   // The V1 row prefix stays readable by older guests.
+   if(e.state==='attack'&&!e.finisherHeld&&Number.isFinite(e.attackTimer))row.push(round(e.attackTimer));
+   return row;
+  }),vehicles:actors.vehicles.map(v=>[round(v.x),round(v.z),round(v.angle)]),vehicleAck,vehicleGrant,grabDecision});
   else Object.assign(out,{events,vehicle:lastDriven});
   return out;
  }
  function releaseGrab(){if(remoteGrab){const e=remoteGrab.enemy;e.finisherHeld=false;if(!e.alive)setEnemyAction(e,'dead');remoteGrab=null;}}
- function reset(){releaseGrab();started=false;remotePose=null;events=[];eventId=ack=damage=receivedDamage=lastShot=vehicleSeq=vehicleAck=releaseId=stepNoise=0;remoteVehicle=vehicleOwner=-1;vehicleGrant=vehicleRequest=lastDriven=grabDecision=grabRequest=null;targets.clear();for(const e of actors.enemies)e.remoteHeld=false;avatar.visible=false;if(weaponVisual)weaponVisual.visible=false;indicator.hidden=true;ui.hide();}
+ function reset(){releaseGrab();started=false;remotePose=null;events=[];eventId=ack=damage=receivedDamage=lastShot=vehicleSeq=vehicleAck=releaseId=stepNoise=0;remoteVehicle=vehicleOwner=-1;vehicleGrant=vehicleRequest=lastDriven=grabDecision=grabRequest=null;targets.clear();
+  guestAnimationClock=hostAnimationReceipt=0;hostAnimationTime=lastAnimationPacket=null;hostAnimationRate=1;hostAnimationStep=.05;
+  for(const e of actors.enemies){e.remoteHeld=false;e.remoteAttackRemaining=e.remoteAttackEndsAt=null;}avatar.visible=false;if(weaponVisual)weaponVisual.visible=false;indicator.hidden=true;ui.hide();}
  function receive(result){ui.update(result);if(result.error)return;if(result.status==='playing'&&!started){started=true;ui.hide();begin(false);if(connection.role==='guest'){const s=getState();s.x+=2.4;}notify('Two survivors. Restore the signal together.',6);}
   if(!started)return;const net=result.packet;if(net?.v!==1)return;
   if(validCoopPose(net.pose)){remotePose=net.pose;receivedAt=performance.now();}
@@ -59,8 +67,45 @@ export function createCoopWorld({scene,gltf,actors,rifle,armory,getState,getGrid
    if(lastDriven&&remoteVehicle<0&&releaseId&&net.ack>=releaseId){lastDriven=null;releaseId=0;}
    if(net.grabDecision&&grabRequest?.id===net.grabDecision.id){if(!net.grabDecision.accepted){cancelGrab(grabRequest.enemy);notify('That infected is already out of reach or held.');}grabRequest=null;}
    const s=getState();if(net.progress){s.relays=union(s.relays,net.progress.relays||[]);s.fuse||=!!net.progress.fuse;s.generatorReady||=!!net.progress.generatorReady;s.won||=!!net.progress.won&&allRelaysRestored(s);s.kills=union(s.kills,net.progress.kills||[]);}if(Number.isFinite(net.time))s.time=net.time;
+   const rows=Array.isArray(net.enemies)?net.enemies:[];
    if(Number.isFinite(net.damage)&&net.damage>=receivedDamage){const delta=net.damage-receivedDamage;receivedDamage=net.damage;if(delta>0)takeDamage(delta);}
-   for(const row of Array.isArray(net.enemies)?net.enemies:[]){const e=enemyMap.get(row[0]);if(!e||row.length<8||!row.slice(1,6).every(Number.isFinite)||Math.abs(row[1])>1400||Math.abs(row[3])>900)continue;targets.set(e.id,row);e.remoteHeld=!!row[8];if(!e.finisherHeld){e.health=row[5];e.alive=e.health>0;e.crimsonWindow=row[7];setEnemyAction(e,['idle','walk','run','attack','hit','dead'].includes(row[6])?row[6]:'idle');}}
+   if(net!==lastAnimationPacket&&Number.isFinite(net.time)){
+    const interval=guestAnimationClock-hostAnimationReceipt;
+    if(hostAnimationTime!==null&&interval>0){
+      const advance=Math.max(0,net.time-hostAnimationTime);
+      hostAnimationRate=T.MathUtils.clamp(advance/interval,0,1);
+      hostAnimationStep=Math.min(.15,advance);
+    }
+    hostAnimationTime=net.time;hostAnimationReceipt=guestAnimationClock;lastAnimationPacket=net;
+   }
+   for(const row of rows){const e=enemyMap.get(row[0]);if(!e||row.length<8||!row.slice(1,6).every(Number.isFinite)||Math.abs(row[1])>1400||Math.abs(row[3])>900)continue;const previous=targets.get(e.id);
+    const state=['idle','walk','run','attack','hit','dead'].includes(row[6])?row[6]:'idle';
+    // A poll callback can repeat the same accepted packet.
+    if(row!==previous){
+      const remaining=row[9],windup=ENEMY_ROLES[e.role||'shambler'].windup;
+      const validAttack=state==='attack'&&!row[8]&&Number.isFinite(remaining)&&remaining>=0&&remaining<=windup;
+      if(validAttack){
+        const freshAttack=previous?.[6]!=='attack'||remaining>previous?.[9]+.025;
+        e.remoteAttackAnchor=remaining;
+        if(freshAttack||remaining===0||e.remoteAttackRemaining==null)e.remoteAttackRemaining=remaining;
+        e.remoteAttackEndsAt=Number.isFinite(net.time)?net.time+remaining:null;
+        e.remoteAttackFloor=remaining===0?0:Math.max(Math.min(remaining,.033),remaining-hostAnimationStep);
+      }else{
+        const elapsed=net.time-e.remoteAttackEndsAt;
+        if(e.state==='attack'&&previous?.[6]==='attack'&&!row[8]&&!e.finisherHeld&&
+          ['idle','walk','run'].includes(row[6])&&Number.isFinite(e.remoteAttackEndsAt)&&elapsed>=-.002&&elapsed<=.20){
+          const action=e.action,contact=action?.getClip().userData?.contactSeconds??.48;
+          if(action&&action.time<contact){
+            action.time=contact;
+            e.mixer.update(0);
+          }
+        }
+        e.remoteAttackRemaining=e.remoteAttackEndsAt=null;
+      }
+    }
+    targets.set(e.id,row);e.remoteHeld=!!row[8];
+    if(!e.finisherHeld){e.health=row[5];e.alive=e.health>0;e.crimsonWindow=row[7];setEnemyAction(e,state);}
+   }
    for(const [i,row]of(net.vehicles||[]).entries()){if(i===remoteVehicle||i===lastDriven?.index||!actors.vehicles[i]||!row.every(Number.isFinite))continue;const car=actors.vehicles[i];Object.assign(car,{x:row[0],z:row[1],angle:row[2]});car.root.position.set(car.x,getGrid().floorAt(car.x,car.z)+.1,car.z);car.root.rotation.y=car.angle+Math.PI;}
   }
  }
@@ -72,7 +117,37 @@ export function createCoopWorld({scene,gltf,actors,rifle,armory,getState,getGrid
   if(vehicleOwner>=0&&remotePose?.vehicle!==vehicleOwner&&performance.now()-(vehicleGrant?.at||0)>3000)vehicleOwner=-1;
   indicator.hidden=false;indicator.textContent=`CO-OP · ${(connection.role==='host'?latest?.guest:latest?.host)||'Radio linked'} · ${connection.fast?'DIRECT':'RELAY'} · ${Math.round(connection.rtt)} ms`;
   let supportBudget=384;
-  if(connection.role==='guest')for(const e of actors.enemies){const row=targets.get(e.id);if(!row||e.finisherHeld)continue;const blend=Math.hypot(row[1]-e.x,row[3]-e.z)>12?1:1-Math.exp(-15*dt);e.x=T.MathUtils.lerp(e.x,row[1],blend);e.z=T.MathUtils.lerp(e.z,row[3],blend);e.root.position.set(e.x,row[2],e.z);e.root.rotation.y+=Math.atan2(Math.sin(row[4]-e.root.rotation.y),Math.cos(row[4]-e.root.rotation.y))*blend;e.root.visible=Math.hypot(e.x-getState().x,e.z-getState().z)<150;e.mixer.update(dt);const guestFloor=(getGrid().effectFloorAt||getGrid().floorAt)(e.x,e.z);if(e.alive&&e.root.visible)groundEnemyFeet(e,guestFloor);if(!e.alive&&!e.remoteHeld&&e.root.visible)supportBudget-=supportCorpse(e,getGrid().effectFloorAt||getGrid().floorAt,dt,supportBudget);}
+  if(connection.role==='guest')guestAnimationClock+=dt;
+  if(connection.role==='guest')for(const e of actors.enemies){const row=targets.get(e.id);if(!row||e.finisherHeld)continue;
+    const oldX=e.x,oldZ=e.z,snap=Math.hypot(row[1]-oldX,row[3]-oldZ)>12,blend=snap?1:1-Math.exp(-15*dt);
+    e.x=T.MathUtils.lerp(oldX,row[1],blend);e.z=T.MathUtils.lerp(oldZ,row[3],blend);e.root.position.set(e.x,row[2],e.z);e.root.rotation.y+=Math.atan2(Math.sin(row[4]-e.root.rotation.y),Math.cos(row[4]-e.root.rotation.y))*blend;e.root.visible=Math.hypot(e.x-getState().x,e.z-getState().z)<150;const action=e.action,role=ENEMY_ROLES[e.role||'shambler'];
+    if(action&&e.state==='attack'&&e.remoteAttackRemaining!=null){
+      const contact=action.getClip().userData?.contactSeconds??.48;
+      // Hold the authored contact until a later row releases the attack.
+      const correction=Math.max(0,e.remoteAttackRemaining-e.remoteAttackAnchor)*16;
+      const advance=dt*Math.min(2.25,hostAnimationRate+correction);
+      e.remoteAttackRemaining=Math.min(e.remoteAttackRemaining,Math.max(e.remoteAttackFloor,e.remoteAttackRemaining-advance));
+      const elapsed=role.windup-e.remoteAttackRemaining;
+      // A late first sample may already be beyond the actor's .18s crossfade.
+      // A newly reset action reports full weight before its first fade sample.
+      if(elapsed>=.18&&(action.time===0||action.getEffectiveWeight()<1)){
+        for(const name in e.actions){
+          const other=e.actions[name];
+          if(other!==action&&other.getEffectiveWeight()>0)other.stopFading().setEffectiveWeight(0);
+        }
+        action.stopFading().setEffectiveWeight(1);
+      }
+      action.time=elapsed/role.windup*contact;
+      action.timeScale=0;
+    }else if(action&&e.state==='run'){
+      const clip=action.getClip(),stride=clip.userData?.strideMeters;
+      // Consume render travel, with a bound after a packet gap.
+      const speed=snap?0:Math.min(role.speed*1.5,Math.hypot(e.x-oldX,e.z-oldZ)/Math.max(dt,.001));
+      action.timeScale=Number.isFinite(stride)&&stride>0?speed*clip.duration/stride:1;
+    }
+    e.mixer.update(dt);
+    if(action&&e.state==='attack'&&e.remoteAttackRemaining!=null)action.timeScale=1;
+    const guestFloor=(getGrid().effectFloorAt||getGrid().floorAt)(e.x,e.z);if(e.alive&&e.root.visible)groundEnemyFeet(e,guestFloor);if(!e.alive&&!e.remoteHeld&&e.root.visible)supportBudget-=supportCorpse(e,getGrid().effectFloorAt||getGrid().floorAt,dt,supportBudget);}
   avatar.visible=!!remotePose&&performance.now()-receivedAt<6000&&remotePose.health>0&&Math.hypot(remotePose.x-getState().x,remotePose.z-getState().z)<200;if(weaponVisual)weaponVisual.visible=avatar.visible;
   if(!avatar.visible)return;const a=avatar.userData,blend=Math.hypot(avatar.position.x-remotePose.x,avatar.position.z-remotePose.z)>12?1:1-Math.exp(-15*dt);avatar.position.lerp(p.set(remotePose.x,remotePose.y+base,remotePose.z),blend);const yaw=-remotePose.yaw;avatar.rotation.y+=Math.atan2(Math.sin(yaw-avatar.rotation.y),Math.cos(yaw-avatar.rotation.y))*blend;
   for(const [name,action]of Object.entries(a.actions)){action.setEffectiveWeight(name===(remotePose.moving===2?'Run_Forward':remotePose.moving?'Walk_Forward':'Idle_Relaxed')?1:0);action.setEffectiveTimeScale(remotePose.moving?1.5:1);}a.mixer.update(dt);

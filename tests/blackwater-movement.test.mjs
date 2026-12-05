@@ -9,7 +9,7 @@ import {surfaceHit} from '../island/surface-hit.js';
 import * as T from '../vendor/three.module.js';
 import {createFeedback} from '../island/feedback.js';
 import {createFirstPersonMotion} from '../island/first-person-motion.js';
-import {freezeLocalTransforms,sleepHiddenBranch} from '../island/render-lifecycle.js';
+import {sleepHiddenBranch} from '../island/render-lifecycle.js';
 const player=()=>({x:0,y:10,z:0,yaw:0,vy:0,stamina:100});
 const fence={x:0,y:10,z:-1.1,w:4,d:.25,h:.9};
 const gridFor=(boxes)=>{const grid=new SpatialGrid(boxes);grid.floorAt=()=>10;return grid;};
@@ -75,11 +75,19 @@ test('stride settles on obstruction and stair smoothing never raises the eye thr
  m.eyeHeight(14,true,1/60);const eye=m.eyeHeight(14.35,true,1/60);assert.ok(eye>15.7&&eye<16.05);
  assert.equal(m.eyeHeight(15,false,1/60),16.7);m.reset();assert.equal(m.stride.phase,0);
 });
-test('sleeping render branches reveal at the current transform and preserve explicit queries',()=>{
- const scene=new T.Scene(),root=new T.Group(),child=new T.Object3D();scene.add(root);root.add(child);child.position.set(2,3,4);freezeLocalTransforms(child);sleepHiddenBranch(root);
- scene.updateMatrixWorld(true);root.visible=false;root.position.x=10;scene.updateMatrixWorld(true);
+test('sleeping render branches skip ordinary hidden passes, support queries, and reveal at the current transform',()=>{
+ const scene=new T.Scene(),root=new T.Group(),child=new T.Object3D();scene.matrixAutoUpdate=false;
+ scene.add(root);root.add(child);child.position.set(2,3,4);child.updateMatrix();child.matrixAutoUpdate=false;sleepHiddenBranch(root);
+ scene.updateMatrixWorld();root.visible=false;root.position.x=10;scene.updateMatrixWorld();
  assert.equal(child.matrixWorld.elements[12],2);assert.equal(child.getWorldPosition(new T.Vector3()).x,12);
- root.position.x=20;root.visible=true;scene.updateMatrixWorld(true);assert.equal(child.matrixWorld.elements[12],22);
+ root.position.x=20;root.visible=true;scene.updateMatrixWorld();assert.equal(child.matrixWorld.elements[12],22);
+});
+test('a sleeping viewmodel reveals at the latest moving-camera pose',()=>{
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(),root=new T.Group(),child=new T.Object3D();
+ scene.matrixAutoUpdate=false;scene.add(camera);camera.add(root);root.add(child);child.position.x=2;sleepHiddenBranch(root);
+ scene.updateMatrixWorld();root.visible=false;camera.position.x=10;scene.updateMatrixWorld();
+ camera.position.x=20;root.visible=true;scene.updateMatrixWorld();
+ assert.equal(child.matrixWorld.elements[12],22);
 });
 test('look sway has the same turn response at 30, 60 and 120 Hz and no hidden-turn kick',()=>{
  for(const options of [{},{response:9,xGain:-.3/60,yGain:-.3/60,maxRate:4.8}]){

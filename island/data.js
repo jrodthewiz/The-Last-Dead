@@ -25,6 +25,17 @@ export const ROADS = [
   {name:'Western Trail', width:4, points:[[-790,300,8],[-875,190,15],[-910,40,19],[-860,-100,29],[-830,-242,36],[-812,-244,36]]},
   {name:'Orchard Lane', width:4, points:[[-570,240,19],[-630,130,22],[-710,60,25],[-790,30,24]]},
 ];
+// Outside every road's grading bounds the blended height equals the terrain.
+const roadGradeBounds = ROADS.map(({points,width})=>{
+  const margin=width*.5+17;
+  const xs=points.map(point=>point[0]),zs=points.map(point=>point[1]);
+  return {minX:Math.min(...xs)-margin,maxX:Math.max(...xs)+margin,
+    minZ:Math.min(...zs)-margin,maxZ:Math.max(...zs)+margin};
+});
+function mayGradeRoad(x,z) {
+  for(const b of roadGradeBounds)if(x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ)return true;
+  return false;
+}
 export function roadAt(x,z) {
   let best = {distance:1e6, y:0, width:0};
   for (const road of ROADS) for(let i=1;i<road.points.length;i++) {
@@ -47,7 +58,7 @@ export function baseHeight(x,z) {
   let y=-7+island*(22+relief+noise);
   const city=1-smooth(0,90,Math.max(355-x,x-1210,Math.abs(z)-500));
   y=Math.max(y,lerp(-7,14,city));
-  if(x<110) {const r=roadAt(x,z); y=lerp(y,r.y,1-smooth(r.width*.5,r.width*.5+17,r.distance));}
+  if(x<110&&mayGradeRoad(x,z)) {const r=roadAt(x,z); y=lerp(y,r.y,1-smooth(r.width*.5,r.width*.5+17,r.distance));}
   return y;
 }
 export const TERRAIN = {minX:-1400,maxX:1550,minZ:-1000,maxZ:1000,step:10};
@@ -65,11 +76,34 @@ export function effectFloorHeight(x,z,physicalHeight){
  if(x>=1174&&x<=1246&&Math.abs(z-300)<12&&Math.abs(x-(1174+Math.round((x-1174)/8)*8))<.075)y=Math.max(y,14.10);
  return y;
 }
+// Reuse the authored terrain's lattice vertices across nearby movement,
+// navigation and placement samples. Keep positions beyond the mesh uncached.
+const terrainColumns=Math.ceil((TERRAIN.maxX-TERRAIN.minX)/TERRAIN.step)+1;
+const terrainRows=Math.ceil((TERRAIN.maxZ-TERRAIN.minZ)/TERRAIN.step)+1;
+const terrainVertices=new Float64Array(terrainColumns*terrainRows).fill(NaN);
+function terrainVertex(index,x,z) {
+  const height=terrainVertices[index];
+  if(!Number.isNaN(height))return height;
+  return terrainVertices[index]=baseHeight(x,z);
+}
 // Match the rendered triangle grid exactly, including shorelines.
 export function terrainHeight(x,z) {
-  const s=TERRAIN.step, x0=Math.floor((x-TERRAIN.minX)/s)*s+TERRAIN.minX,z0=Math.floor((z-TERRAIN.minZ)/s)*s+TERRAIN.minZ;
-  const u=(x-x0)/s,v=(z-z0)/s,a=baseHeight(x0,z0),b=baseHeight(x0+s,z0),c=baseHeight(x0,z0+s),d=baseHeight(x0+s,z0+s);
-  return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
+  const s=TERRAIN.step, col=Math.floor((x-TERRAIN.minX)/s),row=Math.floor((z-TERRAIN.minZ)/s);
+  const x0=col*s+TERRAIN.minX,z0=row*s+TERRAIN.minZ,u=(x-x0)/s,v=(z-z0)/s;
+  let a,b,c,d;
+  if(col>=0&&col<terrainColumns-1&&row>=0&&row<terrainRows-1){
+    const i=row*terrainColumns+col;
+    b=terrainVertex(i+1,x0+s,z0);
+    c=terrainVertex(i+terrainColumns,x0,z0+s);
+    if(u+v<=1){a=terrainVertex(i,x0,z0);return a+(b-a)*u+(c-a)*v;}
+    d=terrainVertex(i+terrainColumns+1,x0+s,z0+s);
+  }else{
+    b=baseHeight(x0+s,z0);
+    c=baseHeight(x0,z0+s);
+    if(u+v<=1){a=baseHeight(x0,z0);return a+(b-a)*u+(c-a)*v;}
+    d=baseHeight(x0+s,z0+s);
+  }
+  return d+(c-d)*(1-u)+(b-d)*(1-v);
 }
 export function bridgeHeight(x) {return 16+Math.sin(clamp((x-70)/300,0,1)*Math.PI)*6-2*smooth(340,370,x);}
 export const bridgeAbutments=[71,369].map(x=>{

@@ -53,7 +53,11 @@ test('progress is validated, versioned and isolated from legacy campaign saves',
  s.relays=['lighthouse','ridge','hospital'];assert.equal(objective(s).target.id,'ferry');s.won=true;assert.equal(objective(s).target,null);
 });
 test('infected can route around solid buildings instead of walking into walls',()=>{
- const b=data.buildings.find(b=>!b.enterable&&b.district==='oldtown'),a={x:b.x-b.w/2-3,z:b.z},target={x:b.x+b.w/2+3,z:b.z};
+ // The Old Town houses now have front doors. The side-to-side route still
+ // crosses solid walls and requires a detour around the authored footprint.
+ const b=data.buildings.find(b=>b.id==='building-20');assert.equal(b.district,'oldtown');
+ const a={x:b.x-b.w/2-3,z:b.z},target={x:b.x+b.w/2+3,z:b.z};
  assert.equal(walkableLine(grid,a.x,a.z,target.x,target.z),false);const path=findLocalPath(grid,a.x,a.z,target.x,target.z,2500);assert.ok(path.length>2);let previous=a;for(const p of path){assert.equal(walkableLine(grid,previous.x,previous.z,p.x,p.z),true);previous=p;}
+ assert.deepEqual(path.at(-1),target);
  const closed=new SpatialGrid([{x:-740,z:280,w:12,d:12,y:0,h:100}]);assert.deepEqual(findLocalPath(closed,-760,280,-740,280,100),[],'Sealed goals terminate under a fixed search budget');
 });
