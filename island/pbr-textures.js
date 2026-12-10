@@ -7,15 +7,17 @@ const base='assets/pbr/';
 const white=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1);white.needsUpdate=true;
 const flat=new T.DataTexture(new Uint8Array([128,128,255,255]),1,1);flat.needsUpdate=true;
 const armFlat=new T.DataTexture(new Uint8Array([255,210,0,255]),1,1);armFlat.needsUpdate=true;
-const loader=new T.TextureLoader();
-const load=(file,srgb)=>{
+// The Node contract checks import these materials without a browser DOM.
+const loader=typeof document==='undefined'?null:new T.TextureLoader();
+const load=(file,srgb,fallback)=>{
+ if(!loader)return fallback;
  const t=loader.load(base+file,undefined,undefined,()=>{});
  t.wrapS=t.wrapT=T.RepeatWrapping;
  t.anisotropy=8;
  if(srgb)t.colorSpace=T.SRGBColorSpace;
  return t;
 };
-const set=(name)=>({diff:{value:load(name+'-diff.jpg',true)},nor:{value:load(name+'-nor.jpg',false)},arm:{value:load(name+'-arm.jpg',false)}});
+const set=(name)=>({diff:{value:load(name+'-diff.jpg',true,white)},nor:{value:load(name+'-nor.jpg',false,flat)},arm:{value:load(name+'-arm.jpg',false,armFlat)}});
 export const pbrTextures={
  plaster:set('plaster_grey_04'),
  brick:set('red_brick_03'),

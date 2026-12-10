@@ -53,13 +53,13 @@ assert.ok(rig.actions.Run_Forward.getEffectiveWeight()>.95);
 state.y=2;local.update(state,{onGround:false,speed:8},stride,1/60,{visible:true});assert.ok(Math.abs(floor()-2)<1e-5,'Airborne body must follow player height');
 local.update(state,{},stride,0,{visible:false});assert.equal(local.actor.visible,false);
 // Verify render configuration for desktop/mobile dimensions and low-MSAA GPUs.
-for(const maxSamples of [0,4]){
+for(const maxSamples of [0,2,4,8]){
  const renderer={capabilities:{maxSamples},info:{},getDrawingBufferSize:v=>v.set(853,480)};
  const presentation=createPresentation(renderer);presentation.resize('balanced');
- assert.equal(presentation.target.height,480);assert.equal(presentation.target.samples,Math.min(2,maxSamples));
- assert.equal(presentation.target.texture.magFilter,T.LinearFilter);assert.equal(presentation.uniforms.strength.value,.10);
- presentation.resize('retro');assert.equal(presentation.uniforms.strength.value,.16);
- presentation.resize('native');assert.equal(presentation.uniforms.strength.value,.06);
+ assert.equal(presentation.target.width,853);assert.equal(presentation.target.height,480);assert.equal(presentation.target.samples,Math.min(4,maxSamples));
+ assert.equal(presentation.target.texture.magFilter,T.LinearFilter);assert.equal(presentation.uniforms.strength.value,0);
+ presentation.resize('retro');assert.equal(presentation.uniforms.strength.value,.05);
+ presentation.resize('native');assert.equal(presentation.uniforms.strength.value,0);
  presentation.target.dispose();
 }
 const shell=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
