@@ -240,8 +240,34 @@ export function createColliders(data) {
   return [...colliders,...settlementColliders(data,terrainHeight),...civicCraftPlan().solids,...routeCraftSolids(data),...domesticExteriorPlan(data,terrainHeight).solids];
 }
 export class SpatialGrid {
-  constructor(items,cell=32){this.cell=cell;this.cells=new Map();for(const b of items){for(let x=Math.floor((b.x-b.w/2)/cell);x<=Math.floor((b.x+b.w/2)/cell);x++)for(let z=Math.floor((b.z-b.d/2)/cell);z<=Math.floor((b.z+b.d/2)/cell);z++){const key=`${x},${z}`;if(!this.cells.has(key))this.cells.set(key,[]);this.cells.get(key).push(b);}}}
-  query(x,z,r=1){const result=new Set();for(let cx=Math.floor((x-r)/this.cell);cx<=Math.floor((x+r)/this.cell);cx++)for(let cz=Math.floor((z-r)/this.cell);cz<=Math.floor((z+r)/this.cell);cz++)for(const b of this.cells.get(`${cx},${cz}`)||[])result.add(b);return result;}
+  constructor(items,cell=32){this.cell=cell;this.cells=new Map();this._marks=new WeakMap();this._stamp=0;for(const b of items){for(let x=Math.floor((b.x-b.w/2)/cell);x<=Math.floor((b.x+b.w/2)/cell);x++)for(let z=Math.floor((b.z-b.d/2)/cell);z<=Math.floor((b.z+b.d/2)/cell);z++){const key=`${x},${z}`;if(!this.cells.has(key))this.cells.set(key,[]);this.cells.get(key).push(b);}}}
+  queryInto(x,z,r=1,out=[]){
+    out.length=0;
+    const stamp=++this._stamp;
+    for(let cx=Math.floor((x-r)/this.cell);cx<=Math.floor((x+r)/this.cell);cx++){
+      for(let cz=Math.floor((z-r)/this.cell);cz<=Math.floor((z+r)/this.cell);cz++){
+        const entries=this.cells.get(`${cx},${cz}`);
+        if(!entries)continue;
+        for(const box of entries){
+          if(this._marks.get(box)===stamp)continue;
+          this._marks.set(box,stamp);
+          out.push(box);
+        }
+      }
+    }
+    return out;
+  }
+  // Preserve the public Set contract for co-op and AI consumers. Hot
+  // movement paths supply a reusable array directly to queryInto.
+  query(x,z,r=1){
+    const result=new Set();
+    for(let cx=Math.floor((x-r)/this.cell);cx<=Math.floor((x+r)/this.cell);cx++)
+      for(let cz=Math.floor((z-r)/this.cell);cz<=Math.floor((z+r)/this.cell);cz++){
+        const entries=this.cells.get(`${cx},${cz}`);
+        if(entries)for(const box of entries)result.add(box);
+      }
+    return result;
+  }
   blocked(x,z,y,r=.42){
     // A boolean query can stop at the first overlap. Iterating occupied cells
     // directly avoids allocating/deduplicating a Set for every A* edge sample.

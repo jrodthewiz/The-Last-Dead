@@ -51,7 +51,12 @@ test('effects retain bounded pools and blood reaches the floor before making sta
 test('reduced motion removes sprint, landing and look sway while wall clearance remains functional',()=>{
  const m=createFirstPersonMotion(),rifle=new T.Group(),arsenal=new T.Group();for(let i=0;i<20;i++){rifle.position.set(0,0,0);rifle.rotation.set(0,0,0);m.update(rifle,arsenal,{dt:1/60,yaw:i*.1,pitch:.2,sprinting:true,landing:1,aim:0,reload:0,wallDistance:2,motion:false});}
  assert.equal(rifle.position.length(),0);assert.equal(arsenal.position.length(),0);assert.equal(arsenal.rotation.x,0);
- m.update(rifle,arsenal,{dt:.05,yaw:2,pitch:0,sprinting:false,landing:0,aim:0,reload:0,wallDistance:.3,motion:false});assert.ok(arsenal.position.y<0);assert.ok(arsenal.position.z>0);
+ m.update(rifle,arsenal,{dt:.05,yaw:2,pitch:0,sprinting:false,landing:0,aim:0,reload:0,wallDistance:.3,motion:false});
+ // The current default wall pose has a slight lift. Check the whole eased
+ // offset so neither sprint bob nor lateral drift can leak into reduced motion.
+ const blend=1-Math.exp(-14*.05);
+ assert.ok(arsenal.position.distanceTo(new T.Vector3(0,.02*blend,.50*blend))<1e-9);
+ assert.equal(m.obstructed,true);
 });
 test('acceleration and braking agree across frame rates; blocked travel cannot report running',()=>{
  const data=createWorldData(),ends=[];
@@ -111,4 +116,26 @@ test('descending real stairs stays supported while ledges, jumps and camera ceil
  s.y=16;s.vy=0;const fall=stepPlayer(s,{forward:0,strafe:0},data,grid,1/60);assert.equal(fall.onGround,false);assert.ok(s.y>15.9&&s.vy<0);
  const ceilingGrid=new SpatialGrid([{x:0,z:0,w:4,d:4,y:12,h:.2}]),m=createFirstPersonMotion();m.eyeHeight(10.3,true,1/60);assert.ok(m.eyeHeight(10,true,1/60,viewCeiling(ceilingGrid,0,10,0))<=11.9);
  assert.equal(m.eyeHeight(9,false,1/60),10.7,'unsupported falls clear step compensation');
+});
+
+test('queryInto preserves the public Set semantics and clears reused storage',()=>{
+ const wide={...fence,w:18,d:18},near={...fence,x:4},grid=new SpatialGrid([wide,near],4);
+ const scratch=[];
+ for(const [x,z,r] of [[0,0,12],[100,100,1],[0,0,1],[-5,4,3]]){
+   const found=grid.query(x,z,r);
+   assert.ok(found instanceof Set);
+   assert.equal(grid.queryInto(x,z,r,scratch),scratch);
+   assert.deepEqual(scratch,[...found]);
+ }
+});
+test('strafe response follows grounded movement and settles on reset',()=>{
+ for(const hz of [30,60,120]){
+   const motion=createFirstPersonMotion();
+   for(let frame=0;frame<hz;frame++)motion.advance({onGround:true,distance:7/hz,speed:7,strafeSpeed:-7},1/hz);
+   assert.ok(motion.stride.lateral<-.99);
+   for(let frame=0;frame<hz;frame++)motion.advance({onGround:false,strafeSpeed:7},1/hz);
+   assert.ok(Math.abs(motion.stride.lateral)<.001);
+   motion.reset();
+   assert.equal(motion.stride.lateral,0);
+ }
 });

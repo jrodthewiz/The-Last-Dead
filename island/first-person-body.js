@@ -51,7 +51,8 @@ export function createFirstPersonBody(scene,gltf){
    if(name!=='Idle_Relaxed')action.time=(stride.phase/(Math.PI*2)%1)*action.getClip().duration;
   }
   rig.mixer.update(speed>.08?0:dt);
-  actor.rotation.set(0,-state.yaw,0);
+  const lateral=T.MathUtils.clamp((movement.strafeSpeed||0)/7,-1,1)*moving,forward=Math.abs(movement.forwardSpeed||0),stepYaw=lateral*.16*T.MathUtils.clamp(forward/2.5+.35,0,1);
+  actor.rotation.set(0,-state.yaw+stepYaw,-lateral*.025);
   actor.position.set(state.x-Math.sin(state.yaw)*.12,state.y+base,state.z+Math.cos(state.yaw)*.12);
   actor.updateMatrixWorld(true);body.skeleton.update();
   let floor=Infinity;

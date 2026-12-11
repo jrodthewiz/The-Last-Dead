@@ -46,6 +46,11 @@ const BIAS = new T.Matrix4().set(
   0.0, 0.0, 0.0, 1.0
 );
 
+export function reflectionRefreshDue({force=false,dirty=false,exitingWater=false,planeChanged=false,allowAuto=true,moved=false,turned=false,aspectChanged=false,now=0,lastRenderAt=-Infinity,pressure=0}){
+  const load=Math.max(0,Math.min(1,pressure)),movingInterval=65+load*85,idleInterval=450+load*450;
+  return !!(force||dirty||exitingWater||planeChanged||(allowAuto&&(((moved||turned||aspectChanged)&&now-lastRenderAt>=movingInterval)||now-lastRenderAt>=idleInterval)));
+}
+
 export function createPlanarReflection(renderer, scene) {
   const mirrorCam = new T.PerspectiveCamera(74, 16 / 9, 0.1, 4800);
   const fsCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -122,7 +127,7 @@ export function createPlanarReflection(renderer, scene) {
       const s = quality === 'retro' ? 0.25 : 0.30;
       setSize(Math.max(64, size.x), Math.max(64, size.y), s);
     },
-    update(camera, time, hide = [], force = false, allowAuto = true) {
+    update(camera, time, hide = [], force = false, allowAuto = true, pressure = 0) {
       planarReflUniforms.uReflTime.value = time;
       if (!rt || !camera || !camera.isPerspectiveCamera) return;
       const planeY = camera.position.x > 340 ? 14.05 : 0.2;
@@ -141,9 +146,7 @@ export function createPlanarReflection(renderer, scene) {
       // The matrix belongs to the captured texture. A FOV-only change in the
       // main view still projects the same world positions into that texture.
       const aspectChanged = !Number.isFinite(lastAspect) || Math.abs(camera.aspect - lastAspect) > 0.0001;
-      const movingDue = (moved || turned || aspectChanged) && (now - lastRenderAt >= 65);
-      const idleDue = now - lastRenderAt >= 450;
-      const shouldRender = force || dirty || exitingWater || planeChanged || (allowAuto && (movingDue || idleDue));
+      const shouldRender = reflectionRefreshDue({force,dirty,exitingWater,planeChanged,allowAuto,moved,turned,aspectChanged,now,lastRenderAt,pressure});
       if (!shouldRender) return;
 
       camera.updateMatrixWorld(true);
