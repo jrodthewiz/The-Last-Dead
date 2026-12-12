@@ -189,9 +189,20 @@ export function cullActorViews(enemies,camera,range=150){
  for(const e of enemies){actorBounds.center.copy(e.root.position);actorBounds.center.y+=1;e.root.visible=e.root.position.distanceToSquared(camera.position)<range*range&&actorFrustum.intersectsSphere(actorBounds);}
 }
 export function setEnemyAction(e,state){
-  if(e.state===state)return;if(state!=='dead')clearCorpseSupport(e);const wasMoving=['walk','run'].includes(e.state),phase=e.action?e.action.time/e.action.getClip().duration:0;e.state=state;
+  if(e.state===state)return;if(state!=='dead')clearCorpseSupport(e);
+  // Remember the planted leg and breathing pose independently. Crossing a
+  // doorway or pausing at a corner should not restart every actor in sync.
+  if(e.action){
+    const phase=(e.action.time/e.action.getClip().duration)%1;
+    if(e.state==='idle')e.idlePhase=phase;
+    else if(e.state==='walk'||e.state==='run')e.gaitPhase=phase;
+  }
+  e.state=state;
   const action=e.actions[state==='run'?ENEMY_ROLES[e.role||'shambler'].runClip:clips[state]]||e.actions[clips.idle]||Object.values(e.actions)[0];if(!action)return;
-  if(e.action)e.action.fadeOut(.18);action.reset().setEffectiveWeight(1).fadeIn(.18).play();if(wasMoving&&['walk','run'].includes(state))action.time=(phase%1)*action.getClip().duration;action.clampWhenFinished=['dead','attack','hit'].includes(state);action.setLoop(['dead','attack','hit'].includes(state)?T.LoopOnce:T.LoopRepeat,Infinity);e.action=action;
+  if(e.action)e.action.fadeOut(.18);action.reset().setEffectiveWeight(1).fadeIn(.18).play();
+  if(state==='walk'||state==='run')action.time=(e.gaitPhase??((e.phase||0)%1<.5?0:.5))*action.getClip().duration;
+  else if(state==='idle')action.time=(e.idlePhase??0)*action.getClip().duration;
+  action.clampWhenFinished=['dead','attack','hit'].includes(state);action.setLoop(['dead','attack','hit'].includes(state)?T.LoopOnce:T.LoopRepeat,Infinity);e.action=action;
 }
 const pathQueues=new WeakMap();
 export function navigationMetrics(grid){return pathQueues.get(grid)?.stats??null;}
@@ -237,12 +248,13 @@ export function updateEnemies(enemies,primary,grid,dt,time,onDamage,companions=[
     action.time=clamp(1-e.attackTimer/role.windup,0,1)*(attackClip.userData?.contactSeconds??.48);
     action.timeScale=0;
   }else if(action){
-    if(next==='run'){
+    if(next==='walk'||next==='run'){
       const clip=action.getClip();
       const stride=clip.userData?.strideMeters;
       const speed=moved/Math.max(dt,.001);
-      action.timeScale=Number.isFinite(stride)&&stride>0?speed*clip.duration/stride:clamp(speed/2,.25,1.65);
-    }else action.timeScale=next==='walk'?clamp(moved/Math.max(dt,.001),.25,1.65):1;
+      const fallback=next==='walk'?speed:speed/2;
+      action.timeScale=Number.isFinite(stride)&&stride>0?speed*clip.duration/stride:clamp(fallback,.25,1.65);
+    }else action.timeScale=1;
   }
   e.mixer.update(dt);
   if(syncAttack)action.timeScale=1; // An outgoing crossfade can play the authored follow-through.
