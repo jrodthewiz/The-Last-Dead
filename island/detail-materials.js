@@ -349,7 +349,9 @@ vec3 wL = normalize(directionalLights[0].direction);
 vec3 wH = normalize(wV + wL);
 float wNdl = saturate(dot(normal, wL));
 float wSpec = pow(saturate(dot(normal, wH)), mix(10., 68., 1. - wRough));
-float wBand = step(.22, wSpec) * .35 + step(.52, wSpec) * .40 + step(.80, wSpec) * .45;
+// Keep the three painted bands but filter boundaries as the hand turns.
+float wFeather = clamp(fwidth(wSpec) * .65, .045, .19);
+float wBand = dot(smoothstep(vec3(.22,.52,.80)-wFeather,vec3(.22,.52,.80)+wFeather,vec3(wSpec)),vec3(.32,.36,.38));
 vec3 wSpecCol = mix(vec3(.32, .36, .38), uWeaponSpecTint * .98, wMetal);
 outgoingLight += directionalLights[0].color * wSpecCol * wBand * (.20 + .80 * wNdl) * (1. - wRough * .55) * mix(.45, 1.15, wMetal);
 #endif

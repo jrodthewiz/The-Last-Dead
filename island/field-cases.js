@@ -1,0 +1,52 @@
+import * as T from '../vendor/three.module.js';
+import {contactShadow} from './contact-shadow.js';
+
+// One solid draw per case. Reuse the two colored shells across the island.
+function caseGeometry(medical){
+ const positions=[],colors=[],cube=new T.BoxGeometry().toNonIndexed(),p=cube.attributes.position;
+ const enamel=medical?0xd2d4ba:0x849277,trim=0x455247,brass=0xffda86;
+ function block(x,y,z,w,h,d,tint){
+  const color=new T.Color(tint);
+  for(let i=0;i<p.count;i++){
+   positions.push(x+p.getX(i)*w,y+p.getY(i)*h,z+p.getZ(i)*d);
+   colors.push(color.r,color.g,color.b);
+  }
+ }
+ block(0,.035,0,.70,.07,.40,trim);
+ block(0,.195,0,.68,.28,.38,enamel);
+ block(0,.328,0,.72,.034,.42,trim);
+ block(0,.377,0,.714,.067,.41,medical?0xede4be:0xc2cd9c);
+ // Raised grab loop, reinforced skids and canvas tie-downs.
+ for(const side of [-1,1]){
+  block(.123*side,.452,0,.035,.10,.055,trim);
+  block(.24*side,.212,0,.061,.406,.427,trim);
+  block(.24*side,.308,0,.092,.105,.444,brass);
+  block(.24*side,.322,0,.048,.025,.451,0x483c2a);
+  const z=.195*side;
+  if(medical){
+   block(0,.19,z,.185,.055,.016,0xb3322b);
+   block(0,.19,z,.055,.185,.015,0xb3322b);
+  }else{
+   block(0,.19,z,.305,.151,.012,0xf4bd63);
+   for(let j=-1;j<=1;j++)block(.066*j,.19,.205*side,.035,.092,.01,trim);
+  }
+ }
+ block(0,.495,0,.28,.04,.06,0x8c784c);
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ geometry.computeVertexNormals();
+ cube.dispose();
+ return geometry;
+}
+
+export function fieldCases(){
+ const shells={ammo:caseGeometry(false),medkit:caseGeometry(true)};
+ const material=new T.MeshLambertMaterial({vertexColors:true,emissive:0x181a14});
+ return (type,index)=>{
+  const mesh=new T.Mesh(shells[type],material);
+  mesh.rotation.y=1.13+Math.sin(index*37)*.86;
+  mesh.add(contactShadow(1.32,.92));
+  return mesh;
+ };
+}

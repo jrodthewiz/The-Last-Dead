@@ -1,4 +1,4 @@
-import {renderStroke,startTidalAir} from './tidal-air.js';
+import {renderReturn,renderStroke,startTidalAir} from './tidal-air.js';
 import {freezeLocalTransforms,sleepHiddenBranch} from './render-lifecycle.js';
 import {supportCorpse,clearCorpseSupport} from './corpse-support.js';
 import {stepEnemyImpulse} from './shove.js';
@@ -269,11 +269,11 @@ export class Soundscape {
   async start(){
     if(this.context){await this.context.resume();return;}
     this.context=new (window.AudioContext||window.webkitAudioContext)();this.gain=this.context.createGain();this.gain.gain.value=this.volume;this.gain.connect(this.context.destination);
-    for(const side of [-1,1]){
-      const samples=renderStroke(side);
+    for(const [name,samples] of [['roof',renderReturn(true)],['coast',renderReturn(false)],
+      ['stroke-1',renderStroke(-1)],['stroke1',renderStroke(1)]]){
       const buffer=this.context.createBuffer(1,samples.length,16000);
       buffer.getChannelData(0).set(samples);
-      this.buffers.set('stroke'+side,buffer);
+      this.buffers.set(name,buffer);
     }
     const paths={cloth:'atmosphere/cloth-rustle-02.ogg',flesh:'free-gore-v1/blood-spit-02.wav',crimson:'sfx/processed/blood-burst.wav',voice:'sourced/enemies/zombie-moan-03.ogg',ossuary:'sourced/weapons/ossuary-02.ogg',breach:'sourced/weapons/breach-02.ogg',arc:'sfx/processed/arc-lance.wav',reliquary:'sourced/weapons/reliquary-02.ogg',carrion:'sourced/weapons/carrion-sks-02.ogg',mourning:'sourced/weapons/mourning-mosin-01.ogg',bat:'melee/bat-swing-01.ogg',chainsaw:'melee/chainsaw-idle.ogg',cut:'melee/chainsaw-hit.ogg',explosion:'sfx/cc0-dull-explosion.wav',step:'movement/footstep-02.ogg',shot:'sourced/weapons/carrion-sks-01.ogg',hit:'enemy/enemy-death-01.wav',reload:'afterlife/weapon-latch-metal.ogg',collect:'ui/coin-01.mp3'};
     Object.assign(paths,{'melee-flesh':'sfx/cc0-splat-hit.wav','bat-contact':'baseline/impact-impactSoft_heavy_000.ogg','blade-contact':'sfx/processed/impact-metal-flesh.wav','hammer-contact':'baseline/impact-impactPunch_heavy_000.ogg','pipe-contact':'baseline/impact-impactMetal_medium_002.ogg'});
@@ -282,6 +282,17 @@ export class Soundscape {
     await Promise.all(Object.entries(paths).map(async([name,path])=>{try{const response=await fetch(new URL('../assets/audio/'+path,import.meta.url));if(response.ok)this.buffers.set(name,await this.context.decodeAudioData(await response.arrayBuffer()));}catch{}}));
     this.air=await startTidalAir(this.context,this.gain);
     this.wind=this.air.wind;
+  }
+  report(id,covered){
+    const cue=id==='carbine'?'shot':id;
+    const count=this.voices.size;
+    this.play(cue,.41,1);
+    if(this.voices.size===count||this.voices.size>=24||!this.buffers.has(cue))return;
+    const now=this.context.currentTime;
+    if(now-(this.lastReturn??-1)<.18)return;
+    this.lastReturn=now;
+    const rate=({carbine:1,breach:.78,arc:1.32,ossuary:1.14,carrion:1.08,mourning:.89,reliquary:.74})[id]??1;
+    this.play(covered?'roof':'coast',covered?.102:.084,rate,++this.step%2?.24:-.24);
   }
   travel({swimming,sprinting,speed},side){
     const effort=clamp(speed/(swimming?2.5:sprinting?9.3:5.2),0,1);

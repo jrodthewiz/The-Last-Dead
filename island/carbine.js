@@ -102,11 +102,14 @@ export function makeRifle(camera){
       if(shotSequence!==null){if(!wasVisible)lastShot=shotSequence;if(shotSequence!==lastShot)shotAge=0;else shotAge+=dt;lastShot=shotSequence;}
       if(visible&&!wasVisible)equipAge=0;wasVisible=visible;equipAge=Math.min(1,equipAge+dt);weaponDraw('carbine',equipAge,motion,drawPose);
       const {x:swayX,y:swayY}=sway.update(camera.rotation.y,camera.rotation.x,dt,motion);
-      const bob=motion?(stride?Math.sin(stride.phase)*.007*stride.weight:moving?Math.sin(time*10.5)*.007:Math.sin(time*1.7)*.0015):0;
+      const weight=stride?.weight??(moving?1:0),phase=stride?.phase??time*10.5;
+      const breath=Math.sin(time*1.7)+.23*Math.sin(time*3.4-.6);
+      const bob=motion?(Math.sin(phase)*.007*weight+breath*.0018*(1-weight))*(1-.82*aim):0;
+      const roll=motion?Math.sin(phase*.5)*weight*(1-aim)*(1-tilt):0;
       weaponResponse('carbine',shotAge,aim,motion,firePose);const kick=shotSequence===null?T.MathUtils.smoothstep(recoil,0,1):firePose.kick;
       root.position.set(T.MathUtils.lerp(.20,0,aim),T.MathUtils.lerp(-.25,-.127,aim)+bob+tilt*.14,-.62+(shotSequence===null?kick*.065:firePose.z)-tilt*.045);
       root.rotation.set(kick*.062-tilt*.12,tilt*.12,-tilt*.30+firePose.roll);
-      root.position.x+=swayX*(1-aim*.8)+drawPose.x;root.position.y+=swayY*(1-aim*.8)+drawPose.y;root.position.z+=drawPose.z;root.rotation.x+=drawPose.pitch;root.rotation.z+=swayX*.6+drawPose.roll;
+      root.position.x+=swayX*(1-aim*.8)+drawPose.x;root.position.y+=swayY*(1-aim*.8)+drawPose.y;root.position.z+=drawPose.z;root.rotation.x+=drawPose.pitch;root.rotation.z+=swayX*.6+drawPose.roll+roll*.009;root.position.x+=roll*.006;
       // Release, withdraw, insert, charge. The hand and magazine share the
       // withdraw/insert displacement; return to the fore-end is a separate arc.
       const reach=reloading?smooth(0,.18,p):0;

@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import {random,terrainHeight,roadAt} from './data.js';
+import {random,terrainHeight,roadAt,ROADS} from './data.js';
 import {reservedPlace} from './places.js';
 import {settlementReserved,FRONTAGES} from './settlement-plan.js';
 import {accessReserved} from './access-plan.js';
@@ -73,7 +73,7 @@ export function coastalBotany(kit,data){
  }
  // A few coherent roadside colonies rather than an evenly filled carpet.
  for(const [cx,cz]of [[-738,269],[-723,280],[-860,153],[-843,139],[-477,177],[-486,189],[-894,145],[-885,0],[-539,-72],[-658,-30]])for(let j=0;j<14;j++)plant(cx+(rng()-.5)*13,cz+(rng()-.5)*12,.8+rng()*.9);
- return {ferns:count,shrubs,saplings,deadfall};
+ return {ferns:count,shrubs,saplings,deadfall,verge:coastalVerge(kit,data)};
 }
 
 export function streetCraft(kit,data){
@@ -121,4 +121,48 @@ export function streetCraft(kit,data){
  }
  // Small grates sit flush with selected gutters; geometry never fills a lane.
  for(let col=0;col<10;col+=2)for(let row=0;row<12;row+=2){const x=392+col*76+6.6,z=-456+row*76+17;kit.box(x,14.065,z,.6,.02,1.1,metal);for(let i=0;i<5;i++)kit.box(x,14.08,z-.4+i*.2,.55,.015,.045,stone);}
+}
+
+// Banks sit between the flat road bed and the steep cuts rejected by the
+// woodland scatter. Grow bands along the contour, with an open gravel margin.
+export function coastalVerge(kit,data){
+ const rng=random(73189),stats={tufts:0,stones:0,heath:0};
+ const straw=[0xb09c5c,0x85934f,0x6e8349,0x979450,0x526b39];
+ const slate=[0x71746a,0x585f57,0x676b5e,0x808077];
+ for(const {points,width} of ROADS)for(let i=1;i<points.length;i++){
+  const [x0,z0]=points[i-1],[x1,z1]=points[i],len=Math.hypot(x1-x0,z1-z0);
+  const dx=(x1-x0)/len,dz=(z1-z0)/len,yaw=Math.atan2(-dz,dx);
+  for(const side of [-1,1])for(let t=1;t<len;t+=3+rng()*6){
+   const spread=2+rng()*3, hue=Math.floor(rng()*straw.length);
+   const shelf=width*.5+1.2+rng()**2*11;
+   for(let j=0;j<15;j++){
+    const along=t+(rng()-.5)*spread*2,across=side*(shelf+(rng()-.5)*3.6);
+    const x=x0+along*dx-across*dz,z=z0+along*dz+across*dx;
+    if(x>45||x<-1050)continue;
+    const road=roadAt(x,z),gap=road.distance-road.width*.5;
+    if(gap<.68||reservedPlace(x,z,.65)||settlementReserved(x,z,1)||accessReserved(data.accessPaths,x,z,.9))continue;
+    const y=terrainHeight(x,z);
+    if(y<4||data.buildings.some(b=>Math.abs(b.x-x)<b.w*.5+2&&Math.abs(b.z-z)<b.d*.5+3))continue;
+    const slope=Math.hypot(terrainHeight(x+.5,z)-terrainHeight(x-.5,z),terrainHeight(x,z+.5)-terrainHeight(x,z-.5));
+    if(slope>.72)continue;
+    const s=.72+rng()*.92, angle=yaw+(rng()-.5)*.7;
+    if(j%6===0||gap<1.15){
+     const r=gap<1.15?.16:.34;
+     kit.add('rock',x,y-.025,z,r*s,r*s*(.42+rng()*.54),r*s*.75,slate[j%4],angle);
+     stats.stones++;
+    }else if(j===1&&gap>3){
+     // Three offset crowns form one low clump of salt heath.
+     for(let k=-1;k<=1;k++){
+      const xx=x+dx*k*.36,zz=z+dz*k*.36,h=(k?.26:.42)*s;
+      kit.add('rock',xx,terrainHeight(xx,zz)+h*.16,zz,.54*s,h,.45*s,[0x465638,0x5e713f,0x758246][k+1],angle+k);
+      stats.heath++;
+     }
+    }else{
+     kit.add('tuft',x,y-.045-slope*.06,z,s*1.25,s,s*1.25,straw[(hue+(j%4===0?1:0))%5],rng()*6.28,null,4);
+     stats.tufts++;
+    }
+   }
+  }
+ }
+ return stats;
 }

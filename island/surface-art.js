@@ -57,7 +57,11 @@ export function installCoastalFog(){
  float fogAmt = clamp(max(baseAmt, (1.0 - exp(-hfog)) * 0.77), 0.0, 1.0);
  vec3 sunDir = vec3(-0.5999, 0.7042, 0.3756);
  float sunAmt = max(dot(fdir, sunDir), 0.0);
- vec3 fc = fogColor;
+ // A cooler marine layer settles between the banks while high ridges
+ // keep the storm color. Leave the near field clear.
+ float lowMist=(1.-smoothstep(12.,42.,vFogWorld.y))*smoothstep(18.,96.,fdist);
+ vec3 fc = mix(fogColor,vec3(.38,.40,.415),lowMist*.56);
+ fogAmt=mix(fogAmt,1.,.09*lowMist);
  fc = mix(fc, fogColor * vec3(0.76, 0.72, 0.70), smoothstep(0.02, 0.28, max(fdir.y, 0.0)) * 0.55);
  fc += vec3(0.11, 0.068, 0.036) * pow(sunAmt, 4.0) * 0.32;
  gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, fogAmt);
@@ -302,7 +306,15 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  // reflective puddle pockets + damp roadside verge darkening.
  vec2 rwWarp=vGroundWorld.xz+vec2(artField(vGroundWorld.xz*.04+.5)-.5,artField(vGroundWorld.xz*.04+3.7)-.5)*9.;
  float rPuddleN=artField(rwWarp*.075)*.65+artNoise(vGroundWorld.xz*.26)*.35;
- float wet=artAsphalt*clamp(.46+.74*smoothstep(.34,.62,rPuddleN),0.,1.);
+ // Drain the shoulders. The damp base stays broad and matte, with
+ // interrupted, smoother pools inside the wheel paths.
+ float rut=1.-smoothstep(.045,.26,abs(rd/max(rw,.001)-.54));
+ float pool=smoothstep(.47,.71,rPuddleN+.095*rut)*smoothstep(.15,1.2,rw-rd);
+ float wet=artAsphalt*(.36+.58*pool);
+ float grit=artNoise(land*4.8);
+ float shoulder=1.-smoothstep(.12,1.5,abs(rd-rw)+.36*(tuft-.5));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.20,.155),shoulder*smoothstep(.49,.84,grit)*.32*artFade);
+ diffuseColor.rgb*=1.+artAsphalt*artFade*((grit-.5)*.19-.08*rut);
  float wetSand=(1.-smoothstep(1.1,2.9,vGround.y))*(1.-artRoad);
  float artPuddle=clamp(wet+roadVerge*.28+wetSand*.46,0.,1.);
  float dampSoil=smoothstep(.40,.74,artField(land*.071+7.31)+.22*artNoise(land*.29))*(1.-artRoad)*(1.-exposed*.15)*(1.-shore*.5);
@@ -311,7 +323,7 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  artRough=mix(artRough,.74,dampSoil*.30);
  diffuseColor.rgb*=1.-wet*.46-roadVerge*.14-wetSand*.12;
  artWorldNormal=mix(artWorldNormal,normalize(vGroundNormal),wet*.88);
- artRough=mix(artRough,.16,artPuddle*.84);
+ artRough=mix(artRough,.22,artPuddle*.74);
  float midPatch=artField(land*.107+2.71)+.3*artNoise(land*.41);
  diffuseColor.rgb*=.83+midPatch*.30;
  float wetRock=smoothstep(.38,.72,artField(land*.083+5.17)+.25*artNoise(land*.33))*exposed*(1.-artRoad);
@@ -319,17 +331,25 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.88,.96,1.02),wetRock*.6);
  artRough=mix(artRough,.52,wetRock*.45);
  artRough=clamp(artRough+(midPatch-.62)*.20,.18,.99);
+ artRough=max(artRough,artAsphalt*mix(.57,.36,pool));
  diffuseColor.rgb*=.92+artDetail.a*.12;
  `);
  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
   normal=normalize((viewMatrix*vec4(artWorldNormal,0.)).xyz);`);
  const outTarget=physical?'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;':'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;';
  shader.fragmentShader=shader.fragmentShader.replace(outTarget,`${outTarget}
+  // Broad sky reflections stay visible without a white specular wedge.
+  ${physical?'outgoingLight-=totalSpecular*artAsphalt*(.55-.22*pool);':''}
   vec3 artV=normalize(vViewPosition);
   vec3 smoothViewN=normalize((viewMatrix*vec4(normalize(vGroundNormal),0.)).xyz);
   float artFres=pow(1.-saturate(dot(smoothViewN,artV)),4.0);
   float artFresFade=1.-smoothstep(30.,95.,artDist);
   outgoingLight+=vec3(.44,.35,.27)*artFres*artPuddle*.24*artFresFade;
+  // Sky light catches the shallow water that remains in broken tire ruts.
+  // Stay in world space so the patches hold still as the player advances.
+  float film=smoothstep(.36,.66,rPuddleN+.105*rut+.055*(grit-.5));
+  float gloss=film*(.30+.54*rut+.16*tuft)*smoothstep(.1,.85,rw-rd);
+  outgoingLight+=vec3(.19,.245,.315)*artAsphalt*gloss*(.21+.79*artFres)*artFresFade;
  {
   vec2 tGround=evalFootGrounding(vGroundWorld,vec2(.84,-.54),artPuddle);
   outgoingLight*=tGround.x;

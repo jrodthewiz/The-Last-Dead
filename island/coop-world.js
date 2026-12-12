@@ -16,6 +16,23 @@ import {CRIMSON,crimsonCandidate,inCrimsonReach} from './close-combat.js';
 const round=n=>Math.round(n*1000)/1000;
 export const validCoopPose=p=>p&&['x','y','z','yaw','health'].every(k=>Number.isFinite(p[k]))&&Math.abs(p.x)<1400&&Math.abs(p.z)<900&&p.y>-10&&p.y<500&&p.health>=0&&p.health<=100;
 const union=(a,b)=>[...new Set([...a,...b])];
+// Remote positions arrive in packets. Animate the distance actually displayed,
+// freezing gait during stalls and discarding large reconciliation jumps.
+export function advancePartner(rig,mode,travel,dt,reset=false){
+ const pace=mode===2?'Run_Forward':mode?'Walk_Forward':'Idle_Relaxed';
+ const step=mode===2?2.6:2.1;
+ rig.travelPhase=reset?0:((rig.travelPhase||0)+(mode?Math.min(travel,dt*12)/(2*step):0))%1;
+ for(const [name,action]of Object.entries(rig.actions)){
+  const target=name===pace?1:0;
+  const weight=reset?target:T.MathUtils.damp(action.getEffectiveWeight(),target,16,dt);
+  action.setEffectiveWeight(weight<.0001?0:weight);
+  if(name==='Walk_Forward'||name==='Run_Forward'){
+   action.time=rig.travelPhase*action.getClip().duration;
+   action.setEffectiveTimeScale(0);
+  }
+ }
+ rig.mixer.update(dt);
+}
 export function createCoopWorld({scene,gltf,actors,rifle,armory,getState,getGrid,getMode,getVehicle,enterVehicle,cancelGrab,begin,returnTitle,unlock,notify,wound,takeDamage,feedback}){
  let started=false,remotePose=null,receivedAt=0,lastShot=0,events=[],eventId=0,ack=0,damage=0,receivedDamage=0,weaponId='',weaponVisual=null,remoteMoving=0,remoteVehicle=-1,vehicleSeq=0,localShot=0;
  const avatar=createMeshySurvivor(gltf.scene,gltf.animations);stylizeModel(avatar);dressSurvivor(avatar,{operator:true});const box=new T.Box3().setFromObject(avatar),scale=1.83/(box.max.y-box.min.y),base=-box.min.y*scale;avatar.scale.setScalar(scale);avatar.visible=false;scene.add(avatar);
@@ -37,7 +54,7 @@ export function createCoopWorld({scene,gltf,actors,rifle,armory,getState,getGrid
   return out;
  }
  function releaseGrab(){if(remoteGrab){const e=remoteGrab.enemy;e.finisherHeld=false;if(!e.alive)setEnemyAction(e,'dead');remoteGrab=null;}}
- function reset(){releaseGrab();started=false;remotePose=null;events=[];eventId=ack=damage=receivedDamage=lastShot=vehicleSeq=vehicleAck=releaseId=stepNoise=0;remoteVehicle=vehicleOwner=-1;vehicleGrant=vehicleRequest=lastDriven=grabDecision=grabRequest=null;targets.clear();
+ function reset(){avatar.userData.travelPhase=0;releaseGrab();started=false;remotePose=null;events=[];eventId=ack=damage=receivedDamage=lastShot=vehicleSeq=vehicleAck=releaseId=stepNoise=0;remoteVehicle=vehicleOwner=-1;vehicleGrant=vehicleRequest=lastDriven=grabDecision=grabRequest=null;targets.clear();
   guestAnimationClock=hostAnimationReceipt=0;hostAnimationTime=lastAnimationPacket=null;hostAnimationRate=1;hostAnimationStep=.05;
   for(const e of actors.enemies){e.remoteHeld=false;e.remoteAttackRemaining=e.remoteAttackEndsAt=null;}avatar.visible=false;if(weaponVisual)weaponVisual.visible=false;indicator.hidden=true;ui.hide();}
  function receive(result){ui.update(result);if(result.error)return;if(result.status==='playing'&&!started){started=true;ui.hide();begin(false);if(connection.role==='guest'){const s=getState();s.x+=2.4;}notify('Two survivors. Restore the signal together.',6);}
@@ -139,7 +156,7 @@ export function createCoopWorld({scene,gltf,actors,rifle,armory,getState,getGrid
       }
       action.time=elapsed/role.windup*contact;
       action.timeScale=0;
-    }else if(action&&e.state==='run'){
+    }else if(action&&(e.state==='run'||e.state==='walk')){
       const clip=action.getClip(),stride=clip.userData?.strideMeters;
       // Consume render travel, with a bound after a packet gap.
       const speed=snap?0:Math.min(role.speed*1.5,Math.hypot(e.x-oldX,e.z-oldZ)/Math.max(dt,.001));
@@ -148,9 +165,13 @@ export function createCoopWorld({scene,gltf,actors,rifle,armory,getState,getGrid
     e.mixer.update(dt);
     if(action&&e.state==='attack'&&e.remoteAttackRemaining!=null)action.timeScale=1;
     const guestFloor=(getGrid().effectFloorAt||getGrid().floorAt)(e.x,e.z);if(e.alive&&e.root.visible)groundEnemyFeet(e,guestFloor);if(!e.alive&&!e.remoteHeld&&e.root.visible)supportBudget-=supportCorpse(e,getGrid().effectFloorAt||getGrid().floorAt,dt,supportBudget);}
+  const wasVisible=avatar.visible;
   avatar.visible=!!remotePose&&performance.now()-receivedAt<6000&&remotePose.health>0&&Math.hypot(remotePose.x-getState().x,remotePose.z-getState().z)<200;if(weaponVisual)weaponVisual.visible=avatar.visible;
-  if(!avatar.visible)return;const a=avatar.userData,blend=Math.hypot(avatar.position.x-remotePose.x,avatar.position.z-remotePose.z)>12?1:1-Math.exp(-15*dt);avatar.position.lerp(p.set(remotePose.x,remotePose.y+base,remotePose.z),blend);const yaw=-remotePose.yaw;avatar.rotation.y+=Math.atan2(Math.sin(yaw-avatar.rotation.y),Math.cos(yaw-avatar.rotation.y))*blend;
-  for(const [name,action]of Object.entries(a.actions)){action.setEffectiveWeight(name===(remotePose.moving===2?'Run_Forward':remotePose.moving?'Walk_Forward':'Idle_Relaxed')?1:0);action.setEffectiveTimeScale(remotePose.moving?1.5:1);}a.mixer.update(dt);
+  if(!avatar.visible)return;const oldX=avatar.position.x,oldZ=avatar.position.z,a=avatar.userData;
+  const snapPartner=!wasVisible||Math.hypot(oldX-remotePose.x,oldZ-remotePose.z)>12;
+  const blend=snapPartner?1:1-Math.exp(-15*dt);avatar.position.lerp(p.set(remotePose.x,remotePose.y+base,remotePose.z),blend);const yaw=-remotePose.yaw;avatar.rotation.y+=Math.atan2(Math.sin(yaw-avatar.rotation.y),Math.cos(yaw-avatar.rotation.y))*blend;
+  const travel=blend===1?0:Math.hypot(avatar.position.x-oldX,avatar.position.z-oldZ);
+  advancePartner(a,remotePose.vehicle>=0?0:remotePose.moving,travel,dt,snapPartner);
   // Aim comes after the authored gait. The held rigid model follows the actual
   // survivor's right hand, while the source viewmodel keeps its own animation.
   a.bones.RightArm.rotation.z-=.8;a.bones.RightArm.rotation.x-=.65;a.bones.RightForeArm.rotation.x-=.9;a.bones.LeftArm.rotation.z+=.55;a.bones.LeftForeArm.rotation.x-=1.15;avatar.updateMatrixWorld(true);

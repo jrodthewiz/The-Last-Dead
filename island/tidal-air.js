@@ -118,3 +118,24 @@ export function renderStroke(side) {
   }
   return finish(data);
 }
+
+// A diffuse return off the headland and a tighter answer under a roof.
+// Fixed, decorrelated taps leave the original transient clear.
+export function renderReturn(covered) {
+  const samples = new Float32Array(covered ? 5200 : 12480);
+  let seed = covered ? 7727 : 9473;
+  const taps = covered ? [.019,.036,.061,.087] : [.082,.145,.217,.29];
+  for (const [j,start] of taps.entries()) {
+    const decay = covered ? 32 : 14;
+    let body = 0, rumble = 0;
+    for (let i = Math.round(start*sampleRate); i < samples.length; i++) {
+      seed = (Math.imul(1664525,seed)+1013904223) >>> 0;
+      const t = i/sampleRate-start;
+      body += (covered?.41:.16)*(seed/2147483648-1-body);
+      rumble += .018*(body-rumble);
+      const attack = 1-Math.exp(-t*550);
+      samples[i] += (body-rumble)*attack*Math.exp(-t*decay)/(1+j*.5);
+    }
+  }
+  return finish(samples);
+}

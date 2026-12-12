@@ -1,3 +1,4 @@
+import {fieldCases} from './field-cases.js';
 import {sleepHiddenBranch,prepareRenderer} from './render-lifecycle.js';
 import {loadGlb} from '../assets/load-glb.js';
 import {createFirstPersonMotion} from './first-person-motion.js';
@@ -172,7 +173,8 @@ function shoot(melee=false){
  if(!['melee','saw'].includes(w.kind)&&firstPersonMotion.obstructed)return;
  if(w.capacity&&state.ammo<=0){if(state.reserve>0)doReload();else{firing=false;shotCooldown=.32;charge=0;sound.play('reload',.12,1.6);notify(w.kind==='saw'?'Fuel tank empty. Find fuel or switch weapons.':(touch?'Empty. Find ammunition, switch weapons or use PUNCH.':'Empty. Find ammunition, switch weapons or press F to punch.'),2,'empty');}return;}if(w.id==='arc'&&charge<1)return;if(w.id==='carrion'&&heat>=1){shotCooldown=1.2;barrelCooling=true;notify('Barrel hot. Let it cool.',1.2);return;}
  shotCooldown=w.interval;recoil=w.kind==='saw'?.35:1;charge=0;shotSequence++;if(w.capacity){state.ammo--;retainCase(state);}if(w.id==='carrion')heat=Math.min(1.1,heat+.1);storeAmmo(state);
- let traceEnd=w.range;const attack={killed:false},impacted=new Set(),origin=camera.position.clone(),direction=new T.Vector3();camera.getWorldDirection(direction);if(SALVAGE_RESPONSE[w.id])sound.play('cloth',.08,1);else sound.play(w.kind==='melee'?'bat':w.id==='carbine'?'shot':w.id||'hit',w.kind==='saw'?.12:.45,1);
+ let traceEnd=w.range;const attack={killed:false},impacted=new Set(),origin=camera.position.clone(),direction=new T.Vector3();camera.getWorldDirection(direction);if(SALVAGE_RESPONSE[w.id])sound.play('cloth',.08,1);else if(w.kind==='melee'||w.kind==='saw')sound.play(w.kind==='melee'?'bat':w.id,w.kind==='saw'?.12:.45,1);
+ else sound.report(w.id,Number.isFinite(viewCeiling(grid,state.x,state.y,state.z)));
  if(w.kind==='melee'){if(SALVAGE_RESPONSE[w.id]){const predicted=traceMelee(origin,direction,w.range,w.width)[0];armoryModels.aimStrike(predicted?impactContact(predicted.enemy,origin,predicted.point):null,predicted?.enemy);}pendingStrike={weapon:w.id,time:w.contact,damage:w.damage*weaponDamageMultiplier(state),range:w.range,width:w.width,swingCue:false};}
  else if(w.kind==='rocket'){if(projectiles.length>=12){const old=projectiles.shift();old.mesh.removeFromParent();}const mesh=new T.Mesh(rocketGeometry,rocketMaterial);mesh.position.copy(origin);mesh.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),direction);scene.add(mesh);projectiles.push({mesh,direction,life:w.range/42,damage:w.damage*weaponDamageMultiplier(state)});}
  else for(let i=0;i<(w.pellets||1);i++){const dir=direction.clone();if(w.spread){const angle=(i*2.399963+shotSequence*.7),radius=w.spread*Math.sqrt((i+.5)/(w.pellets||1))*(aiming?.45:1);dir.add(new T.Vector3(Math.cos(angle)*radius,Math.sin(angle)*radius,0).applyQuaternion(camera.quaternion)).normalize();}const hits=trace(origin,dir,w.range,w.kind==='melee'?1.8:w.kind==='saw'?1.2:.9);if(hits[0])traceEnd=Math.min(traceEnd,hits[0].distance);for(const hit of hits.slice(0,w.kind==='arc'?3:1)){const head=hit.point.y>hit.enemy.root.position.y+1.55,falloff=w.kind==='pellet'?Math.max(.25,1-hit.distance/40):1;wound(hit.enemy,(head?(w.head||w.damage):w.damage)*falloff*weaponDamageMultiplier(state),hit.point,!impacted.has(hit.enemy.id),w.kind==='saw',true,null,attack);if(w.kind==='saw'){sawContact=.13;sound.play('cut',.2,.85);}impacted.add(hit.enemy.id);}if(!hits.length&&w.kind!=='melee'&&w.kind!=='saw'){const distance=wallDistance(origin,dir,w.range);if(distance<w.range){feedback.impact(origin.clone().addScaledVector(dir,distance),false,dir.clone().negate());const surface=surfaceHit(origin,dir,w.range,grid);if(surface)feedback.surface(surface,false,false);}}}
@@ -277,14 +279,12 @@ function updateVehicle(dt){
 function createInteractables(){
   caches=weaponCaches(data);for(const c of caches){const mesh=new T.Group(),body=new T.Mesh(new T.BoxGeometry(1.3,.22,.48),new T.MeshLambertMaterial({color:0x526551,flatShading:true}));mesh.add(body);for(const x of [-.4,.4]){const band=new T.Mesh(new T.BoxGeometry(.08,.24,.5),new T.MeshLambertMaterial({color:0xc7b16e}));band.position.x=x;mesh.add(band);}mesh.position.set(c.x,supportHeight(data,c.x,c.z)+.2,c.z);scene.add(mesh);cacheVisuals.push({...c,mesh});}
 
-  const box=new T.BoxGeometry(.62,.35,.42),ammo=new T.MeshLambertMaterial({color:0xb6a36b}),med=new T.MeshLambertMaterial({color:0xc4ceb3});
-  for(const s of data.supplies){const mesh=new T.Group(),body=new T.Mesh(box,s.type==='ammo'?ammo:med);mesh.add(body);const band=new T.Mesh(new T.BoxGeometry(s.type==='ammo'?.1:.5,.01,.09),new T.MeshBasicMaterial({color:s.type==='ammo'?0x5b6751:0x9f6249}));band.position.y=.18;mesh.add(band);if(s.type==='medkit'){const cross=band.clone();cross.rotation.y=Math.PI/2;mesh.add(cross);}mesh.position.set(s.x,supportHeight(data,s.x,s.z)+.175,s.z);scene.add(mesh);supplyVisuals.push({...s,mesh});}
-  // One instanced contact patch for every pickup: they sit on the ground and no
-  // longer read as detached boxes.
-  if(data.supplies.length){
-    const shadow=new T.InstancedMesh(new T.CircleGeometry(.38,10).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x161a16,transparent:true,opacity:.26,depthWrite:false}),data.supplies.length),dummy=new T.Object3D();
-    data.supplies.forEach((s,i)=>{dummy.position.set(s.x,supportHeight(data,s.x,s.z)+.012,s.z);dummy.updateMatrix();shadow.setMatrixAt(i,dummy.matrix);});
-    shadow.instanceMatrix.needsUpdate=true;scene.add(shadow);
+  const makeCase=fieldCases();
+  for(const [index,s] of data.supplies.entries()){
+    const mesh=makeCase(s.type,index);
+    mesh.position.set(s.x,supportHeight(data,s.x,s.z),s.z);
+    scene.add(mesh);
+    supplyVisuals.push({...s,mesh});
   }
   fuseVisual=new T.Group();const fuseBody=new T.Mesh(new T.CylinderGeometry(.075,.075,.32,8),new T.MeshLambertMaterial({color:0xd9c88e}));fuseBody.rotation.z=Math.PI/2;fuseVisual.add(fuseBody);for(const x of [-.15,.15]){const cap=new T.Mesh(new T.BoxGeometry(.06,.18,.18),new T.MeshLambertMaterial({color:0x798679}));cap.position.x=x;fuseVisual.add(cap);}fuseVisual.position.set(KEEPER_FUSE.x,supportHeight(data,KEEPER_FUSE.x,KEEPER_FUSE.z)+.3,KEEPER_FUSE.z);scene.add(fuseVisual);
   for(const p of LANDMARKS){if(p.type==='relay'){const m=new T.Mesh(new T.SphereGeometry(.15,6,4),new T.MeshBasicMaterial({color:0xc58c58}));const pos=stationPosition(p);m.position.set(pos.x,groundHeight(pos.x,pos.z)+1.55,pos.z+.48);scene.add(m);stationVisuals.push({id:p.id,mesh:m});}if(p.type==='camp'){const flame=new T.Mesh(new T.ConeGeometry(.5,1.4,5),new T.MeshBasicMaterial({color:0xeeb26c,transparent:true,opacity:.8}));flame.position.set(p.x,groundHeight(p.x,p.z)+.9,p.z);scene.add(flame);campVisuals.push(flame);}}
