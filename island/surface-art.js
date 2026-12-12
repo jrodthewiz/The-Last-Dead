@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import {SPRAY_RANGE} from './coastal-canopy.js';
 import {DETAIL_PARS,attachDetailUniforms,artDetailDebug,toonLambertChunk} from './detail-materials.js';
 import {attachPbrUniforms,pbrTextures} from './pbr-textures.js';
 import {planarReflUniforms} from './planar-reflection.js';
@@ -59,9 +60,11 @@ export function installCoastalFog(){
  float sunAmt = max(dot(fdir, sunDir), 0.0);
  // A cooler marine layer settles between the banks while high ridges
  // keep the storm color. Leave the near field clear.
- float lowMist=(1.-smoothstep(12.,42.,vFogWorld.y))*smoothstep(18.,96.,fdist);
- vec3 fc = mix(fogColor,vec3(.38,.40,.415),lowMist*.56);
- fogAmt=mix(fogAmt,1.,.09*lowMist);
+ // Break the low fog along the coast without adding a transparent layer.
+ float bank=sin(dot(vFogWorld.xz,vec2(.037,.024)))+sin(dot(vFogWorld.xz,vec2(.015,-.051)));
+ float lowMist=(1.-smoothstep(10.,36.,vFogWorld.y-3.5*bank))*smoothstep(14.,98.,fdist);
+ vec3 fc = mix(fogColor,vec3(.41,.445,.47),lowMist*.67);
+ fogAmt=mix(fogAmt,1.,(.10+.032*bank)*lowMist);
  fc = mix(fc, fogColor * vec3(0.76, 0.72, 0.70), smoothstep(0.02, 0.28, max(fdir.y, 0.0)) * 0.55);
  fc += vec3(0.11, 0.068, 0.036) * pow(sunAmt, 4.0) * 0.32;
  gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, fogAmt);
@@ -308,10 +311,12 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  float rPuddleN=artField(rwWarp*.075)*.65+artNoise(vGroundWorld.xz*.26)*.35;
  // Drain the shoulders. The damp base stays broad and matte, with
  // interrupted, smoother pools inside the wheel paths.
- float rut=1.-smoothstep(.045,.26,abs(rd/max(rw,.001)-.54));
+ float axle=.54+.048*(tuft-.5)+.065*(heather-.5);
+ float rut=1.-smoothstep(.035,.265,abs(rd/max(rw,.001)-axle));
  float pool=smoothstep(.47,.71,rPuddleN+.095*rut)*smoothstep(.15,1.2,rw-rd);
  float wet=artAsphalt*(.36+.58*pool);
- float grit=artNoise(land*4.8);
+ float footprint=max(length(dFdx(land)),length(dFdy(land)));
+ float grit=mix(artNoise(land*4.8),.5,smoothstep(.065,.21,footprint));
  float shoulder=1.-smoothstep(.12,1.5,abs(rd-rw)+.36*(tuft-.5));
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.20,.155),shoulder*smoothstep(.49,.84,grit)*.32*artFade);
  diffuseColor.rgb*=1.+artAsphalt*artFade*((grit-.5)*.19-.08*rut);
@@ -347,9 +352,15 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
   outgoingLight+=vec3(.44,.35,.27)*artFres*artPuddle*.24*artFresFade;
   // Sky light catches the shallow water that remains in broken tire ruts.
   // Stay in world space so the patches hold still as the player advances.
-  float film=smoothstep(.36,.66,rPuddleN+.105*rut+.055*(grit-.5));
-  float gloss=film*(.30+.54*rut+.16*tuft)*smoothstep(.1,.85,rw-rd);
-  outgoingLight+=vec3(.19,.245,.315)*artAsphalt*gloss*(.21+.79*artFres)*artFresFade;
+  // Aggregate, shallow hollows and road wear live in world coordinates.
+  // Fade frequencies individually before their footprints exceed a pixel.
+  float pebbles=mix(artNoise(land*1.74+tuft*.45),.5,smoothstep(.16,.50,footprint));
+  float hollows=artNoise(land*.79+vec2(heather,tuft)*.54);
+  float level=.30*rPuddleN+.41*hollows+.19*pebbles+.10*grit+.068*rut;
+  float film=smoothstep(.425,.632,level);
+  float gloss=(.08+.92*film)*(.37+.26*rut+.21*tuft)*smoothstep(.04,.96,rw-rd);
+  vec3 skyReturn=mix(vec3(.135,.186,.245),vec3(.29,.225,.163),smoothstep(.42,.84,tuft));
+  outgoingLight+=skyReturn*artAsphalt*gloss*(.20+.80*artFres)*artFresFade;
  {
   vec2 tGround=evalFootGrounding(vGroundWorld,vec2(.84,-.54),artPuddle);
   outgoingLight*=tGround.x;
@@ -426,7 +437,20 @@ export function paintArchitecture(material){
    vArtInstHash=artHashSeed;
    vArtWorld=(modelMatrix*artPoint).xyz;
    vArtNormal=normalize(mat3(modelMatrix)*artNorm);
-   if(artRole>3.5&&artRole<4.5){float wind=sin(uArtWind*1.25+vArtWorld.x*.08+vArtWorld.z*.06);transformed.x+=wind*.028*max(0.,position.y+.6);transformed.z+=sin(uArtWind*.9+vArtWorld.x*.09)*.016*max(0.,position.y+.6);}`);
+   if(artRole>3.5&&artRole<4.5){
+    float gust=sin(uArtWind*1.25+vArtWorld.x*.08+vArtWorld.z*.06);
+    float lift=sin(uArtWind*.9+vArtWorld.x*.09);
+    if(artRole>4.1){
+     #ifdef USE_INSTANCING
+      float treeDistance=distance(cameraPosition,(modelMatrix*instanceMatrix[3]).xyz);
+      if(uv.y<0.)transformed.xz*=1.-smoothstep(82.,${SPRAY_RANGE.toFixed(1)},treeDistance);
+     #endif
+     float bend=smoothstep(3.,14.,position.y);
+     transformed.xz+=vec2(.14*gust,.076*lift)*bend;
+    }else{
+     transformed.xz+=vec2(.028*gust,.016*lift)*max(0.,position.y+.6);
+    }
+   }`);
   shader.fragmentShader=`uniform sampler2D uPlasterD,uPlasterN,uPlasterA,uBrickD,uBrickN,uBrickA;
 uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
 uniform vec4 uContactCasters[8];uniform int uContactCount;
@@ -569,7 +593,12 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     artRough=.86;artMetal=0.;
    }else if(vArtRole<4.5){
     vec3 hueShift=mix(vec3(.86,.93,.82),vec3(1.05,1.02,.88),vArtInstHash);
-    diffuseColor.rgb*=hueShift*(.90+.20*artNoise(vArtWorld.xz*.55));
+    float canopyLight=artNoise(vArtWorld.xz*.55+vArtWorld.y*.14);
+    diffuseColor.rgb*=hueShift*(.78+.44*canopyLight);
+    if(vArtRole>4.1){
+     float crown=smoothstep(.34,.94,vArtAO);
+     diffuseColor.rgb*=mix(vec3(.46,.67,.72),vec3(1.42,1.31,.88),crown);
+    }
     // Canopy volume: undersides and interior-facing facets fall toward shadow,
     // tops keep the sky light. This is what separates a canopy from a toy cone.
     float leafDown=1.-clamp(artWorldNormal.y,0.,1.);
@@ -805,6 +834,8 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     vec3 artL=normalize(directionalLights[0].direction);
     float wrap=saturate(dot(normal,artL)*.5+.5);
     float back=pow(saturate(dot(-normal,artL)),2.);
+    float tips=smoothstep(.46,.94,vArtAO)*artFres;
+    outgoingLight+=vec3(.072,.083,.054)*tips*(.4+.6*wrap);
     outgoingLight+=directionalLights[0].color*diffuseColor.rgb*(wrap*.16+back*.22);
     #endif
     float under=clamp(-artWorldNormal.y,0.,1.);

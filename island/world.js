@@ -1,3 +1,4 @@
+import {shorePine,broadCrown,SPRAY_RANGE} from './coastal-canopy.js';
 import {freezeLocalTransforms} from './render-lifecycle.js';
 import {TRAILS,reservedPlace} from './places.js';
 import {placeDetails} from './place-art.js';
@@ -34,12 +35,12 @@ function grainTexture(){const c=document.createElement('canvas');c.width=c.heigh
 const grain=grainTexture();
 class Kit {
   constructor(scene){this.scene=scene;this.parts=new Map();this.labels=[];this.surface=0;this.roomTag=0;this.geometries={box:new T.BoxGeometry(1,1,1),cone:new T.ConeGeometry(1,1,7),dial:new T.CylinderGeometry(1,1,1,12).rotateX(Math.PI/2),cylinder:new T.CylinderGeometry(1,1,1,7),basin:new T.LatheGeometry([[0,-.5],[.66,-.5],[.85,-.40],[1,.30],[1.02,.43],[.96,.50],[.88,.43],[.86,.27],[.65,-.22],[0,-.22]].map(([r,y])=>new T.Vector2(r,y)),10),mug:new T.LatheGeometry([[0,-.5],[.80,-.5],[.91,-.43],[1,.40],[1,.47],[.96,.50],[.82,.47],[.82,.37],[.75,-.31],[0,-.31]].map(([r,y])=>new T.Vector2(r,y)),8),rock:new T.IcosahedronGeometry(1,0),sphere:new T.IcosahedronGeometry(1,1)};for(const geometry of Object.values(this.geometries))bakeLocalAO(geometry);this.material=paintArchitecture(new T.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:1,metalness:0,envMapIntensity:1.05}));this.count=0;}
-  add(shape,x,y,z,sx,sy,sz,color,ry=0,q=null,role=this.surface,roomTag=this.roomTag){const foliage=shape==='fern'||shape==='tuft',interior=!!this.interior,tile=interior?120:foliage?84:210,distance=interior?96:shape==='tuft'?30:shape==='fern'?65:215,detail=interior||foliage||Math.max(sx,sy,sz)<2.1,key=interior?`room:${shape}:${this.interior}`:`world:${shape}:${Math.floor(x/tile)},${Math.floor(z/tile)}:${detail}`;if(!this.parts.has(key))this.parts.set(key,{shape,items:[],detail,distance,roomTile:this.interior||null});this.parts.get(key).items.push({x,y,z,sx,sy,sz,color,ry,q,role,roomTag});this.count++;}
+  add(shape,x,y,z,sx,sy,sz,color,ry=0,q=null,role=this.surface,roomTag=this.roomTag){const foliage=shape==='fern'||shape==='tuft',interior=!!this.interior,tile=interior?120:foliage?84:shape==='pine'?128:210,distance=interior?96:shape==='tuft'?30:shape==='fern'?65:215,detail=interior||foliage||(shape!=='pine'&&Math.max(sx,sy,sz)<2.1),key=interior?`room:${shape}:${this.interior}`:`world:${shape}:${Math.floor(x/tile)},${Math.floor(z/tile)}:${detail}`;if(!this.parts.has(key))this.parts.set(key,{shape,items:[],detail,distance,roomTile:this.interior||null});this.parts.get(key).items.push({x,y,z,sx,sy,sz,color,ry,q,role,roomTag});this.count++;}
   label(p){this.labels.push({...p,roomTile:this.interior||null});this.count++;}
   box(x,y,z,w,h,d,c,r=0,role=this.surface,roomTag=this.roomTag){this.add('box',x,y,z,w,h,d,c,r,null,role,roomTag);}
   rod(a,b,r,c){const av=new T.Vector3(...a),bv=new T.Vector3(...b),d=bv.clone().sub(av),m=av.add(bv).multiplyScalar(.5);this.add('cylinder',m.x,m.y,m.z,r,d.length(),r,c,0,new T.Quaternion().setFromUnitVectors(up,d.normalize()));}
   finish(){
-    let calls=0;const detailMeshes=[],roomBounds=new Map();
+    let calls=0;const detailMeshes=[],pineTiles=[],roomBounds=new Map();
     for(const {shape,items,detail,distance,roomTile} of this.parts.values()){
       const sourceGeo=this.geometries[shape];
       if(!sourceGeo.attributes.artAO){
@@ -61,6 +62,7 @@ class Kit {
       for(let i=0;i<items.length;i++){const p=items[i];dummy.position.set(p.x,p.y,p.z);dummy.scale.set(p.sx,p.sy,p.sz);dummy.rotation.set(0,p.ry,0);if(p.q)dummy.quaternion.copy(p.q);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,new T.Color(p.color));}
       mesh.computeBoundingSphere();mesh.receiveShadow=true;mesh.castShadow=shape!=='fern'&&shape!=='tuft';this.scene.add(mesh);
       let bounds=mesh.boundingSphere;
+      if(shape==='pine')pineTiles.push({geometry,bounds});
       if(roomTile){if(!roomBounds.has(roomTile))roomBounds.set(roomTile,new T.Sphere());bounds=roomBounds.get(roomTile);bounds.union(mesh.boundingSphere);}
       if(detail)detailMeshes.push({mesh,distance,bounds,room:!!roomTile});calls++;
     }
@@ -69,7 +71,12 @@ class Kit {
     // A plaque must never survive after its backing or partition disappears.
     for(const p of this.labels)if(p.roomTile){if(!roomBounds.has(p.roomTile))roomBounds.set(p.roomTile,new T.Sphere());roomBounds.get(p.roomTile).union(new T.Sphere(new T.Vector3(p.x,p.y,p.z),Math.hypot(p.w,p.h)/2));}
     this.parts.clear();for(const g of Object.values(this.geometries))g.dispose();const labels=compileWorldLabels(this.scene,this.labels,roomBounds);
-    return {modules:this.count,batches:calls+labels.batches,detailRoots:detailMeshes.map(d=>d.mesh),labels,update(camera,roomScale=1){labels.update(camera,roomScale);for(const {mesh,distance,bounds,room} of detailMeshes)mesh.visible=camera.distanceToSquared(bounds.center)<(distance*(room?roomScale:1)+bounds.radius)**2;}};
+    return {modules:this.count,batches:calls+labels.batches,detailRoots:detailMeshes.map(d=>d.mesh),labels,update(camera,roomScale=1){labels.update(camera,roomScale);
+      for(const {geometry,bounds} of pineTiles){
+        const near=camera.distanceToSquared(bounds.center)<(SPRAY_RANGE+bounds.radius+16)**2;
+        geometry.setDrawRange(0,near?Infinity:geometry.userData.coreCount);
+      }
+      for(const {mesh,distance,bounds,room} of detailMeshes)mesh.visible=camera.distanceToSquared(bounds.center)<(distance*(room?roomScale:1)+bounds.radius)**2;}};
   }
 }
 function surface(vertices,colors){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));if(colors)g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
@@ -314,24 +321,6 @@ export function sign(scene,text,x,y,z,width=6,rotation=0,dark=false,posts=false)
   }
   return m;
 }
-// Five sprays alternating with recessed forks. The crown and underside
-// share an irregular skirt and rotate independently at every growth tier.
-function pineWhorl(){
- const vertices=[],top=[.07,.58,-.05],base=[0,-.31,0];
- const edge=Array.from({length:10},(_,i)=>{
-  const a=i*Math.PI/5,r=i%2?.57:.92+.12*Math.cos(i*1.7);
-  return [Math.cos(a)*r,i%2?-.23:-.47+.12*Math.sin(i*2),Math.sin(a)*r];
- });
- for(let i=0;i<edge.length;i++){
-  const a=edge[i],b=edge[(i+1)%edge.length];
-  vertices.push(...top,...b,...a,...base,...a,...b);
- }
- const geometry=surface(vertices);
- const uv=[];
- for(let i=0;i<vertices.length;i+=3)uv.push(vertices[i]*.45+.5,vertices[i+1]*.8+.5);
- geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
- return geometry;
-}
 function tree(kit,x,y,z,s=1,kind='pine',rotation=0){
   // Deterministic per-tree variation seeded by position: lean direction,
   // canopy asymmetry and layer spread, so no two trees share a silhouette.
@@ -345,20 +334,9 @@ function tree(kit,x,y,z,s=1,kind='pine',rotation=0){
   kit.add('cylinder',x+bendX,y+5.9*s,z+bendZ,.24*s,4.6*s,.27*s,0x5a4e39);
   kit.add('cone',x,y+.38*s,z,.56*s,.82*s,.56*s,0x4b4030,rotation);
   if(kind==='pine'){
-    // Five irregular layers: mid-canopy bulge, wind-side offsets growing with
-    // height, varied rotations — a grown silhouette instead of a neat stack.
-    const pineCols=[0x33483a,0x41553c,0x4f5f41,0x5a6644,0x676c46,0x74704b];
-    const spread=.9+h3*.35;
-    for(let i=0;i<5;i++){
-      const a=rotation+i*2.4+h1;
-      const t=i/4;
-      const r=(3.65-i*.59+(i===2?.31:0)+(h2-.5)*.3)*s*spread;
-      const off=(0.35+t*1.15)*lean*(0.6+h3*.7);
-      const cy=y+(4.4+i*1.76+(h1-.5)*.5)*s;
-      kit.add('whorl',x+lx*off+Math.cos(a)*.35*s,cy,z+lz*off+Math.sin(a)*.35*s,r,(4.15-i*.21)*s,r*(.78+h3*.1),pineCols[Math.round(t*5)],a,null,4);
-    }
-    // Canopy skirt: flattened inverted cone closing the underside gap.
-    kit.add('whorl',x+lx*lean*.5,y+4.35*s,z+lz*lean*.5,2.5*s*spread,1.1*s,2.2*s*spread,0x2e4234,rotation+1.1,null,4);
+    const spread=(.85+h3*.35)*s;
+    kit.add('pine',x,y,z,spread,s*(.90+h1*.18),spread*(.82+h2*.25),
+      [0x456048,0x516945,0x50634a,0x5d714a][Math.floor(h2*4)],rotation,null,4.25);
     for(let i=0;i<3;i++){const a=rotation+i*2.1+h2;kit.rod([x,y+3*s,z],[x+Math.cos(a)*2.2*s,y+(3.7+i*.4)*s,z+Math.sin(a)*2.2*s],.10*s,0x695c42);}
   }else{
     // Broadleaf: trunk splits into angled limbs, canopy is overlapping
@@ -368,15 +346,15 @@ function tree(kit,x,y,z,s=1,kind='pine',rotation=0){
     for(let i=0;i<limbs;i++){
       const a=rotation+i*(6.28/limbs)+h2;
       const dx=Math.cos(a)*(1.7+h3*.9)*s,dz=Math.sin(a)*(1.7+h1*.9)*s;
-      const topY=y+(5.6+((i*7+h1*13)%1)*1.8)*s;
+      const topY=y+(5.6+((i*.618+h1*13)%1)*1.8)*s;
       kit.rod([x+bendX*.6,y+4.6*s,z+bendZ*.6],[x+dx,topY,z+dz],.15*s,0x6b5c43);
-      const puff=(2.5+((i*5+h2*11)%1)*1.1)*s;
-      kit.add('sphere',x+dx,topY+.7*s,z+dz,puff,puff*(.82+h3*.2),puff*.95,colors[i%4],a,null,4);
+      const puff=(2.5+((i*.382+h2*11)%1)*1.1)*s;
+      kit.add('crown',x+dx,topY+.7*s,z+dz,puff,puff*(.86+h3*.24),puff*.95,colors[i%4],a,null,4);
     }
     // Low droop puff and one outboard satellite break the symmetry.
     const da=rotation+h3*6.28;
-    kit.add('sphere',x+Math.cos(da)*1.3*s,y+4.9*s,z+Math.sin(da)*1.3*s,1.9*s,1.6*s,1.8*s,colors[0],da,null,4);
-    kit.add('sphere',x+lx*lean*2.4+Math.cos(da+2.)*2.6*s,y+(6.2+h1)*s,z+lz*lean*2.4+Math.sin(da+2.)*2.6*s,1.7*s,1.5*s,1.65*s,colors[2],da+2.,null,4);
+    kit.add('crown',x+Math.cos(da)*1.3*s,y+4.9*s,z+Math.sin(da)*1.3*s,1.9*s,1.6*s,1.8*s,colors[0],da,null,4);
+    kit.add('crown',x+lx*lean*2.4+Math.cos(da+2.)*2.6*s,y+(6.2+h1)*s,z+lz*lean*2.4+Math.sin(da+2.)*2.6*s,1.7*s,1.5*s,1.65*s,colors[2],da+2.,null,4);
   }
   if(kind==='orchard')for(let i=0;i<5;i++){const a=rotation+i*2.4;kit.add('rock',x+Math.sin(a)*1.8*s,y+(5.3+i%2)*s,z+Math.cos(a)*1.8*s,.16*s,.2*s,.16*s,0xb59a57,a,null,4);}
   kit.surface=0;
@@ -584,7 +562,12 @@ function createSky(scene){
     c=mix(c,cloud,coverage*.90);
     c=mix(c,mix(cloudShade*.80,cloudLight,.52),shelf*.55);
     c=mix(c,vec3(.92,.91,.86),smoothstep(.9991,.9996,dot(d,sun))*(1.-coverage*.88));
-    c=mix(bottom,c,smoothstep(-.02,.08,d.y));
+    // Cool rain curtains against a broken amber horizon.
+    float curtain=smoothstep(.35,.74,ridge)*(1.-smoothstep(.02,.38,d.y));
+    c=mix(c,vec3(.17,.225,.265),curtain*.37);
+    float slit=smoothstep(.005,.075,d.y)*(1.-smoothstep(.10,.245,d.y));
+    c+=vec3(.18,.107,.048)*slit*(1.-smoothstep(.35,.68,field));
+    c=mix(mix(bottom,vec3(.23,.255,.275),.46),c,smoothstep(-.025,.115,d.y));
     gl_FragColor=vec4(c,1.);
    }`});
   const sky=new T.Mesh(new T.SphereGeometry(4200,24,12),material);sky.frustumCulled=false;scene.add(sky);return {sky,uniforms};
@@ -635,7 +618,7 @@ function createCoastalRain(scene){
      p=mod(p-cameraPosition,uBox)-uBox*.5+cameraPosition;
      vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
      vec3 dir=normalize(vec3(.07,-1.,.03));
-     float len=.55+.45*aSeed;
+     float len=.32+.44*aSeed;
      vec3 wp=p+right*(position.x*.026)+dir*(position.y*len);
      float d=length(wp.xz-cameraPosition.xz);
      float altFade=1.-smoothstep(45.,85.,cameraPosition.y);
@@ -835,7 +818,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   const hemi=new T.HemisphereLight(0x8e7c6c,0x282622,.86);scene.add(hemi);const lighting={key:1.10,fill:1.0};
   const sun=new T.DirectionalLight(0xffc18a,1.5);sun.position.set(-700,850,250);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-56,right:56,top:56,bottom:-56,near:24,far:300});sun.shadow.bias=-.00025;sun.shadow.normalBias=.06;sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;scene.add(sun,sun.target);const fill=new T.DirectionalLight(0x767c84,.42);fill.position.set(620,210,-480);scene.add(fill);const sunDir=new T.Vector3(-115,135,72).normalize(),sunRot=new T.Matrix4().lookAt(new T.Vector3(),sunDir.clone().negate(),new T.Vector3(0,1,0)),sunInv=sunRot.clone().invert(),sunPoint=new T.Vector3(),sunTexel=112/1536;let shadowAt=-Infinity,shadowX=NaN,shadowZ=NaN;
   const terrainMesh=buildTerrain(scene,data.trees);const accessVertices=accessSurface(data.accessPaths,terrainHeight,TERRAIN),accessGeometry=surface(accessVertices),accessUV=[];for(let i=0;i<accessVertices.length;i+=3)accessUV.push(accessVertices[i]/2,accessVertices[i+2]/2);accessGeometry.setAttribute('uv',new T.Float32BufferAttribute(accessUV,2));const accessMesh=new T.Mesh(accessGeometry,new T.MeshStandardMaterial({color:0xb0a17a,map:grain,flatShading:true,roughness:.88,metalness:.02}));accessMesh.receiveShadow=true;scene.add(accessMesh);const wetCityGroup=buildRoads(scene,kit);for(const b of data.buildings){compileBuilding(kit,b,arrivalTreads);compilePieces(kit,cityForecourtPlan(b,groundHeight).pieces);}
-  kit.geometries.whorl=pineWhorl();
+  kit.geometries.pine=shorePine();kit.geometries.crown=broadCrown();
   for(const t of data.trees)tree(kit,t.x,t.y,t.z,t.scale,t.kind,t.rotation);
   for(const r of data.rocks)kit.add('rock',r.x,r.y+r.s*.35,r.z,r.s,r.s*.7,r.s*.8,0x9da68e,r.r);
   buildBridge(scene,kit);buildLandmarks(scene,kit);compilePieces(kit,civicCraftPlan().pieces);streetDetails(scene,kit,data,lampSpots);authoredDetails(scene,kit,data,sign);placeDetails(scene,kit,data,sign);streetCraft(kit,data);const botany=coastalBotany(kit,data);
