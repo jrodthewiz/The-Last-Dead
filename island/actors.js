@@ -1,3 +1,4 @@
+import {startTidalAir} from './tidal-air.js';
 import {freezeLocalTransforms,sleepHiddenBranch} from './render-lifecycle.js';
 import {supportCorpse,clearCorpseSupport} from './corpse-support.js';
 import {stepEnemyImpulse} from './shove.js';
@@ -261,8 +262,8 @@ export class Soundscape {
     // Decode known local samples without turning a missing optional cue into a
     // gameplay failure. The rifle report below has a synthesized fallback.
     await Promise.all(Object.entries(paths).map(async([name,path])=>{try{const response=await fetch(new URL('../assets/audio/'+path,import.meta.url));if(response.ok)this.buffers.set(name,await this.context.decodeAudioData(await response.arrayBuffer()));}catch{}}));
-    const buffer=this.context.createBuffer(1,this.context.sampleRate*3,this.context.sampleRate),channel=buffer.getChannelData(0);for(let i=0;i<channel.length;i++)channel[i]=Math.random()*2-1;
-    const wind=this.context.createBufferSource(),filter=this.context.createBiquadFilter(),level=this.context.createGain();wind.buffer=buffer;wind.loop=true;filter.type='lowpass';filter.frequency.value=460;level.gain.value=.055;wind.connect(filter);filter.connect(level);level.connect(this.gain);wind.start();this.wind=wind;
+    this.air=await startTidalAir(this.context,this.gain);
+    this.wind=this.air.wind;
   }
   engine(speed,on){if(!this.context)return;if(!this.motor){const osc=this.context.createOscillator(),filter=this.context.createBiquadFilter(),gain=this.context.createGain();osc.type='sawtooth';filter.type='lowpass';filter.frequency.value=260;osc.connect(filter);filter.connect(gain);gain.connect(this.gain);gain.gain.value=0;osc.start();this.motor={osc,gain};}this.motor.osc.frequency.setTargetAtTime(32+speed*2.4,this.context.currentTime,.1);this.motor.gain.gain.setTargetAtTime(on?.07:0,this.context.currentTime,.12);}
   setVolume(v){this.volume=v;if(this.gain)this.gain.gain.setTargetAtTime(v,this.context.currentTime,.1);}

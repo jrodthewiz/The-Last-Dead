@@ -1,0 +1,96 @@
+// Blackwater's wind and the sympathetic ringing of the island's ironwork.
+// Render once at a fixed rate. No timers, network requests or per-frame voices.
+const sampleRate = 16000;
+const tau = 2 * Math.PI;
+const unit = n => Math.max(0, Math.min(1, n));
+
+function finish(data) {
+  // Remove DC before the loop seam. Cosine tapers keep both end slopes flat.
+  const mean = data.reduce((a, b) => a + b, 0) / data.length;
+  let peak = 0;
+  for (let i = 0; i < data.length; i++) {
+    const edge = Math.min(i, data.length - 1 - i);
+    const fade = edge >= 480 ? 1 : .5 - .5 * Math.cos(Math.PI * edge / 480);
+    data[i] = (data[i] - mean) * fade;
+    peak = Math.max(peak, Math.abs(data[i]));
+  }
+  const scale = .9 / Math.max(peak, 1e-6);
+  for (let i = 0; i < data.length; i++) data[i] *= scale;
+  return data;
+}
+
+export function renderAir() {
+  const air = new Float32Array(sampleRate * 7.31);
+  let seed = 641979, fast = 0, slow = 0;
+  for (let i = 0; i < air.length; i++) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    fast += .36 * (seed / 2147483648 - 1 - fast);
+    slow += .036 * (fast - slow);
+    air[i] = fast - slow;
+  }
+  return finish(air);
+}
+
+export async function renderIron() {
+  const iron = new Float32Array(sampleRate * 19);
+  // A slow bow, a smaller answering note, then a falling pair. Each partial
+  // drifts down independently. The opposing reflections never feed back.
+  for (const [start, base, strength, length] of [[.8, 147, .8, 4], [5.2, 219, .36, 2.4],
+    [11.3, 164, .56, 3.2], [13.5, 138, .7, 4.6]]) {
+    const offset = Math.round(start * sampleRate);
+    for (let i = 0; i < sampleRate * length; i++) {
+      // Yield while synthesizing so loading a new save does not stall the first frame.
+      if ((i & 8191) === 0) {
+        if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+        else await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      const t = i / sampleRate, u = t / length;
+      const phase = tau * base * (t - .012 * t * u);
+      const envelope = strength * Math.sin(Math.PI * u) ** 2;
+      iron[offset + i] += envelope * (.58 * Math.sin(phase) + .24 * Math.sin(phase * 1.014)
+        + .14 * Math.sin(phase * 2.71 + .32 * Math.sin(t * 6)) + .04 * Math.sin(phase * 4.13));
+    }
+  }
+  for (let i = iron.length - 1; i >= 752; i--) iron[i] += .21 * iron[i - 496] - .13 * iron[i - 752];
+  return finish(iron);
+}
+
+export async function startTidalAir(context, output) {
+  function loop(samples) {
+    const source = context.createBufferSource(), gain = context.createGain();
+    source.buffer = context.createBuffer(1, samples.length, sampleRate);
+    source.buffer.getChannelData(0).set(samples);
+    source.loop = true;
+    gain.gain.value = 0;
+    source.connect(gain);
+    source.start();
+    return {source, gain};
+  }
+  const overtones = await renderIron();
+  const air = loop(renderAir()), iron = loop(overtones);
+  const low = context.createBiquadFilter(), cut = context.createBiquadFilter();
+  low.type = 'lowpass'; low.frequency.value = 480; low.Q.value = -3;
+  cut.type = 'highpass'; cut.frequency.value = 58; cut.Q.value = -3;
+  const pan = context.createStereoPanner();
+  air.gain.connect(low); low.connect(cut);
+  iron.gain.connect(pan); pan.connect(cut);
+  cut.connect(output);
+  let next = 0;
+  function update(height, ceiling, moving, driving) {
+    const t = context.currentTime;
+    if (t < next) return;
+    next = t + .125;
+    const cover = Number.isFinite(ceiling) ? unit((8 - (ceiling - height)) / 5) : 0;
+    const shore = unit((19 - height) / 16);
+    const swell = .5 + .32 * Math.sin(t * .79) + .18 * Math.sin(t * .31);
+    const duck = driving ? .36 : 1;
+    // Keep the summed inputs below .08, before the player's volume control.
+    air.gain.gain.setTargetAtTime(duck * (.028 + .024 * swell) * (1 - .72 * cover), t, .42);
+    low.frequency.setTargetAtTime((440 + 420 * shore + 210 * swell) * (1 - .56 * cover), t, .55);
+    iron.gain.gain.setTargetAtTime(duck * (moving ? .64 : 1) * (.006 + .012 * cover + .005 * shore), t, .84);
+    iron.source.playbackRate.setTargetAtTime(.97 - .18 * cover + .045 * swell, t, 1.6);
+    pan.pan.setTargetAtTime(.38 * Math.sin(.37 * t), t, 1.2);
+  }
+  update(20, Infinity, false, false);
+  return {wind: air.source, update};
+}
