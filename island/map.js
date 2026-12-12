@@ -1,5 +1,13 @@
 import {PLACES,TRAILS} from './places.js';
 import {LANDMARKS,ROADS,terrainHeight} from './data.js';
+const compass=['N','NE','E','SE','S','SW','W','NW'];
+export function targetBearing(state,target){
+  const dx=target.x-state.x,dz=target.z-state.z;
+  const meters=Math.round(Math.hypot(dx,dz));
+  if(!meters)return '0 m';
+  const heading=compass[(Math.round(Math.atan2(dx,-dz)*4/Math.PI)+8)%8];
+  return heading+' · '+(meters>999?(meters/1000).toFixed(1)+' km':meters+' m');
+}
 export class FieldMap {
   constructor(canvas,data,onPin){this.canvas=canvas;this.data=data;this.onPin=onPin;this.base=document.createElement('canvas');this.base.width=1000;this.base.height=700;this.scale=.35;this.offset={x:440,y:355};this.drawBase();canvas.addEventListener('click',event=>{const rect=canvas.getBoundingClientRect(),x=(event.clientX-rect.left)/rect.width*1000,z=(event.clientY-rect.top)/rect.height*700;onPin({x:(x-this.offset.x)/this.scale,z:(z-this.offset.y)/this.scale,name:'Your waypoint'});});}
   point(x,z){return [x*this.scale+this.offset.x,z*this.scale+this.offset.y];}

@@ -41,14 +41,14 @@ export function createFirstPersonBody(scene,gltf){
  const sole=new T.Vector3();
  return {actor,update(state,movement,stride,dt,{visible=false,vault=null}={}){
   actor.visible=visible;if(!visible)return;
-  const grounded=movement.onGround!==false,speed=grounded&&!vault?movement.speed||0:0;
+  const grounded=movement.onGround!==false&&!movement.swimming,speed=grounded&&!vault?movement.speed||0:0;
   const moving=T.MathUtils.clamp(speed/.6,0,1),run=movement.sprinting?1:0;
   const weights={Idle_Relaxed:1-moving,Walk_Forward:moving*(1-run),Run_Forward:moving*run};
   for(const [name,action]of Object.entries(rig.actions)){
    action.setEffectiveWeight(T.MathUtils.damp(action.getEffectiveWeight(),weights[name]||0,16,dt));
    // Use distance-driven gait shared with footsteps/weapon sway. A wall cannot
    // make the feet keep running, and sprint cadence remains frame independent.
-   if(name!=='Idle_Relaxed')action.time=(stride.phase/(Math.PI*2)%1)*action.getClip().duration;
+   if(name!=='Idle_Relaxed')action.time=(stride.phase/(Math.PI*4)%1)*action.getClip().duration;
   }
   rig.mixer.update(speed>.08?0:dt);
   const lateral=T.MathUtils.clamp((movement.strafeSpeed||0)/7,-1,1)*moving,forward=Math.abs(movement.forwardSpeed||0),stepYaw=lateral*.16*T.MathUtils.clamp(forward/2.5+.35,0,1);

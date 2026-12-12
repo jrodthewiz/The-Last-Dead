@@ -38,7 +38,7 @@ import {freshState,readSave,writeSave,stepPlayer,supportHeight,viewCeiling,objec
 import {makeRifle} from './carbine.js';
 import {createFeedback} from './feedback.js';
 import {createPresentation} from './presentation.js';
-import {FieldMap} from './map.js';
+import {FieldMap,targetBearing} from './map.js';
 import {focusControl,menuNavigation} from './ui-controls.js';
 import {loadScenery} from './scenery.js';
 import {createInspection} from './inspection.js';
@@ -48,14 +48,14 @@ import {SALVAGE_RESPONSE} from './salvage-response.js';
 import {WEAPONS,weaponProfile,storeAmmo,retainCase,spentCases,ejectCases,equip,collectWeapon,recoverWeapon,repeatsWhileHeld,supplyAmmo,hasAmmoSpace,finishReload,weaponCaches} from './armory-state.js';
 
 const $=id=>document.getElementById(id),canvas=$('world'),touch=matchMedia('(pointer:coarse)').matches;
-function setLoading(text,progress=0){const label=$('loading'),meter=$('loading-meter');if(label)label.textContent=text;if(meter){meter.hidden=!text;meter.firstElementChild.style.width=Math.round(clamp(progress,0,1)*100)+'%';}}
+function setLoading(text,progress=0){const label=$('loading'),meter=$('loading-meter');if(label)label.textContent=text;if(meter){meter.hidden=!text||mode==='load-error';meter.firstElementChild.style.width=Math.round(clamp(progress,0,1)*100)+'%';}}
 const params=new URLSearchParams(location.search),debug=params.has('debug');
 const lightingReviewMode=debug&&params.has('lighting-review');
 let state=freshState(),mode='loading',hasRun=false,settingsFrom='title',pin=null,vehicle=null,photo=null,actors=null,world=null,scene,camera,renderer;
 let settings={sensitivity:1,volume:.45,quality:'balanced',motion:!matchMedia('(prefers-reduced-motion: reduce)').matches};
 try{const s=JSON.parse(localStorage.getItem('blackwater-settings'));if(s){settings.sensitivity=clamp(Number(s.sensitivity)||1,.5,3);settings.volume=Number.isFinite(s.volume)?clamp(s.volume,0,1):.45;settings.quality=s.quality==='retro'&&s.pictureRevision!==4?'balanced':['retro','balanced','native'].includes(s.quality)?s.quality:settings.quality;settings.motion=typeof s.motion==='boolean'?s.motion:settings.motion;}}catch{}
 const keys=new Set(),sound=new Soundscape(),input={forward:0,strafe:0,jump:false,sprint:false},stick={forward:0,strafe:0};
-let firing=false,aiming=false,recoil=0,aim=0,reload=0,shotCooldown=0,hitTimer=0,damageTimer=0,contactSoundTimer=0,toastTimer=0,locationTimer=0,lastRegion='',footstep=0,autosave=0,interaction=null,restore=null,moving=false,toastReason=null,toastWeapon=null;
+let firing=false,aiming=false,recoil=0,aim=0,reload=0,shotCooldown=0,hitTimer=0,damageTimer=0,contactSoundTimer=0,toastTimer=0,locationTimer=0,lastRegion='',autosave=0,interaction=null,restore=null,moving=false,toastReason=null,toastWeapon=null;
 let frameTime=performance.now(),elapsed=0,uiElapsed=0,rifle,data,grid,supplyVisuals=[],stationVisuals=[],campVisuals=[],map,saveNotice='';
 const frameSamples=[];let warmup=null;let presentation, planarRefl, forceRefl=true, fixedTime=null,generatorRun=null,fuseVisual,reviewScene=null,feedback,frameCost=16.7;
 let exploration,recordOpen=null,voiceTimer=4,scenery,inspection,inspectionFrom='playing',armoryModels,flight,caches=[],cacheVisuals=[],charge=0,heat=0,barrelCooling=false,shotSequence=0,pendingStrike=null;
@@ -71,14 +71,14 @@ function releaseCrimson(action){
  coop?.action('release',{enemy:action.enemy.id});crimsonVisuals.end(action.enemy);action.enemy.finisherHeld=false;if(!action.enemy.alive)setEnemyAction(action.enemy,'dead');
 }
 function cancelActions(){meleeFollowup=null;pendingStrike=null;searchAction=null;healing=null;punch=null;shove=null;locomotion(state).buffer=locomotion(state).coyote=0;if(crimson){releaseCrimson(crimson);crimson=null;}}
-function resetInput(){weaponWasVisible=false;pointerControls?.reset();cancelActions();firstPersonMotion.reset();locomotion(state).vx=locomotion(state).vz=0;keys.clear();firing=aiming=false;input.jump=false;stick.forward=stick.strafe=0;const knob=$('joystick').firstElementChild;if(knob)knob.style.transform='';}
+function resetInput(){weaponWasVisible=false;pointerControls?.reset();cancelActions();firstPersonMotion.reset(true);locomotion(state).vx=locomotion(state).vz=0;keys.clear();firing=aiming=false;input.jump=false;stick.forward=stick.strafe=0;const knob=$('joystick').firstElementChild;if(knob)knob.style.transform='';}
 function handsFree(){return !healing&&!crimson&&!shove&&!locomotion(state).vault&&!punch;}
 function canUseWeapon(){return mode==='playing'&&!vehicle&&reload<=0&&handsFree();}
 function canFireInput(){return canUseWeapon()&&!searchAction&&(['melee','saw'].includes(weaponProfile(state).kind)||!firstPersonMotion.obstructed);}
 function canInteract(target){return mode==='playing'&&handsFree()&&!pendingStrike&&!searchAction&&!restore&&!!target&&canPickup(target,state)&&(!['weapon','stash'].includes(target.kind)||reload<=0);}
 function canAim(){return canFireInput()&&!firstPersonMotion.obstructed&&!['melee','saw'].includes(weaponProfile(state).kind);}
 function releaseCombat(){meleeFollowup=null;firing=aiming=false;charge=0;pointerControls?.releaseCombat();}
-function resetTravel(){input.jump=false;state.vy=0;resetLocomotion(state);firstPersonMotion.reset();movementFrame={};footstep=0;releaseCombat();}
+function resetTravel(){input.jump=false;state.vy=0;resetLocomotion(state);firstPersonMotion.reset();movementFrame={};releaseCombat();}
 function showHit(killed=false,duration=.15){$('hitmarker').classList.toggle('kill',killed);hitTimer=duration;}
 function lock(){if(!touch&&mode==='playing')try{canvas.requestPointerLock?.()?.catch?.(()=>notify('Click the world to look around.'));}catch{notify('Click the world to look around.');}}
 function unlock(){if(document.pointerLockElement)document.exitPointerLock();resetInput();}
@@ -89,22 +89,18 @@ function showOverlay(kind){if(['dead','won'].includes(kind))closePanels();mode=k
   focusControl({pause:'resume',settings:'sensitivity',dead:'retry',won:'keep-exploring'}[kind]);
 }
 function resume(){mode='playing';$('overlay').hidden=true;$('map-screen').hidden=true;$('title').hidden=true;$('hud').hidden=false;resetInput();sound.pause(false);lock();}
-function begin(continuing=false){expeditionSession=!!coop?.playing;fieldUI.clear();resetNavigation(grid);cancelActions();crimsonVisuals?.clear();actionHands?.clearBlood();feedback?.clear();searchAction=healing=null;nextPunch=0;backpackUI?.close();backpackUI?.reset();state=continuing?(readSave(localStorage)||freshState()):freshState();hasRun=true;vehicle=null;photo=null;reload=0;charge=heat=shoveCooldown=0;barrelCooling=false;for(const p of projectiles)p.mesh.removeFromParent();projectiles.length=0;pendingStrike=null;restore=null;generatorRun=null;lastRegion='';autosave=0;damageTimer=contactSoundTimer=0;pin=null;
+function begin(continuing=false){expeditionSession=!!coop?.playing;fieldUI.clear();resetNavigation(grid);cancelActions();crimsonVisuals?.clear();actionHands?.clearBlood();feedback?.clear();searchAction=healing=null;nextPunch=0;backpackUI?.close();backpackUI?.reset();state=continuing?(readSave(localStorage)||freshState()):freshState();hasRun=true;firstPersonMotion.reset();movementFrame={};vehicle=null;photo=null;reload=0;charge=heat=shoveCooldown=0;barrelCooling=false;for(const p of projectiles)p.mesh.removeFromParent();projectiles.length=0;pendingStrike=null;restore=null;generatorRun=null;lastRegion='';autosave=0;damageTimer=contactSoundTimer=0;pin=null;
   for(let index=0;index<actors.vehicles.length;index++){const v=actors.vehicles[index],saved=state.vehicles[index];Object.assign(v,saved||v.home,{speed:0});v.root.position.set(v.x,groundHeight(v.x,v.z)+.01,v.z);v.root.rotation.y=v.angle+Math.PI;}if(state.activeVehicle!==null)vehicle=actors.vehicles[state.activeVehicle]||null;if(!continuing)save();
   for(const e of actors.enemies){const source=data.enemies.find(s=>s.id===e.id);Object.assign(e,{x:source.x,z:source.z,health:70,alive:!state.kills.includes(e.id),notice:0,hit:0,crimsonWindow:0,finisherHeld:false,pushX:0,pushZ:0,cooldown:0,path:[],navTimer:0,attackTimer:0,lastKnown:null,seesPlayer:false,sightTimer:0});setEnemyAction(e,e.alive?'idle':'dead');if(!e.alive)e.mixer.update(5);}
   for(const s of supplyVisuals)s.mesh.visible=!state.collected.includes(s.id);resume();sound.start().then(()=>sound.setVolume(settings.volume)).catch(()=>{});if(continuing)notify('Your journey continues.',3);updateHUD();
 }
 function returnTitle(){if(hasRun&&!expeditionSession)save();if(coop?.connection.active||coop?.session)coop.leave();closePanels();hasRun=false;mode='title';unlock();sound.pause(true);$('overlay').hidden=true;$('hud').hidden=true;$('title').hidden=false;$('continue').hidden=!readSave(localStorage);$('begin').textContent='New journey';focusControl($('continue').hidden?'begin':'continue');}
 let mapFromPause=false;
-function bearingDistance(target){
-  const meters=Math.round(Math.hypot(target.x-state.x,target.z-state.z));
-  return meters>999?(meters/1000).toFixed(1)+' km':meters+' m';
-}
 function drawMap(){
   const target=pin??objective(state).target;
   map.draw(state,pin,target);
   $('map-bearing').textContent=target
-    ?`${pin?'◆ '+(target.name==='Your waypoint'?target.name:'Waypoint · '+target.name):'◇ Objective · '+target.name} · ${bearingDistance(target)}`
+    ?`${pin?'◆ '+(target.name==='Your waypoint'?target.name:'Waypoint · '+target.name):'◇ Objective · '+target.name} · ${targetBearing(state,target)}`
     :'No active objective';
   $('clear-pin').hidden=!pin;
   for(const button of $('journal-relays').querySelectorAll('button')){
@@ -137,7 +133,7 @@ function openMap(){if(!['playing','pause','map'].includes(mode))return;
   }
   mapFromPause=mode==='pause';mode='map';unlock();sound.pause(true);$('overlay').hidden=true;$('hud').hidden=true;$('map-screen').hidden=false;renderMapRelays();renderRecords();drawMap();$('map-save').textContent=saveNotice||'Progress saves at shelters, stations and every 45 seconds.';$('close-map').focus();}
 function showSettings(from){settingsFrom=from;showOverlay('settings');}
-function retry(){resetNavigation(grid);resetLocomotion(state);searchAction=healing=null;const camp=LANDMARKS.find(p=>p.id===state.checkpoint)||LANDMARKS[0];Object.assign(state,{x:camp.x+3,z:camp.z-4,health:100,stamina:100,vy:0,y:supportHeight(data,camp.x+3,camp.z-4)});state.reserve=Math.max(state.reserve,Math.min(16,weaponProfile(state).reserve));storeAmmo(state);for(const p of projectiles)p.mesh.removeFromParent();projectiles.length=0;pendingStrike=null;charge=heat=0;barrelCooling=false;generatorRun=null;state.medkits=Math.max(state.medkits,1);vehicle=null;reload=0;restore=null;damageTimer=contactSoundTimer=0;for(const e of actors.enemies){e.notice=0;e.lastKnown=null;e.path=[];e.navTimer=0;e.attackTimer=0;e.seesPlayer=false;e.cooldown=1;}save();resume();notify('Back at shelter. The signal is still alive.');}
+function retry(){resetNavigation(grid);resetTravel();searchAction=healing=null;const camp=LANDMARKS.find(p=>p.id===state.checkpoint)||LANDMARKS[0];Object.assign(state,{x:camp.x+3,z:camp.z-4,health:100,stamina:100,vy:0,y:supportHeight(data,camp.x+3,camp.z-4)});state.reserve=Math.max(state.reserve,Math.min(16,weaponProfile(state).reserve));storeAmmo(state);for(const p of projectiles)p.mesh.removeFromParent();projectiles.length=0;pendingStrike=null;charge=heat=0;barrelCooling=false;generatorRun=null;state.medkits=Math.max(state.medkits,1);vehicle=null;reload=0;restore=null;damageTimer=contactSoundTimer=0;for(const e of actors.enemies){e.notice=0;e.lastKnown=null;e.path=[];e.navTimer=0;e.attackTimer=0;e.seesPlayer=false;e.cooldown=1;}save();resume();notify('Back at shelter. The signal is still alive.');}
 function openPack(container=null){if(!['playing','pause'].includes(mode)||vehicle||reload>0||crimson)return;if(healing){notify('Finish applying the dressing first.');return;}clearNotice('search');packFrom=mode;searchAction=null;pendingStrike=null;mode='backpack';unlock();sound.pause(true);$('overlay').hidden=true;$('hud').hidden=true;backpackUI.open(container);}
 function closePack(){backpackUI.close();if(packFrom==='pause')showOverlay('pause');else resume();}
 function useRemedy(id='dressing'){
@@ -296,7 +292,7 @@ function createInteractables(){
 function updateHUD(){
   if(toastReason&&(toastReason==='exhaustion'?!movementFrame.exhausted:toastReason!=='search'&&(state.weapon!==toastWeapon||(toastReason==='empty'?state.ammo+state.reserve>0:state.reserve>0)))){toastTimer=0;toastReason=null;$('toast').classList.remove('show');}
   fuseVisual.visible=!state.fuse;const o=objective(state);if(generatorRun){o.title='Hold the courtyard';o.detail='Stay near the generator · '+Math.ceil(18-generatorRun.time)+' seconds';}$('objective-title').textContent=o.title;$('objective-detail').textContent=o.detail;const target=pin??o.target;$('bearing').hidden=!target;
-  if(target){$('bearing-marker').textContent=pin?'◆':'◇';$('bearing-kind').textContent=pin?'Waypoint':'Objective';$('target-name').textContent=target.name;$('target-distance').textContent=bearingDistance(target);const relative=Math.atan2(target.x-state.x,-(target.z-state.z))-state.yaw;$('bearing').style.marginLeft=clamp(Math.atan2(Math.sin(relative),Math.cos(relative))*95,touch?-45:-160,touch?45:160)+'px';}
+  if(target){$('bearing-marker').textContent=pin?'◆':'◇';$('bearing-kind').textContent=pin?'Waypoint':'Objective';$('target-name').textContent=target.name;$('target-distance').textContent=targetBearing(state,target);const relative=Math.atan2(target.x-state.x,-(target.z-state.z))-state.yaw;$('bearing').style.marginLeft=clamp(Math.atan2(Math.sin(relative),Math.cos(relative))*95,touch?-45:-160,touch?45:160)+'px';}
   const dirs=['N','NE','E','SE','S','SW','W','NW'],index=((Math.round(state.yaw/(Math.PI/4))%8)+8)%8;$('heading').textContent=dirs[index];$('compass-left').textContent=dirs[(index+7)%8];$('compass-right').textContent=dirs[(index+1)%8];
   document.querySelector('.inventory').classList.toggle('held-melee',!vehicle&&weaponProfile(state).kind==='melee');$('health-number').textContent=Math.ceil(state.health);document.querySelector('.health').classList.toggle('exhausted',!!movementFrame.exhausted);document.querySelector('.health>span').textContent=movementFrame.exhausted?'EXHAUSTED':'HEALTH';document.querySelector('.inventory').classList.toggle('is-cooling',!vehicle&&state.weapon==='carrion'&&barrelCooling);document.querySelector('.health').classList.toggle('critical',state.health<30);$('health-fill').style.width=state.health+'%';$('health-fill').style.background=state.health<30?'#c57658':'';$('stamina-fill').style.width=state.stamina+'%';const w=weaponProfile(state);$('ammo').textContent=vehicle?Math.abs(Math.round(vehicle.speed*3.6)).toString():w.kind==='melee'?'—':String(state.ammo).padStart(2,'0');$('reserve').textContent=vehicle?'km/h':w.kind==='melee'?'':w.kind==='saw'?state.reserve+' FUEL':state.reserve;$('ammo-divider').hidden=!vehicle&&w.kind==='melee';$('weapon-name').textContent=vehicle?'UTILITY TRUCK':w.name.toUpperCase();$('weapon-status').textContent=searchAction?'SEARCHING':healing?(healing.id==='beer'?'DRINKING':'APPLYING TREATMENT'):crimson?'CRIMSON PUNCH':punch?'PUNCH':shove?'SHOVE':locomotion(state).vault?'VAULTING':vehicle?(touch?'USE · LEAVE TRUCK':'E · LEAVE TRUCK'):reload>0?((w.kind==='saw'?'REFUELLING ':'RELOADING ')+Math.floor((1-reload/w.reload)*100)+'%'):w.kind==='melee'?(shotCooldown>0?'RECOVERING':'SWING READY'):!['melee','saw'].includes(w.kind)&&firstPersonMotion.obstructed?'LOWERED · STEP BACK':w.capacity&&state.ammo===0?(state.reserve>0?(touch?'RELOAD':'R · RELOAD'):w.kind==='saw'?'NO FUEL':'NO AMMUNITION'):w.id==='arc'?(charge>0?'CHARGE '+Math.round(charge*100)+'%':'HOLD FIRE · CHARGE'):w.id==='carrion'&&barrelCooling?'COOLING · '+Math.round(clamp(heat,0,1)*100)+'%':w.id==='carrion'&&heat>.15?'HEAT '+Math.round(clamp(heat,0,1)*100)+'%':w.kind==='saw'?'HOLD FIRE · CUT':w.id==='carrion'?'HOLD FIRE · AUTO':touch?'TAP FIRE · SINGLE':'SINGLE FIRE · R RELOAD';$('medical').textContent=`${state.medkits+state.backpack.items.bandage} DRESSINGS · ${state.backpack.items.beer} STOUT`;
   document.querySelectorAll('.relay-dots i').forEach((el,i)=>el.classList.toggle('active',i<restoredRelayCount(state)));
@@ -326,7 +322,12 @@ function frame(now,draw=true){
   if(mode==='playing'||coop?.playing){
     state.time+=dt;shoveCooldown=Math.max(0,shoveCooldown-dt);feedback.update(dt);updateProjectiles(dt);heat=Math.max(0,heat-dt*.18);if(weaponProfile(state).id==='arc'&&firing&&shotCooldown<=0&&reload<=0)charge=Math.min(1,charge+dt/1.1);else if(!firing)charge=Math.max(0,charge-dt*2);shotCooldown=Math.max(0,shotCooldown-dt);if(shotCooldown===0)barrelCooling=false;recoil=Math.max(0,recoil-dt*6);hitTimer=Math.max(0,hitTimer-dt);damageTimer=Math.max(0,damageTimer-dt);contactSoundTimer=Math.max(0,contactSoundTimer-dt);aim=T.MathUtils.damp(aim,aiming&&canAim()?1:0,12,dt);
     if(reload>0){reload=Math.max(0,reload-dt);if(['carbine','ossuary','breach','arc','reliquary','chainsaw','carrion','mourning'].includes(state.weapon)&&reloadCue<3&&1-reload/weaponProfile(state).reload>=(state.weapon==='breach'?[.18,.54,.82]:state.weapon==='ossuary'?[.2,.60,.82]:[.2,.67,.82])[reloadCue]){sound.play('reload',[.12,.20,.16][reloadCue],[1.25,.9,1.08][reloadCue]);reloadCue++;}if(state.weapon==='breach'&&!reloadEjected&&reload<weaponProfile(state).reload*.7){reloadEjected=true;ejectCases(state);const rig=armoryModels.shotgunReload.hinge;rig.updateWorldMatrix(true,true);for(let i=0;i<reloadSpent;i++){const p=new T.Vector3(i? .052:-.052,-.037,.1);rig.localToWorld(p);feedback.eject(p,new T.Vector3(-.6,.7,.8).applyQuaternion(camera.quaternion));}}if(state.weapon==='ossuary'&&!reloadEjected&&reload<weaponProfile(state).reload*.7){reloadEjected=true;ejectCases(state);const cylinder=armoryModels.models[0].userData.ossuary.cylinder;cylinder.updateWorldMatrix(true,true);for(let i=0;i<reloadSpent;i++){const a=i*Math.PI/3,p=new T.Vector3(Math.sin(a)*.12,Math.cos(a)*.12,.06);cylinder.localToWorld(p);feedback.eject(p,new T.Vector3(-.45-i*.035,-.6,.35).applyQuaternion(camera.quaternion),false);}}if(reload<=0){finishReload(state);sound.play('reload',.18,.85);updateHUD();}}
-    if(!vehicle)sound.engine(0,false);if(vehicle){input.jump=false;updateVehicle(dt);moving=Math.abs(vehicle.speed)>.5;}else{input.forward=Number(keys.has('KeyW'))-Number(keys.has('KeyS'))+stick.forward;input.strafe=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))+stick.strafe;input.sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||Math.hypot(stick.forward,stick.strafe)>.95;input.vault=!(reload>0||healing||searchAction||crimson||punch||shove||pendingStrike);const movement=stepPlayer(state,input,data,grid,dt);const wasExhausted=movementFrame.exhausted;movementFrame=movement;if(movement.environmentalDamage){takeDamage(movement.environmentalDamage,'exhaustion');if(!wasExhausted)notify('Exhausted. Stop swimming to catch your breath.',4,'exhaustion');}firstPersonMotion.advance(movement,dt);moving=movement.moving;input.jump=false;if(moving&&movement.onGround){footstep+=movement.distance||0;if(footstep>(movement.sprinting?2.6:2.1)){sound.play('step',.13,1+Math.random()*.15);hearNoise(actors.enemies,state.x,state.z,movement.sprinting?15:5);footstep=0;}}}
+    if(!vehicle)sound.engine(0,false);if(vehicle){input.jump=false;updateVehicle(dt);moving=Math.abs(vehicle.speed)>.5;}else{input.forward=Number(keys.has('KeyW'))-Number(keys.has('KeyS'))+stick.forward;input.strafe=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))+stick.strafe;input.sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||Math.hypot(stick.forward,stick.strafe)>.95;input.vault=!(reload>0||healing||searchAction||crimson||punch||shove||pendingStrike);const movement=stepPlayer(state,input,data,grid,dt);const wasExhausted=movementFrame.exhausted;movementFrame=movement;if(movement.environmentalDamage){takeDamage(movement.environmentalDamage,'exhaustion');if(!wasExhausted)notify('Exhausted. Stop swimming to catch your breath.',4,'exhaustion');}const side=firstPersonMotion.advance(movement,dt);moving=movement.moving;input.jump=false;
+      if(side){
+        sound.travel(movement,side);
+        hearNoise(actors.enemies,state.x,state.z,movement.sprinting?15:5);
+      }
+    }
     approachCrimson();
     const bob=!vehicle&&settings.motion?((Math.sin(firstPersonMotion.stride.phase)*.018*firstPersonMotion.stride.weight)-(movementFrame.landing||0)*.045):0;
     const ceiling=vehicle?Infinity:viewCeiling(grid,state.x,state.y,state.z);
@@ -517,7 +518,7 @@ async function init(){
     world.update(0,camera.position,.62,state.relays);scenery.update(camera.position);lootVisuals.update(0,state,camera.position);exploration.update(0,state,camera.position);
     world.lighting.fill=1+lightingDefaults.fill;
     tuneKeeperLamp(shopLamp,lightingDefaults.door);
-    setLoading('Preparing the coast',.84);warmup=lightingReviewMode?{reviewDeferred:true}:await prepareRenderer(renderer,presentation,scene,camera,inspection);forceRefl=true;crimsonVisuals.finishWarmup();
+    setLoading('Preparing the coast',.84);await new Promise(requestAnimationFrame);warmup=lightingReviewMode?{reviewDeferred:true}:await prepareRenderer(renderer,presentation,scene,camera,inspection);forceRefl=true;crimsonVisuals.finishWarmup();
     // The frame loop owns presentation from here. A separate synchronous
     // title draw would queue a second full render before input can take over.
     bindControls();mode='title';frameTime=performance.now();if(!lightingReviewMode)requestAnimationFrame(frame);

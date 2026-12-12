@@ -3,11 +3,20 @@ import {createLookSway} from './look-sway.js';
 const FIREARM_CLEARANCE={carbine:1.55,carrion:1.55,mourning:1.8,breach:1.5,reliquary:1.55,arc:1.35,ossuary:1.1};
 // Presentation only. Never writes aim, movement, collision or damage state.
 export function createFirstPersonMotion(){let sprint=0,wall=0,lastFeet=null,stepOffset=0,wasGrounded=false;const stride={phase:0,weight:0,lateral:0,forward:0},sway=createLookSway(),pivot=new Vector3(),turnedPivot=new Vector3(),clearanceTurn=new Euler();return {stride,get obstructed(){return wall>.12;},
- advance({distance=0,speed=0,onGround=false,sprinting=false,forwardSpeed=0,strafeSpeed=0},dt){
-  if(onGround)stride.phase=(stride.phase+distance*Math.PI*2/(sprinting?2.6:2.1))%(Math.PI*4);
+ advance({distance=0,speed=0,onGround=false,swimming=false,sprinting=false,forwardSpeed=0,strafeSpeed=0},dt){
+  // One full gait has two contacts. Retain fractional travel across changes of pace.
+  const turn=Math.PI*2, previous=stride.phase;
+  if(onGround){
+    const phase=previous+distance*turn/(sprinting?2.6:2.1);
+    const boundary=Math.round(phase/turn)*turn;
+    stride.phase=(Math.abs(phase-boundary)<1e-10?boundary:phase)%(turn*2);
+  }
+  const contact=(previous<turn)!==(stride.phase<turn);
+  if(swimming)onGround=false;
   stride.weight=MathUtils.damp(stride.weight,onGround?MathUtils.clamp(speed/5.2,0,1):0,16,dt);
   stride.lateral=MathUtils.damp(stride.lateral,onGround?MathUtils.clamp(strafeSpeed/7,-1,1):0,13,dt);
   stride.forward=MathUtils.damp(stride.forward,onGround?MathUtils.clamp(forwardSpeed/7,-1,1):0,13,dt);
+  return contact?(stride.phase<turn?1:-1):0;
  },
  eyeHeight(feet,grounded,dt,ceiling=Infinity){
   const rise=lastFeet===null?0:feet-lastFeet;
@@ -25,4 +34,4 @@ export function createFirstPersonMotion(){let sprint=0,wall=0,lastFeet=null,step
  if(clearance){const held=arsenal.children.find(g=>g.visible);if(held){pivot.copy(held.position);clearanceTurn.set(-wall*.65,-wall*.95,-wall*.12);turnedPivot.copy(pivot).applyEuler(clearanceTurn);arsenal.position.copy(pivot).sub(turnedPivot);}}
  for(const root of [rifle,arsenal]){root.position.y-=wall*(clearance?-.02:.13)+(motion?sprint*.055+landing*.045:0);root.position.z+=wall*(clearance?(root===rifle?.12:.50):.13);root.rotation.x+=wall*(clearance?-.65:.22)+(motion?sprint*.12:0);root.rotation.y-=clearance?wall*.95:0;root.rotation.z+=(clearance?-wall*.12:0)+(motion?sprint*.035:0);if(motion){root.position.x-=stride.lateral*.018*stride.weight*(1-aim*.65);root.rotation.z-=stride.lateral*.025*stride.weight;}}
  arsenal.position.x+=offset.x*(1-aim*.9);arsenal.position.y+=offset.y*(1-aim*.9);
- },reset(){sprint=wall=stepOffset=stride.phase=stride.weight=stride.lateral=stride.forward=0;lastFeet=null;wasGrounded=false;sway.reset();}};}
+ },reset(keepPhase=false){if(!keepPhase)stride.phase=0;sprint=wall=stepOffset=stride.weight=stride.lateral=stride.forward=0;lastFeet=null;wasGrounded=false;sway.reset();}};}

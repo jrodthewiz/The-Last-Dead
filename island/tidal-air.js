@@ -94,3 +94,27 @@ export async function startTidalAir(context, output) {
   update(20, Infinity, false, false);
   return {wind: air.source, update};
 }
+
+// A short entry slap gives way to a slower band of foam and rising bubbles.
+// Render each hand once. The existing one-shot bus owns panning and cleanup.
+export function renderStroke(side) {
+  const data = new Float32Array(sampleRate * .58);
+  let seed = 8142 + side, high = 0, low = 0;
+  for (let i = 0; i < data.length; i++) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    const t = i / sampleRate, noise = seed / 2147483648 - 1;
+    high += (.54 - .55 * t) * (noise - high);
+    low += .072 * (high - low);
+    const sweep = 22 * t * Math.exp(-10 * t);
+    data[i] = high * Math.exp(-45 * t) + sweep * (low * 3 + (high - low) * .67);
+  }
+  for (let j = 0; j < 7; j++) {
+    const offset = Math.floor(sampleRate * (.064 + j * .046 + side * .008 * Math.cos(j)));
+    const hz = 310 + (j * 197 % 530) + side * 39;
+    for (let i = 0; i < sampleRate * .09; i++) {
+      const t = i / sampleRate;
+      data[offset + i] += .13 * Math.sin(tau * hz * t * (1 + 2 * t)) * Math.exp(-60 * t);
+    }
+  }
+  return finish(data);
+}

@@ -1,4 +1,4 @@
-import {startTidalAir} from './tidal-air.js';
+import {renderStroke,startTidalAir} from './tidal-air.js';
 import {freezeLocalTransforms,sleepHiddenBranch} from './render-lifecycle.js';
 import {supportCorpse,clearCorpseSupport} from './corpse-support.js';
 import {stepEnemyImpulse} from './shove.js';
@@ -269,6 +269,12 @@ export class Soundscape {
   async start(){
     if(this.context){await this.context.resume();return;}
     this.context=new (window.AudioContext||window.webkitAudioContext)();this.gain=this.context.createGain();this.gain.gain.value=this.volume;this.gain.connect(this.context.destination);
+    for(const side of [-1,1]){
+      const samples=renderStroke(side);
+      const buffer=this.context.createBuffer(1,samples.length,16000);
+      buffer.getChannelData(0).set(samples);
+      this.buffers.set('stroke'+side,buffer);
+    }
     const paths={cloth:'atmosphere/cloth-rustle-02.ogg',flesh:'free-gore-v1/blood-spit-02.wav',crimson:'sfx/processed/blood-burst.wav',voice:'sourced/enemies/zombie-moan-03.ogg',ossuary:'sourced/weapons/ossuary-02.ogg',breach:'sourced/weapons/breach-02.ogg',arc:'sfx/processed/arc-lance.wav',reliquary:'sourced/weapons/reliquary-02.ogg',carrion:'sourced/weapons/carrion-sks-02.ogg',mourning:'sourced/weapons/mourning-mosin-01.ogg',bat:'melee/bat-swing-01.ogg',chainsaw:'melee/chainsaw-idle.ogg',cut:'melee/chainsaw-hit.ogg',explosion:'sfx/cc0-dull-explosion.wav',step:'movement/footstep-02.ogg',shot:'sourced/weapons/carrion-sks-01.ogg',hit:'enemy/enemy-death-01.wav',reload:'afterlife/weapon-latch-metal.ogg',collect:'ui/coin-01.mp3'};
     Object.assign(paths,{'melee-flesh':'sfx/cc0-splat-hit.wav','bat-contact':'baseline/impact-impactSoft_heavy_000.ogg','blade-contact':'sfx/processed/impact-metal-flesh.wav','hammer-contact':'baseline/impact-impactPunch_heavy_000.ogg','pipe-contact':'baseline/impact-impactMetal_medium_002.ogg'});
     // Decode known local samples without turning a missing optional cue into a
@@ -276,6 +282,13 @@ export class Soundscape {
     await Promise.all(Object.entries(paths).map(async([name,path])=>{try{const response=await fetch(new URL('../assets/audio/'+path,import.meta.url));if(response.ok)this.buffers.set(name,await this.context.decodeAudioData(await response.arrayBuffer()));}catch{}}));
     this.air=await startTidalAir(this.context,this.gain);
     this.wind=this.air.wind;
+  }
+  travel({swimming,sprinting,speed},side){
+    const effort=clamp(speed/(swimming?2.5:sprinting?9.3:5.2),0,1);
+    const cue=swimming?'stroke'+side:'step';
+    if(!this.buffers.has(cue))return;
+    const level=swimming?.145:sprinting?.15:.13;
+    this.play(cue,level*(.58+.42*effort),1+.035*side+.045*effort,.12*side);
   }
   engine(speed,on){if(!this.context)return;if(!this.motor){const osc=this.context.createOscillator(),filter=this.context.createBiquadFilter(),gain=this.context.createGain();osc.type='sawtooth';filter.type='lowpass';filter.frequency.value=260;osc.connect(filter);filter.connect(gain);gain.connect(this.gain);gain.gain.value=0;osc.start();this.motor={osc,gain};}this.motor.osc.frequency.setTargetAtTime(32+speed*2.4,this.context.currentTime,.1);this.motor.gain.gain.setTargetAtTime(on?.07:0,this.context.currentTime,.12);}
   setVolume(v){this.volume=v;if(this.gain)this.gain.gain.setTargetAtTime(v,this.context.currentTime,.1);}
