@@ -117,9 +117,9 @@ export function objective(state){
   if(state.won)return {title:'The coast is yours',detail:'The broadcast is alive. Keep exploring Blackwater.',target:null};
   if(allRelaysRestored(state))return {title:'The last crossing',detail:'Reach the evacuation ferry at East Docks.',target:LANDMARKS.find(p=>p.id==='ferry')};
   const target=LANDMARKS.filter(p=>p.type==='relay'&&!state.relays.includes(p.id)).sort((a,b)=>Math.hypot(a.x-state.x,a.z-state.z)-Math.hypot(b.x-state.x,b.z-state.z))[0];
-  if(target.id==='lighthouse'&&!state.fuse)return {title:'The keeper’s last light',detail:'Find the spare fuse inside the keeper’s house. Then restore Westlight.',target:{...target,...KEEPER_FUSE,id:target.id,name:'Keeper’s house'}};
-  if(target.id==='hospital'&&!state.generatorReady)return {title:'Wake the emergency ward',detail:'Start the courtyard generator. Stay close until it warms up.',target:{...target,...HOSPITAL_GENERATOR,id:target.id,name:'Hospital generator'}};
-  if(target.id==='ridge')return {title:'Above the treeline',detail:'Climb the survey stairs to the transmitter platform.',target:{...target,...(state.y<80?{x:-432,z:-286}:stationPosition(target))}};
+  if(target.id==='lighthouse'&&!state.fuse)return {title:'The keeper’s last light',detail:'Find the fuse in the keeper’s house.',target:{...target,...KEEPER_FUSE,id:target.id,name:'Keeper’s house'}};
+  if(target.id==='hospital'&&!state.generatorReady)return {title:'Wake the emergency ward',detail:'Start the courtyard generator. Stay nearby.',target:{...target,...HOSPITAL_GENERATOR,id:target.id,name:'Hospital generator'}};
+  if(target.id==='ridge')return {title:'Above the treeline',detail:'Climb the stairs to the transmitter.',target:{...target,...(state.y<80?{x:-432,z:-286}:stationPosition(target))}};
   return {title:'A signal in the silence',detail:'Restore '+target.name+'. '+restoredRelayCount(state)+' / 3 stations online.',target:{...target,...stationPosition(target)}};
 }
 // Slab intersection for firearm visibility. Building height matters: a shot

@@ -316,10 +316,21 @@ float wTimber=1.-step(.5,uWeaponParams.x);
 vec2 wThread=wUv*vec2(360.,405.);
 vec2 wFilter=1.-smoothstep(vec2(.18),vec2(.5),fwidth(wThread));
 float wWeave=dot(sin(wThread*6.2831853),wFilter)*.048;
-float wGrowth=wUv.x*420.+wTap.a*4.+sin(wUv.y*17.);
+float wGrowth=(vWeaponLocal.x+.57*vWeaponLocal.y)*740.+wTap.a*3.+sin(vWeaponLocal.z*27.)*1.4;
+float wStain=.5+.5*sin(wGrowth*.32+.6*sin(wGrowth*.81));
+diffuseColor.rgb*=mix(vec3(1.),vec3(.87,.75,.66)*(.72+.47*wStain),wTimber);
 float wGrain=sin(wGrowth)*(1.-smoothstep(1.,3.,fwidth(wGrowth)));
 diffuseColor.rgb*=1.+wFabric*(wWeave+(wTap.b-.5)*.21)+wTimber*(.115*wGrain+.17*(wTap.a-.5));
 float wMetal = clamp(uWeaponParams.y * (.78 + .22 * wTap.a), 0., 1.);
+// Woven bands and abraded lacquer hold still in model space.
+float threadPhase = (wUv.x + wUv.y*.33)*190.;
+float cord = sin(threadPhase)*(1.-smoothstep(.8,3.,fwidth(threadPhase)));
+diffuseColor.rgb *= 1.+wFabric*(.11*cord+.42*(wTap.a-.5));
+float scuffLine=wUv.x*595.+wTap.a*7.+sin(wUv.y*32.);
+float scuff=smoothstep(.88,.99,sin(scuffLine))*(1.-smoothstep(.6,2.8,fwidth(scuffLine)));
+float patina = smoothstep(.43,.76,wTap.b+.18*wTap.a);
+diffuseColor.rgb+=vec3(.075,.077,.079)*scuff*wMetal*patina;
+diffuseColor.rgb *= mix(vec3(1.),vec3(.61,.69,.78)+vec3(.64,.59,.48)*patina,wMetal);
 float wRough = clamp(uWeaponParams.z + (wTap.b - .45) * .22, .12, .96);
 diffuseColor.rgb *= mix(1., .60, wMetal) * (.90 + wTap.a * .16);`
     );
@@ -357,7 +368,7 @@ float wPolish=wMetal*wMetal*(1.-wRough)*(.55+.45*wTap.a);
 outgoingLight+=wPolish*(wHorizon*vec3(.073,.085,.097)+wFres*vec3(.04,.043,.048));
 // Narrow cool skylight and a warmer ground bounce track the camera.
 float wSkyEdge = smoothstep(-.18,.02,wRefl.y)*(1.-smoothstep(.04,.32,wRefl.y));
-outgoingLight += wPolish*(wSkyEdge*vec3(.12,.145,.16)+max(-wRefl.y,0.)*vec3(.046,.032,.021));
+outgoingLight += wPolish*(.62+.63*patina)*(wSkyEdge*vec3(.17,.205,.23)+max(-wRefl.y,0.)*vec3(.046,.032,.021));
 outgoingLight+=wFabric*diffuseColor.rgb*wFres*.28;
 outgoingLight += wEnvColor * mix(diffuseColor.rgb, uWeaponSpecTint, .55) * wMetal * (1. - wRough * .72) * (.22 + .78 * wFres) * .56;
 outgoingLight += mix(vec3(.04, .055, .065), uWeaponSpecTint * .18, wMetal) * wFres;

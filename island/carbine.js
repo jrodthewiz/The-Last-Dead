@@ -15,7 +15,7 @@ export function makeRifle(camera){
   for(const kind of ['wood','cloth','steel']){const c=document.createElement('canvas');c.width=c.height=32;const ctx=c.getContext('2d');ctx.fillStyle=kind==='wood'?'#b3a18a':kind==='cloth'?'#a8aaa0':'#b6bcb9';ctx.fillRect(0,0,32,32);
     for(let i=0;i<18;i++){ctx.strokeStyle=kind==='wood'?'rgba(47,34,20,.22)':kind==='cloth'?'rgba(36,45,37,.10)':'rgba(244,243,221,.12)';ctx.beginPath();const y=(i*13)%32;ctx.moveTo(0,y);ctx.lineTo(16,y+Math.sin(i)*2);ctx.lineTo(32,y+Math.cos(i)*2);ctx.stroke();}
     const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;m[kind].map=map;consoleMaterial(m[kind],{textureSize:32});}
-  m.wood.color.setHex(0x937352);m.cloth.color.setHex(0x91aeb4);m.glove.color.setHex(0x514c39);
+  m.wood.color.setHex(0x937352);m.cloth.color.setHex(0x82969b);m.glove.color.setHex(0x514c39);
   m.glove.userData.surfaceRole='authored-glove';
   // Gouraud cloth shading keeps the low-sided silhouette without turning
   // the long forearm into a single hard planar blade.
@@ -89,6 +89,37 @@ export function makeRifle(camera){
   function arm(){const g=new T.Group();gun.add(g);const rings=[[-.5,.059],[-.39,.066],[-.23,.063],[-.12,.056],[.04,.058],[.17,.052],[.29,.049],[.39,.041],[.44,.044],[.5,.037]].map(([y,r])=>new T.Vector2(r,y));const sleeve=mesh(g,new T.LatheGeometry(rings,10),'cloth');sleeve.scale.z=.90;
     const cuff=mesh(g,new T.LatheGeometry([new T.Vector2(.039,-.019),new T.Vector2(.042,-.012),new T.Vector2(.039,.006),new T.Vector2(.034,.013)],8),'seam');const wrist=mesh(g,new T.CapsuleGeometry(.027,.012,2,8),'glove');gun.add(wrist);return {g,sleeve,cuff,wrist};}
   const right=arm(),left=arm();
+  // Tarred canvas, a reflective rescue stripe and a gathered wrist.
+  // Attach to the sleeve so folds stretch with each authored hand pose.
+  m.tape=material(0xd36730);m.trim=material(0xb8c9be);
+  for(const {sleeve} of [left,right]){
+    const band=(y,width,radius,kind)=>{
+      const profile=[[-.5,-.003],[-.36,0],[.32,-.001],[.5,-.004]];
+      const g=new T.LatheGeometry(profile.map(([h,r])=>new T.Vector2(radius+r,y+h*width)),14);
+      mesh(sleeve,g,kind);
+    };
+    band(.15,.117,.061,'seam');
+    band(.15,.072,.062,'tape');
+    band(.15,.022,.063,'trim');
+    band(.32,.051,.052,'seam');
+    const p=sleeve.geometry.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const y=p.getY(i),a=Math.atan2(p.getX(i),p.getZ(i));
+      const fold=.011*Math.sin(a*2+19*y)*Math.sin((y+.5)*Math.PI);
+      p.setY(i,y+fold);
+    }
+    sleeve.geometry.computeVertexNormals();
+  }
+  // Wrap the painted prop in worn canvas. The layered edging follows
+  // the loft instead of intersecting the silhouette at an angle.
+  loft(gun,[[.296,-.035,.086,.137],[.25,-.025,.081,.127],[.238,-.025,.079,.121]],'seam');
+  loft(gun,[[.282,-.032,.088,.136],[.274,-.031,.087,.135]],'tape');
+  loft(gun,[[.263,-.028,.084,.132],[.258,-.027,.083,.131]],'trim');
+  // Hand-painted enamel tally on the visible face of the game prop.
+  for(let i=0;i<3;i++){
+    const mark=box(gun,-.036,.049,-.12+i*.014,.003,.018,.005,'trim');
+    mark.rotation.x=-.25;
+  }
   const armStart=new T.Vector3(),armEnd=new T.Vector3(),armDelta=new T.Vector3(),wristStart=new T.Vector3(),palmSeat=new T.Vector3(),armUp=new T.Vector3(0,1,0);
   function setArm(arm,elbow,hand){hand.updateMatrix();palmSeat.set(0,-.012,.030).applyMatrix4(hand.matrix);armEnd.set(0,-.014,.058).applyMatrix4(hand.matrix);armStart.fromArray(elbow);armDelta.copy(armEnd).sub(armStart);const length=armDelta.length();arm.g.position.copy(armStart).add(armEnd).multiplyScalar(.5);arm.g.quaternion.setFromUnitVectors(armUp,armDelta.normalize());arm.sleeve.scale.y=length-.025;arm.cuff.position.y=length/2-.017;wristStart.copy(armEnd).addScaledVector(armDelta,-.018);arm.wrist.position.copy(wristStart).add(palmSeat).multiplyScalar(.5);armDelta.copy(palmSeat).sub(wristStart);arm.wrist.quaternion.setFromUnitVectors(armUp,armDelta.clone().normalize());arm.wrist.scale.set(1,Math.max(.65,armDelta.length()/.066),.9);}
   setArm(right,[.25,-.32,.36],trigger);

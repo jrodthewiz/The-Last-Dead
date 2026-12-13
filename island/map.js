@@ -30,7 +30,7 @@ export class FieldMap {
       c.stroke();
     }
   }
-  drawBase(){const c=this.base.getContext('2d');c.fillStyle='#829d98';c.fillRect(0,0,1000,700);const s=12;for(let z=-1000;z<1000;z+=s)for(let x=-1300;x<1500;x+=s){const h=terrainHeight(x,z);if(h<0)continue;const p=this.point(x,z);c.fillStyle=h<5?'#c6c3a0':h>60?'#718264':h>30?'#91a17b':'#b1bb8b';c.fillRect(p[0],p[1],s*this.scale+1,s*this.scale+1);}
+  drawBase(){const c=this.base.getContext('2d');c.fillStyle='#486981';c.fillRect(0,0,1000,700);const s=12;for(let z=-1000;z<1000;z+=s)for(let x=-1300;x<1500;x+=s){const h=terrainHeight(x,z);if(h<0)continue;const p=this.point(x,z);c.fillStyle=h<5?'#dad4bc':h>60?'#698377':h>30?'#91aaa0':'#b6c6b5';c.fillRect(p[0],p[1],s*this.scale+1,s*this.scale+1);}
     this.drawContours(c);
     c.lineCap='round';
     for(const road of ROADS){
@@ -58,7 +58,7 @@ export class FieldMap {
     c.textAlign='start';c.textBaseline='alphabetic';
     c.fillStyle='#6d7d70';for(const b of this.data.buildings){const p=this.point(b.x-b.w/2,b.z-b.d/2);c.fillRect(p[0],p[1],b.w*this.scale,b.d*this.scale);}
     c.strokeStyle='#b2bca6';c.lineWidth=.6;for(let x=0;x<1000;x+=70){c.beginPath();c.moveTo(x,0);c.lineTo(x,700);c.stroke();}for(let y=0;y<700;y+=70){c.beginPath();c.moveTo(0,y);c.lineTo(1000,y);c.stroke();}
-    c.fillStyle='#3e5a52';c.font='bold 23px Georgia';c.fillText('Blackwater Island',135,550);c.fillText('Saint Orin',690,570);c.font='bold 16px Georgia';c.fillStyle='#d8dfc9';c.fillText('The Orin Strait',460,195);c.font='bold 18px Georgia';c.fillText('N',36,38);c.beginPath();c.moveTo(42,49);c.lineTo(42,85);c.stroke();c.fillText('↑',35,64);
+    c.fillStyle='#233945';c.font='bold 23px Georgia';c.fillText('Blackwater Island',135,550);c.fillText('Saint Orin',690,570);c.font='bold 16px Georgia';c.fillStyle='#d8dfc9';c.fillText('The Orin Strait',460,195);c.font='bold 18px Georgia';c.fillText('N',36,38);c.beginPath();c.moveTo(42,49);c.lineTo(42,85);c.stroke();c.fillText('↑',35,64);
   }
   draw(state,pin,target){const {canvas}=this;canvas.width=1000;canvas.height=700;const c=canvas.getContext('2d');c.drawImage(this.base,0,0);
     c.textAlign='center';
@@ -67,26 +67,26 @@ export class FieldMap {
     const labels=[];
     for(const p of LANDMARKS){
       const [x,y]=this.point(p.x,p.z),relay=p.type==='relay';
-      c.fillStyle=state.relays.includes(p.id)?'#f3e2a7':relay?'#874829':'#304f45';
+      c.fillStyle=state.relays.includes(p.id)?'#f3e2a7':relay?'#b74a1d':'#142c3b';
       c.strokeStyle='#f5ebc7';c.lineWidth=2;
       c.beginPath();c.arc(x,y,relay?7:5,0,Math.PI*2);c.fill();c.stroke();
       if(p.name===target?.name)continue;
       c.lineWidth=5;c.strokeText(p.name,x,y-13);
-      c.fillStyle='#233b33';c.fillText(p.name,x,y-13);
+      c.fillStyle='#132b39';c.fillText(p.name,x,y-13);
       labels.push([x-c.measureText(p.name).width/2-3,y-34,c.measureText(p.name).width+6,25]);
     }
     for(const place of PLACES){if(!state.discovered.includes(place.id))continue;const [x,y]=this.point(place.x,place.z);c.fillStyle=state.records.includes(place.id)?'#617047':'#a46540';c.fillRect(x-4,y-4,8,8);c.font='11px Trebuchet MS, Arial';c.textAlign='center';c.fillText(place.name,x,y+17);const w=c.measureText(place.name).width;labels.push([x-w/2-3,y+5,w+6,15]);}
     if(target){
       const [x,y]=this.point(target.x,target.z);
       c.beginPath();c.moveTo(x,y-10);c.lineTo(x+10,y);c.lineTo(x,y+10);c.lineTo(x-10,y);c.closePath();
-      c.lineWidth=4;c.strokeStyle='#fff2ca';c.stroke();
-      c.fillStyle=pin?'#803d2a':'#304f45';c.fill();
+      c.lineWidth=4;c.strokeStyle='#f9f6e9';c.stroke();
+      c.fillStyle=pin?'#803d2a':'#142c3b';c.fill();
       if(!pin){
         c.beginPath();c.moveTo(x,y-4);c.lineTo(x+4,y);c.lineTo(x,y+4);c.lineTo(x-4,y);c.closePath();
-        c.fillStyle='#fff2ca';c.fill();
+        c.fillStyle='#f9f6e9';c.fill();
       }
     }
-    const p=this.point(state.x,state.z);c.save();c.translate(...p);c.rotate(state.yaw);c.fillStyle='#fff4ca';c.strokeStyle='#304f45';c.lineWidth=2;c.beginPath();c.moveTo(0,-13);c.lineTo(-8,9);c.lineTo(0,5);c.lineTo(8,9);c.closePath();c.fill();c.stroke();c.restore();
+    const p=this.point(state.x,state.z);c.save();c.translate(...p);c.rotate(state.yaw);c.fillStyle='#fff4ca';c.strokeStyle='#142c3b';c.lineWidth=2;c.beginPath();c.moveTo(0,-13);c.lineTo(-8,9);c.lineTo(0,5);c.lineTo(8,9);c.closePath();c.fill();c.stroke();c.restore();
     if(target)this.drawTargetLabel(c,target,!!pin,[...labels,[p[0]-15,p[1]-15,30,30]]);
   }
   drawTargetLabel(c,target,waypoint,labels){
@@ -112,13 +112,13 @@ export class FieldMap {
       c.beginPath();
       c.moveTo(x+(endX-x)*10/distance,y+(endY-y)*10/distance);
       c.lineTo(endX,endY);
-      c.lineWidth=6;c.strokeStyle='#fff2ca';c.stroke();
-      c.lineWidth=2.5;c.strokeStyle='#304f45';c.stroke();
+      c.lineWidth=6;c.strokeStyle='#f9f6e9';c.stroke();
+      c.lineWidth=2.5;c.strokeStyle='#142c3b';c.stroke();
     }
     c.fillStyle=waypoint?'#633626':'#20372e';
     c.fillRect(left,top,w,h);
-    c.lineWidth=2;c.strokeStyle='#fff2ca';c.strokeRect(left,top,w,h);
-    c.fillStyle='#fff2ca';c.textAlign='center';c.textBaseline='middle';
+    c.lineWidth=2;c.strokeStyle='#f9f6e9';c.strokeRect(left,top,w,h);
+    c.fillStyle='#f9f6e9';c.textAlign='center';c.textBaseline='middle';
     c.fillText(target.name,left+w/2,top+h/2,textWidth);
   }
 }

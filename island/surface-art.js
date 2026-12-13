@@ -328,6 +328,17 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  float shoulder=1.-smoothstep(.12,1.5,abs(rd-rw)+.36*(tuft-.5));
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.20,.155),shoulder*smoothstep(.49,.84,grit)*.32*artFade);
  diffuseColor.rgb*=1.+artAsphalt*artFade*((grit-.5)*.32+aggregate*.58-.115*rut);
+ // Angular chips in compacted gravel. Filter individual cells out
+ // before the projection shrinks to a pixel, preserving the rut edges.
+ vec2 chipUV=mat2(.82,.57,-.57,.82)*land*vec2(32.,38.)+vec2(grit,erosion)*4.;
+ chipUV+=vec2(aggregate,artNoise(land*13.4)-.5)*.65;
+ float chipSeed=artNoise(floor(chipUV)*1.73);
+ vec2 chip=abs(fract(chipUV)-.5+.44*vec2(chipSeed-.5,fract(chipSeed*9.)-.5));
+ float facets=1.-smoothstep(.16,.47,max(chip.x,chip.y)+chip.x*.38);
+ float chipMask=artAsphalt*(1.-smoothstep(.008,.039,roadFootprint))*(1.-pool*.87);
+ float stone=(chipSeed-.46)*facets;
+ diffuseColor.rgb*=1.+chipMask*(.78*stone+.35*erosion+.42*aggregate);
+ artRough=clamp(artRough+chipMask*.28*stone,.18,.98);
  float wetSand=(1.-smoothstep(1.1,2.9,vGround.y))*(1.-artRoad);
  float artPuddle=clamp(wet+roadVerge*.28+wetSand*.46,0.,1.);
  // Desaturate sod near the gravel shoulder, with discontinuous peat seams.
@@ -368,10 +379,11 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
   float pebbles=mix(artNoise(land*1.74+tuft*.45),.5,smoothstep(.16,.50,footprint));
   float hollows=artNoise(land*.79+vec2(heather,tuft)*.54);
   float level=.30*rPuddleN+.41*hollows+.19*pebbles+.10*grit+.068*rut;
-  float film=smoothstep(.425,.632,level);
-  float gloss=(.08+.92*film)*(.37+.26*rut+.21*tuft)*smoothstep(.04,.96,rw-rd);
+  float film=smoothstep(.47,.605,level+.12*erosion+.063*aggregate);
+  float gloss=(.045+.955*film)*(.73+.27*pool)*(1.+.51*stone*chipMask)*(.37+.26*rut+.21*tuft)*smoothstep(.04,.96,rw-rd);
   vec3 skyReturn=mix(vec3(.135,.186,.245),vec3(.29,.225,.163),smoothstep(.42,.84,tuft));
-  outgoingLight+=skyReturn*artAsphalt*gloss*(.20+.80*artFres)*artFresFade;
+  outgoingLight+=skyReturn*artAsphalt*gloss*(.14+.86*artFres)*artFresFade;
+  outgoingLight+=vec3(.036,.04,.046)*max(0.,stone)*chipMask;
  {
   vec2 tGround=evalFootGrounding(vGroundWorld,vec2(.84,-.54),artPuddle);
   outgoingLight*=tGround.x;
@@ -607,7 +619,10 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     diffuseColor.rgb*=bShift*(.82+patina*.22)*(1.-baseGrime*.22)*floorBand*cornerAO;
     diffuseColor.rgb*=1.-smoothstep(.56,.84,plasterPatch)*.13;
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.66,.73,.75),smoothstep(.58,.86,runoff)*.38);
-    artRough=.84;artMetal=.02;
+    float rainTrace=artNoise(uv*vec2(5.1,.36)+plasterPatch*2.);
+    float washed=smoothstep(.43,.81,rainTrace)*(.32+.68*baseGrime);
+    diffuseColor.rgb*=1.-.31*washed;
+    artRough=.84-.17*washed;artMetal=.02;
    }else if(vArtRole<2.5){
     vec2 tile=vArtWorld.xz*vec2(1.8,2.5);tile.x+=mod(floor(tile.y),2.)*.5;
     vec2 cell=fract(tile),aa=max(fwidth(tile),vec2(.02));
@@ -1055,6 +1070,15 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    wDamp=wUp*smoothstep(.30,.56,walkNoise+curbPool);
    wPuddle=wUp*smoothstep(.64,.74,walkNoise+curbPool);
    diffuseColor.rgb*=mix(.84,1.,curbWear)*(.78+.12*artHash(floor(slab))-.22*joint)*mix(.80,1.22,pLum);
+   // Water spreads from recessed edges, with cooler damp concrete
+   // and lighter chipped aggregate on the raised lip.
+   vec2 seam=min(sf,1.-sf);
+   float pores=artNoise(wp*12.1),run=artNoise(wp*2.25);
+   float edgeWet=(1.-smoothstep(.015,.125,min(seam.x,seam.y)+.054*(run-.5)))*wUp;
+   vec3 dryStone=vec3(.89,.95,1.04)*(.89+.21*run+.15*(pores-.5));
+   diffuseColor.rgb*=mix(vec3(1.),dryStone,wUp*(1.-smoothstep(12.,32.,wDist)));
+   diffuseColor.rgb*=1.-edgeWet*.16;
+   wDamp=max(wDamp,edgeWet*.46);
    if(wUp<.5)diffuseColor.rgb*=.72;
    diffuseColor.rgb*=mix(1.,.76,wDamp)*mix(1.,.50,wPuddle);
    wRough=clamp(.66+(pA.g-.5)*.64,.38,.96);

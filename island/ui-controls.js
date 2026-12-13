@@ -6,7 +6,7 @@ export function menuNavigation(event,mode){
  const tab=event.code==='Tab',arrow=['ArrowUp','ArrowDown'].includes(event.code);
  if(!tab&&!arrow)return false;
  if(arrow&&event.target.matches('input,select,textarea'))return false;
- const controls=[...root.querySelectorAll('button,input,select')].filter(el=>!el.disabled&&el.getClientRects().length),index=controls.indexOf(document.activeElement);
+ const controls=[...root.querySelectorAll('button,input,select,summary')].filter(el=>!el.disabled&&el.getClientRects().length),index=controls.indexOf(document.activeElement);
  if(!controls.length)return false;
  const step=tab?(event.shiftKey?-1:1):(event.code==='ArrowUp'?-1:1),next=index<0?(step>0?0:controls.length-1):(index+step+controls.length)%controls.length;
  event.preventDefault();controls[next].focus();return true;
