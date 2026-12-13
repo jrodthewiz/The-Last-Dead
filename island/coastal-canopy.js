@@ -20,19 +20,24 @@ export function shorePine(){
   const top=at(angle,.04,2.03,.86+.14*t),bottom=at(angle,0,-.65,.42);
   const ring=[];
   for(let i=0;i<6;i++){
-   const a=angle+i*Math.PI/3;
-   ring.push(at(a,.73+.15*Math.sin(a*4.7+tier),-.28+.4*Math.cos(3.6*a),.65+.15*t));
+   const a=angle+i*Math.PI/3+.085*Math.sin(4*i+tier);
+   ring.push(at(a, .65+.12*Math.sin(a*4.7+tier),-.28+.4*Math.cos(3.6*a),.65+.15*t));
    // A windward gap and offset shoulders break the stacked-cone outline.
    const lee=Math.cos(a-.7);
    const length=1.02+.22*Math.sin(i*7.6+tier*1.8)+.14*lee;
    const tip=at(a+.12*lee,length,-.68+.48*Math.sin(7*a+tier*.9),.85+.15*t);
-   const ridge=at(a+.06,.71,.42,.95);
-   const left=at(a-.30,length*.68,-.44-.22*lee,.58),right=at(a+.24,length*.84,-.57+.28*lee,.69);
-   const stem=at(a,.16,1.08,.54);
-   // A darker folded underside keeps the tips visible from the path.
-   const keel=at(a,.56,-.42,.43);
-   sprays.push([stem,ridge,left],[stem,right,ridge],[ridge,tip,left],[ridge,right,tip],
-     [keel,left,tip],[keel,tip,right]);
+   // A drooping centre shoot and two staggered fans share the same stem.
+   // Reverse the lower face on each fan for a readable underside.
+   const stem=at(a,.075,1.16,.44);
+   const elbow=at(a,.64,.28+.42*Math.sin(i+tier),.82);
+   const fork=at(a+.05,.47,-.55,.52);
+   const wing=at(a-.35,.71,-.48,.55);
+   const leeTip=at(a+.32,length*.88,-.82+.31*lee,.96);
+   const windTip=at(a-.29,length*.93,-.98-.27*lee,.89);
+   const palm=at(a+.32,.67,-.24,.57);
+   sprays.push([stem,elbow,wing],[stem,palm,elbow],
+     [fork,windTip,elbow],[fork,elbow,leeTip],
+     [elbow,tip,wing],[elbow,palm,tip]);
   }
   for(let i=0;i<6;i++){
    const a=ring[i],b=ring[(i+1)%6];
@@ -56,7 +61,7 @@ export function broadCrown(){
  // swaths of sky light while leaving the crown watertight.
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-  const lobe=1+.21*Math.cos(5*x+2*y)*Math.sin(7*z-3*y)+.135*Math.sin(x*9+y*8);
+  const lobe=1+.21*Math.cos(5*x+2*y)*Math.sin(7*z-3*y)+.16*Math.sin(x*9+y*8)+.09*Math.cos(13*z-7*x);
   p.setXYZ(i,x*lobe+.23*y,y*lobe*.77-.15*x,z*lobe);
  }
  g.computeVertexNormals();

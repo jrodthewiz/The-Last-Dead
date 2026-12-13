@@ -24,7 +24,7 @@ test('two fixed loops follow shelter, shoreline and motion and never bypass the 
     assert.ok(Number.isFinite(value) && Number.isFinite(t) && decay > 0);
     this.value = value; this.calls++;
   }});
-  const node = () => ({connect(destination) { this.output = destination; }});
+  const node = () => ({outputs:[], connect(destination) { this.outputs.push(destination); }});
   const context = {
     currentTime: 0,
     createBufferSource() {
@@ -41,26 +41,32 @@ test('two fixed loops follow shelter, shoreline and motion and never bypass the 
     createStereoPanner:()=>({...node(),pan:param()}),
   };
   const bed = await startTidalAir(context, master);
-  const [air, iron] = gains.map(g=>g.gain), [low, cut] = filters;
-  assert.equal(cut.type,'highpass'); assert.equal(cut.output,master);
+  const [air, iron, rain] = gains.map(g=>g.gain), [low, cut, showers] = filters;
+  assert.equal(cut.type,'highpass'); assert.deepEqual(cut.outputs,[master]);
   assert.equal(air.calls,1);
   const hillside = low.frequency.value;
   context.currentTime = .2; bed.update(2, Infinity, false, false);
-  const exposed = air.value, ringing = iron.value;
+  const exposed = air.value, ringing = iron.value, rainOutside = rain.value;
   assert.ok(low.frequency.value > hillside);
   context.currentTime = .4; bed.update(2, 5, false, false);
+  assert.ok(rainOutside>0 && rain.value<rainOutside*.2);
   assert.ok(air.value < exposed && iron.value > ringing && low.frequency.value < hillside);
   context.currentTime = .6; bed.update(2, Infinity, true, true);
   assert.ok(air.value < exposed && iron.value < ringing);
   for (let i=0;i<7200;i++) {
     context.currentTime = 1+i/60;
     bed.update(10+Math.sin(i/50)*30,i%40<20?20:Infinity,i%80<20,false);
-    assert.ok(air.value+iron.value < .08);
+    assert.ok(air.value+iron.value+rain.value < .08);
   }
   assert.ok(air.calls <= 965);
-  assert.equal(sources.length,2); assert.equal(gains.length,2);
+  assert.equal(sources.length,2); assert.equal(gains.length,3);
+  assert.equal(showers.type,'bandpass');
+  assert.deepEqual(sources[0].outputs,[gains[0],showers]);
+  assert.deepEqual(sources[1].outputs,[gains[1]]);
+  assert.deepEqual(showers.outputs,[gains[2]]);
+  assert.deepEqual(gains[2].outputs,[cut]);
   for (const source of sources) {
     assert.ok(source.loop && source.starts === 1);
-    assert.equal(source.output.output.output,cut);
+    assert.equal(source.outputs[0].outputs[0].outputs[0],cut);
   }
 });

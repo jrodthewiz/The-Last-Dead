@@ -50,7 +50,11 @@ export function createPresentation(renderer){
     graded+=smoothstep(.55,.95,l)*vec3(.010,.006,.001)*warm;
     graded=mix(graded,smoothstep(0.,1.,clamp(graded,0.,1.)),.10);
     graded=(graded-.5)*contrast+.5;
-    graded+=.003;
+    // Protect the black floor while separating mist from warm windows.
+    float mid = 4.*l*(1.-l);
+    float amber = smoothstep(.035,.32,c.r-c.b);
+    graded += mid*mix(vec3(-.012,.002,.009),vec3(.021,.006,-.014),amber);
+    graded += (.006-.003*smoothstep(.04,.25,l));
     float edge=smoothstep(.24,.76,length(vUv-.5));
     graded*=1.-edge*.11;
     float grain=fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453)-.5;

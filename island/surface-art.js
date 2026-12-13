@@ -293,6 +293,11 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  diffuseColor.rgb=mix(diffuseColor.rgb,gAlbedo.rgb,.44*atlasFade*grassAtlasMask);
  float gLum=dot(gAlbedo.rgb,vec3(.299,.587,.114));
  diffuseColor.rgb*=mix(1.,.86+gLum*.32,.40*atlasFade*(1.-grassAtlasMask));
+ // Slivers of sun-bleached grass reveal the folds between the clumps.
+ float strawField = artNoise(land*vec2(.53,.32)+gNormal.rg*.65);
+ float blade = smoothstep(.38,.74,strawField+.36*(gNormal.r-gNormal.g));
+ vec3 bankColour = mix(vec3(.62,.74,.66),vec3(1.78,1.26,.61),blade);
+ diffuseColor.rgb *= mix(vec3(1.),bankColour,grassAtlasMask*atlasFade);
  float litterMask=smoothstep(.07,.62,vLitter+(artNoise(land*.53)-.5)*.40)*(1.-artRoad)*(1.-roadNear*.75)*(1.-shore*.6)*(1.-exposed*.35);
  vec3 litterCol=mix(${rgb(0x453824)},${rgb(0x5d4c2e)},artNoise(land*.83));
  litterCol*=.86+artNoise(land*2.1)*.22+artNoise(land*.21)*.12;
@@ -454,7 +459,8 @@ export function paintArchitecture(material){
      float bend=smoothstep(3.,14.,position.y);
      transformed.xz+=vec2(.14*gust,.076*lift)*bend;
     }else{
-     transformed.xz+=vec2(.028*gust,.016*lift)*max(0.,position.y+.6);
+     float rooted=artRole>4.01?max(0.,position.y)*3.:max(0.,position.y+.6);
+     transformed.xz+=vec2(.028*gust,.016*lift)*rooted;
     }
    }`);
   shader.fragmentShader=`uniform sampler2D uPlasterD,uPlasterN,uPlasterA,uBrickD,uBrickN,uBrickA;
@@ -621,6 +627,13 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     }
     // Canopy volume: undersides and interior-facing facets fall toward shadow,
     // tops keep the sky light. This is what separates a canopy from a toy cone.
+    float fleck = artNoise(vArtWorld.xz*2.8+vArtWorld.y*vec2(1.2,2.3));
+    fleck = mix(fleck,canopyLight,.56);
+    if(vArtRole>4.01 && vArtRole<4.1){
+     float heads=smoothstep(.72,1.,vArtUv.y);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.65,.27),heads*.44);
+    }
+    diffuseColor.rgb *= mix(vec3(.7,.76,.81),vec3(1.53,1.39,1.03),smoothstep(.22,.82,fleck));
     float leafDown=1.-clamp(artWorldNormal.y,0.,1.);
     diffuseColor.rgb*=1.-leafDown*leafDown*.34;
     float leafLum=dot(diffuseColor.rgb,vec3(.333));

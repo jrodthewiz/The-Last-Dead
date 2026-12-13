@@ -89,7 +89,7 @@ export async function startTidalAir(context, output) {
     const shore = unit((19 - height) / 16);
     const swell = .5 + .32 * Math.sin(t * .79) + .18 * Math.sin(t * .31);
     const duck = driving ? .36 : 1;
-    rain.gain.setTargetAtTime(duck*(.012+.006*swell)*(1-.91*cover),t,.28);
+    rain.gain.setTargetAtTime(duck*(.010+.005*swell)*(1-.91*cover),t,.28);
     // Keep the summed inputs below .08, before the player's volume control.
     air.gain.gain.setTargetAtTime(duck * (.028 + .024 * swell) * (1 - .72 * cover), t, .42);
     low.frequency.setTargetAtTime((440 + 420 * shore + 210 * swell) * (1 - .56 * cover), t, .55);
@@ -133,14 +133,20 @@ export function renderReturn(covered) {
   const taps = covered ? [.019,.036,.061,.087] : [.082,.145,.217,.29];
   for (const [j,start] of taps.entries()) {
     const decay = covered ? 32 : 14;
-    let body = 0, rumble = 0;
+    let body = 0, rumble = 0, air = 0;
     for (let i = Math.round(start*sampleRate); i < samples.length; i++) {
       seed = (Math.imul(1664525,seed)+1013904223) >>> 0;
       const t = i/sampleRate-start;
       body += (covered?.41:.16)*(seed/2147483648-1-body);
       rumble += .018*(body-rumble);
       const attack = 1-Math.exp(-t*550);
-      samples[i] += (body-rumble)*attack*Math.exp(-t*decay)/(1+j*.5);
+      // Late arrivals lose treble. A short timber resonance separates
+      // the room response from the more diffuse coastal reflection.
+      air += (covered?.52:.23)*(body-rumble-air);
+      const early = Math.exp(-t*(covered?48:27)-j*.38);
+      const resonance = covered ? .063*Math.sin(tau*(154+31*j)*t)*Math.exp(-t*23) : 0;
+      const colour = air+(body-rumble-air)*early+resonance;
+      samples[i] += colour*attack*Math.exp(-t*decay)/(1+j*.5);
     }
   }
   return finish(samples);

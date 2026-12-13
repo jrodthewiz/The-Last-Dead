@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
 import {createWorldData,roadAt,terrainHeight} from '../island/data.js';
 import {fieldCases} from '../island/field-cases.js';
-import {coastalVerge} from '../island/visual-details.js';
+import {coastalVerge,coastalBotany} from '../island/visual-details.js';
 import {advancePartner} from '../island/coop-world.js';
 import {renderReturn} from '../island/tidal-air.js';
 import {Soundscape} from '../island/actors.js';
@@ -81,8 +81,29 @@ test('room returns are throttled, alternate stereo sides, and yield voice slots'
  sound.context.currentTime=.11;sound.report('carbine',true);
  sound.context.currentTime=.22;sound.report('carbine',false);
  assert.deepEqual(calls.map(c=>c[0]),['shot','roof','shot','shot','coast']);
+ const rates=calls.filter(c=>c[0]==='shot').map(c=>c[2]);
+ assert.equal(new Set(rates).size,3);
+ assert.ok(rates.every(rate=>Math.abs(rate-1)<.015));
  assert.equal(calls[1][3],-calls[4][3]);
  while(sound.voices.size<23)sound.voices.add({});
  sound.context.currentTime=1;sound.report('carbine',false);
  assert.equal(calls.length,6);
+});
+
+test('landing meadow follows both banks without overspending the roadside budget',()=>{
+ const data=createWorldData(),banks=[0,0],kit={geometries:{},rod(){},add(shape,x,y,z,w,h,d,color,yaw,q){
+  if(shape!=='meadow')return;
+  const road=roadAt(x,z);
+  assert.ok(road.distance-road.width*.5>Math.max(w,d));
+  assert.ok(Math.abs(y-terrainHeight(x,z)+.025)<1e-6);
+  assert.ok(Math.abs(q.length()-1)<1e-6);
+  banks[Number(z>284-(x+748)*.31)]++;
+ }};
+ const {verge,meadows}=coastalBotany(kit,data);
+ assert.ok(banks.every(n=>n>40));
+ assert.ok(meadows>80 && meadows<=banks[0]+banks[1]);
+ assert.ok(meadows+verge.tufts+verge.stones+verge.heath<13500);
+ const {position,normal}=kit.geometries.meadow.attributes;
+ assert.ok(position.count<=140*3);
+ for(let i=0;i<normal.count;i++)assert.ok(new T.Vector3().fromBufferAttribute(normal,i).length()>.99);
 });

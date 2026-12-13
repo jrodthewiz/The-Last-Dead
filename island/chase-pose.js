@@ -84,6 +84,21 @@ export function createChasePose(actor){
       rotate(rightArm,front,-(heavy?6:10)*recovery);
       rotate(rightArm,right,7*reach-(fast?12:8)*recovery);
       rotate(leftElbow,right,9*recovery-6*reach);
+      // Unequal impulses at contact, then a brief release through the wrist.
+      // The runner gathers both elbows in, the worker drags one shoulder.
+      const pulse=(offset,width)=>Math.pow(.5+.5*Math.cos(step-offset),width);
+      const catchStep=pulse(2.94,7),release=pulse(3.68,5);
+      const drop=heavy?1.35:fast?.65:1;
+      rotate(spine,right,drop*(5*catchStep-3*release));
+      rotate(spine,up,(fast?8:5)*(recovery-reach));
+      rotate(neck,right,-drop*3.8*pulse(3.2,6));
+      rotate(head,up,4*(reach-recovery)-3*release);
+      rotate(rightArm,front,(fast?9:5)*reach-3*release);
+      rotate(left,front,(fast?-9:3)*recovery-6*reach);
+      rotate(rightElbow,right,(fast?-17:heavy?9:-11)*recovery);
+      rotate(leftElbow,right,-12*follow+5*catchStep);
+      rotate(leftHand,up,drop*14*pulse(5.27,4));
+      rotate(rightHand,right,drop*15*(release-catchStep));
     }
   }
   return {shape,joints};

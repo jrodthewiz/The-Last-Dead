@@ -321,7 +321,10 @@ export class Soundscape {
   report(id,covered){
     const cue=id==='carbine'?'shot':id;
     const count=this.voices.size;
-    this.play(cue,.41,1);
+    // Cycle a small pitch offset on the source only, so repeated cues
+    // keep the same room response without sounding like a stuck sample.
+    this.reportIndex=((this.reportIndex??-1)+1)%5;
+    this.play(cue,.41,1+.014*Math.sin(this.reportIndex*2.513274));
     if(this.voices.size===count||this.voices.size>=24||!this.buffers.has(cue))return;
     const now=this.context.currentTime;
     if(now-(this.lastReturn??-1)<.18)return;

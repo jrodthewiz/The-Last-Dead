@@ -36,7 +36,7 @@ function grainTexture(){const c=document.createElement('canvas');c.width=c.heigh
 const grain=grainTexture();
 class Kit {
   constructor(scene){this.scene=scene;this.parts=new Map();this.labels=[];this.surface=0;this.roomTag=0;this.geometries={box:new T.BoxGeometry(1,1,1),cone:new T.ConeGeometry(1,1,7),dial:new T.CylinderGeometry(1,1,1,12).rotateX(Math.PI/2),cylinder:new T.CylinderGeometry(1,1,1,7),basin:new T.LatheGeometry([[0,-.5],[.66,-.5],[.85,-.40],[1,.30],[1.02,.43],[.96,.50],[.88,.43],[.86,.27],[.65,-.22],[0,-.22]].map(([r,y])=>new T.Vector2(r,y)),10),mug:new T.LatheGeometry([[0,-.5],[.80,-.5],[.91,-.43],[1,.40],[1,.47],[.96,.50],[.82,.47],[.82,.37],[.75,-.31],[0,-.31]].map(([r,y])=>new T.Vector2(r,y)),8),rock:new T.IcosahedronGeometry(1,0),sphere:new T.IcosahedronGeometry(1,1)};for(const geometry of Object.values(this.geometries))bakeLocalAO(geometry);this.material=paintArchitecture(new T.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:1,metalness:0,envMapIntensity:1.05}));this.count=0;}
-  add(shape,x,y,z,sx,sy,sz,color,ry=0,q=null,role=this.surface,roomTag=this.roomTag){const foliage=shape==='fern'||shape==='tuft',interior=!!this.interior,tile=interior?120:foliage?84:shape==='pine'?128:210,distance=interior?96:shape==='tuft'?30:shape==='fern'?65:215,detail=interior||foliage||(shape!=='pine'&&Math.max(sx,sy,sz)<2.1),key=interior?`room:${shape}:${this.interior}`:`world:${shape}:${Math.floor(x/tile)},${Math.floor(z/tile)}:${detail}`;if(!this.parts.has(key))this.parts.set(key,{shape,items:[],detail,distance,roomTile:this.interior||null});this.parts.get(key).items.push({x,y,z,sx,sy,sz,color,ry,q,role,roomTag});this.count++;}
+  add(shape,x,y,z,sx,sy,sz,color,ry=0,q=null,role=this.surface,roomTag=this.roomTag){const foliage=shape==='fern'||shape==='tuft'||shape==='meadow',interior=!!this.interior,tile=interior?120:foliage?84:shape==='pine'?128:210,distance=interior?96:shape==='meadow'?48:shape==='tuft'?30:shape==='fern'?65:215,detail=interior||foliage||(shape!=='pine'&&Math.max(sx,sy,sz)<2.1),key=interior?`room:${shape}:${this.interior}`:`world:${shape}:${Math.floor(x/tile)},${Math.floor(z/tile)}:${detail}`;if(!this.parts.has(key))this.parts.set(key,{shape,items:[],detail,distance,roomTile:this.interior||null});this.parts.get(key).items.push({x,y,z,sx,sy,sz,color,ry,q,role,roomTag});this.count++;}
   label(p){this.labels.push({...p,roomTile:this.interior||null});this.count++;}
   box(x,y,z,w,h,d,c,r=0,role=this.surface,roomTag=this.roomTag){this.add('box',x,y,z,w,h,d,c,r,null,role,roomTag);}
   rod(a,b,r,c){const av=new T.Vector3(...a),bv=new T.Vector3(...b),d=bv.clone().sub(av),m=av.add(bv).multiplyScalar(.5);this.add('cylinder',m.x,m.y,m.z,r,d.length(),r,c,0,new T.Quaternion().setFromUnitVectors(up,d.normalize()));}
@@ -45,7 +45,7 @@ class Kit {
     for(const {shape,items,detail,distance,roomTile} of this.parts.values()){
       const sourceGeo=this.geometries[shape];
       if(!sourceGeo.attributes.artAO){
-        if(shape==='fern'||shape==='tuft')bakeFoliageAO(sourceGeo);else bakeLocalAO(sourceGeo);
+        if(shape==='fern'||shape==='tuft'||shape==='meadow')bakeFoliageAO(sourceGeo);else bakeLocalAO(sourceGeo);
       }
       const geometry=sourceGeo.clone();
       const roles=new Float32Array(items.length),meta=new Float32Array(items.length*4);
@@ -61,7 +61,7 @@ class Kit {
       geometry.setAttribute('artMeta',new T.InstancedBufferAttribute(meta,4));
       const mesh=new T.InstancedMesh(geometry,this.material,items.length);
       for(let i=0;i<items.length;i++){const p=items[i];dummy.position.set(p.x,p.y,p.z);dummy.scale.set(p.sx,p.sy,p.sz);dummy.rotation.set(0,p.ry,0);if(p.q)dummy.quaternion.copy(p.q);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,new T.Color(p.color));}
-      mesh.computeBoundingSphere();mesh.receiveShadow=true;mesh.castShadow=shape!=='fern'&&shape!=='tuft';this.scene.add(mesh);
+      mesh.computeBoundingSphere();mesh.receiveShadow=true;mesh.castShadow=shape!=='fern'&&shape!=='tuft'&&shape!=='meadow';this.scene.add(mesh);
       let bounds=mesh.boundingSphere;
       if(shape==='pine')pineTiles.push({geometry,bounds});
       if(roomTile){if(!roomBounds.has(roomTile))roomBounds.set(roomTile,new T.Sphere());bounds=roomBounds.get(roomTile);bounds.union(mesh.boundingSphere);}
@@ -361,6 +361,14 @@ function tree(kit,x,y,z,s=1,kind='pine',rotation=0){
       kit.rod([x+bendX*.6,y+4.6*s,z+bendZ*.6],[x+dx,topY,z+dz],.15*s,0x6b5c43);
       const puff=(1.94+((i*.382+h2*11)%1)*1.04)*s;
       kit.add('crown',x+dx,topY+.52*s,z+dz,puff,puff*(.78+h3*.27),puff*.89,colors[i%4],a,null,4);
+      // Wind prunes the exposed landing crowns into staggered lateral fans.
+      if(x< -645&&x> -835&&z>200&&z<350){
+       for(let j=0;j<5;j++){
+        const az=a+j*1.2566,r=puff*(.77+.12*Math.cos(j*4+i));
+        kit.add('crown',x+dx+Math.cos(az)*r,topY+(.28+.79*Math.sin(j*4+i))*s,z+dz+Math.sin(az)*r,
+          puff*.54,puff*.42,puff*.48,colors[(i+j)%4],az,null,4);
+       }
+      }
       // Split a smaller, brighter spray off each limb using the same crown batch.
       if(i<2){
         const reach=1.46,tipY=topY+(i?.96:-.34)*s;

@@ -39,6 +39,16 @@ for(const [file,role,weight,style] of [
     for(const track of replaced){
       assert.match(track.name,/^(neck|Spine|Head|(Left|Right)(ForeArm|Arm|Hand))\.quaternion$/);
       assert.ok(track.values.every(Number.isFinite));
+      // Include the interval crossing the seam. Matching endpoints alone
+      // would miss a last-frame snap back into the first pose.
+      const keys=track.values;
+      let largest=0;
+      for(let i=4;i<keys.length;i+=4){
+        let dot=0;
+        for(let j=0;j<4;j++)dot+=keys[i+j]*keys[i+j-4];
+        largest=Math.max(largest,2*Math.acos(Math.min(1,Math.abs(dot))));
+      }
+      assert.ok(largest<Math.PI/12,track.name+' jumps more than 15 degrees in a single key');
       assert.deepEqual(track.values.slice(0,4),track.values.slice(-4));
       assert.ok(track.values.some((v,i)=>Math.abs(v-track.values[i%4])>.001));
     }

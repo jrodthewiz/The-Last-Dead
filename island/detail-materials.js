@@ -355,6 +355,9 @@ vec3 wEnvColor = mix(vec3(.14, .18, .21), vec3(.74, .84, .90), wSkyMix);
 float wHorizon=1.-smoothstep(.035,.26,abs(wSkyMix-.53));
 float wPolish=wMetal*wMetal*(1.-wRough)*(.55+.45*wTap.a);
 outgoingLight+=wPolish*(wHorizon*vec3(.073,.085,.097)+wFres*vec3(.04,.043,.048));
+// Narrow cool skylight and a warmer ground bounce track the camera.
+float wSkyEdge = smoothstep(-.18,.02,wRefl.y)*(1.-smoothstep(.04,.32,wRefl.y));
+outgoingLight += wPolish*(wSkyEdge*vec3(.12,.145,.16)+max(-wRefl.y,0.)*vec3(.046,.032,.021));
 outgoingLight+=wFabric*diffuseColor.rgb*wFres*.28;
 outgoingLight += wEnvColor * mix(diffuseColor.rgb, uWeaponSpecTint, .55) * wMetal * (1. - wRough * .72) * (.22 + .78 * wFres) * .56;
 outgoingLight += mix(vec3(.04, .055, .065), uWeaponSpecTint * .18, wMetal) * wFres;
