@@ -7,10 +7,10 @@ import {GLTFLoader} from '../vendor/loaders/GLTFLoader.js';
 import {bakeBrokenRush} from '../island/chase-pose.js';
 import {ENEMY_ROLES} from '../island/enemy-behavior.js';
 
-for(const [file,role,weight] of [
-  ['afterlife-ash-witness-motion-v07','shambler',1],
-  ['zombie-variants/drowned-dockworker','shambler',.74],
-  ['zombie-variants/fever-runner','runner',.85],
+for(const [file,role,weight,style] of [
+  ['afterlife-ash-witness-motion-v07','shambler',1,'witness'],
+  ['zombie-variants/drowned-dockworker','shambler',.74,'dockworker'],
+  ['zombie-variants/fever-runner','runner',.85,'runner'],
 ]){
   test(`${file} plays a seamless Broken Rush with original travel and timing`,async()=>{
     const loader=new GLTFLoader().register(()=>({
@@ -19,10 +19,17 @@ for(const [file,role,weight] of [
     const bytes=await readFile(new URL('../assets/models/'+file+'.glb',import.meta.url));
     const asset=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
     const name=ENEMY_ROLES[role].runClip;
-    const baked=bakeBrokenRush(asset,name,weight);
+    const baked=bakeBrokenRush(asset,name,weight,style);
     const source=asset.animations.find(c=>c.name===name);
     const clip=baked.animations.find(c=>c.name===name);
     assert.equal(clip.userData.brokenRush,weight);
+    if(style!=='witness'){
+      const reference=bakeBrokenRush(asset,name,weight).animations.find(c=>c.name===name);
+      for(const joint of ['Spine','RightForeArm','neck']){
+        const keys=c=>c.tracks.find(t=>t.name===joint+'.quaternion').values;
+        assert.ok(keys(clip).some((v,i)=>Math.abs(v-keys(reference)[i])>.01),joint);
+      }
+    }
     assert.equal(clip.duration,source.duration);
     assert.equal(clip.userData.strideMeters,source.userData.strideMeters);
     assert.equal(baked.animations.filter(c=>!asset.animations.includes(c)).length,1);

@@ -32,7 +32,8 @@ export function createChasePose(actor){
   }
   function shape(p,sampled){
     const step=sampled*TAU;
-    const lag=Math.sin(step-.74);
+    const heavy=p.style==='dockworker',fast=p.style==='runner';
+    const lag=Math.sin(step-(heavy?1.03:fast?.48:.74));
     const sway=Math.cos(step+.36);
     const limp=p.motionName==='Dragging Limp';
     const twitch=p.motionName==='Feral Twitch'||p.finalist;
@@ -55,13 +56,34 @@ export function createChasePose(actor){
     guide(leftElbow,leftHand,-.09,-.42+.28*drive,twitch?1.1:.72-.22*drag,.8);
     guide(rightElbow,rightHand,.04,limp?-.95:-.54-.32*drive,limp?.18+.18*drag:.77+.21*drag,.79);
     if(p.finalist){
-      const reach=Math.pow(.5+.5*Math.cos(step-4.55),3);
-      rotate(head,up,7*lag-6*flinch);
+      const lead=fast?4.22:heavy?4.68:4.55;
+      const reach=Math.pow(.5+.5*Math.cos(step-lead),3);
+      // Weight travels from the loaded shoulder into the spine. Counter-rotate
+      // the neck so the gaze settles before the hands finish swinging.
+      const settle=Math.sin(2*step-1.32);
+      const bank=(heavy?5.2:fast?2.6:3.6)*lag;
+      rotate(spine,front,bank);
+      rotate(spine,right,settle*(heavy?3.6:2.25));
+      rotate(neck,front,-bank*.69);
+      rotate(head,right,-1.65*settle);
+      rotate(rightElbow,right,(heavy?12:fast?-22:-7)*(.5+.5*sway));
+      rotate(rightHand,front,(fast?9:16)*Math.sin(step-1.48));
+      rotate(left,front,fast?-6:heavy?7:3);
+      // Shoulder loads first, then the wrist and head catch up.
+      const follow=Math.pow(.5+.5*Math.cos(step-lead-(heavy?.61:fast?.26:.39)),3);
+      rotate(spine,up,-3.4*reach+2.6*follow);
+      rotate(leftElbow,right,6*(reach-follow));
+      rotate(leftHand,right,8*follow-3*reach);
+      rotate(head,up,7*lag-6*flinch+3*follow);
       rotate(head,right,-4*reach);
       rotate(leftHand,front,13*lag);
       rotate(rightHand,right,-10+9*sway);
       rotate(left,right,-17*reach);
-      rotate(rightArm,right,7*reach);
+      // Let the trailing elbow clear the rib cage as the other hand reaches.
+      const recovery=.5+.5*Math.cos(step-2.54);
+      rotate(rightArm,front,-(heavy?6:10)*recovery);
+      rotate(rightArm,right,7*reach-(fast?12:8)*recovery);
+      rotate(leftElbow,right,9*recovery-6*reach);
     }
   }
   return {shape,joints};
@@ -69,7 +91,9 @@ export function createChasePose(actor){
 
 // Sample the approved upper body once per template. Existing mixers own
 // crossfades, travel-based phase, root transforms and all lower-body tracks.
-export function bakeBrokenRush(asset,clipName,weight=1){
+export function bakeBrokenRush(asset,clipName,weight=1,style='witness'){
+  const pose=style==='runner'?{...brokenRush,style,pitch:29,tilt:3,swing:20}:
+    style==='dockworker'?{...brokenRush,style,pitch:27,tilt:-10,swing:13}:brokenRush;
   const source=T.AnimationClip.findByName(asset.animations,clipName);
   if(!source)return asset;
   const probe=clone(asset.scene);
@@ -86,7 +110,7 @@ export function bakeBrokenRush(asset,clipName,weight=1){
     joints.forEach((j,k)=>j.quaternion.copy(base[k]));
     mixer.setTime(times[i]);
     joints.forEach((j,k)=>base[k].copy(j.quaternion));
-    shape(brokenRush,phase);
+    shape(pose,phase);
     joints.forEach((j,k)=>j.quaternion.slerp(base[k],1-weight).toArray(samples[k],i*4));
   }
   times[count]=source.duration;

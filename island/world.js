@@ -307,11 +307,11 @@ export function sign(scene,text,x,y,z,width=6,rotation=0,dark=false,posts=false)
   const c=canvas.getContext('2d'),bg=dark?'#cfc7a4':'#a6a588';
   c.fillStyle=bg;c.fillRect(0,0,cw,ch);
   c.strokeStyle=dark?'#4b6255':'#ddd7b8';c.lineWidth=4;c.strokeRect(9,9,cw-18,ch-18);
-  c.fillStyle=dark?'#2f413b':'#2a332d';c.font='700 44px Georgia, serif';c.textAlign='center';c.textBaseline='middle';c.fillText(text,cw/2,ch/2,cw-42);
+  c.fillStyle=dark?'#2f413b':'#2a332d';c.font=text.length<13?'bold 68px Arial':'700 44px Georgia, serif';c.textAlign='center';c.textBaseline='middle';c.fillText(text,cw/2,ch/2,cw-42);
   weatherBoard(c,0,0,cw,ch,[...text].reduce((s,ch)=>s+ch.charCodeAt(0),0)+7,bg);
   const img=c.getImageData(0,0,cw,ch);
   const texture=new T.DataTexture(new Uint8Array(img.data.buffer),cw,ch,T.RGBAFormat);
-  texture.flipY=true;texture.colorSpace=T.SRGBColorSpace;texture.minFilter=T.LinearFilter;texture.magFilter=T.LinearFilter;texture.generateMipmaps=false;texture.needsUpdate=true;
+  texture.flipY=true;texture.colorSpace=T.SRGBColorSpace;texture.minFilter=T.LinearMipmapLinearFilter;texture.magFilter=T.LinearFilter;texture.generateMipmaps=true;texture.anisotropy=4;texture.needsUpdate=true;
   const boardH=width*96/512;
   const frontMat=new T.MeshLambertMaterial({map:texture,emissive:0xffffff,emissiveMap:texture,emissiveIntensity:.38,side:T.FrontSide});
   const m=new T.Mesh(new T.PlaneGeometry(width,boardH),frontMat);
@@ -359,8 +359,14 @@ function tree(kit,x,y,z,s=1,kind='pine',rotation=0){
       const dx=Math.cos(a)*(1.7+h3*.9)*s,dz=Math.sin(a)*(1.7+h1*.9)*s;
       const topY=y+(5.6+((i*.618+h1*13)%1)*1.8)*s;
       kit.rod([x+bendX*.6,y+4.6*s,z+bendZ*.6],[x+dx,topY,z+dz],.15*s,0x6b5c43);
-      const puff=(2.5+((i*.382+h2*11)%1)*1.1)*s;
-      kit.add('crown',x+dx,topY+.7*s,z+dz,puff,puff*(.86+h3*.24),puff*.95,colors[i%4],a,null,4);
+      const puff=(1.94+((i*.382+h2*11)%1)*1.04)*s;
+      kit.add('crown',x+dx,topY+.52*s,z+dz,puff,puff*(.78+h3*.27),puff*.89,colors[i%4],a,null,4);
+      // Split a smaller, brighter spray off each limb using the same crown batch.
+      if(i<2){
+        const reach=1.46,tipY=topY+(i?.96:-.34)*s;
+        kit.rod([x+dx*.83,topY-.3*s,z+dz*.83],[x+dx*reach,tipY,z+dz*reach],.07*s,0x594733);
+        kit.add('crown',x+dx*reach,tipY+.29*s,z+dz*reach,puff*.62,puff*.49,puff*.51,colors[(i+1)%4],a+.85,null,4);
+      }
     }
     // Low droop puff and one outboard satellite break the symmetry.
     const da=rotation+h3*6.28;
@@ -581,7 +587,12 @@ function createSky(scene){
     c=mix(mix(bottom,vec3(.14,.23,.34),.46),c,smoothstep(-.025,.115,d.y));
     // A band of silver daylight below the storm shelf.
     float opening=1.-smoothstep(.055,.55,abs(d.y-.115));
-    c=mix(c,vec3(.54,.65,.74),opening*(.50-.42*coverage));
+    // Backlit break under a cool rain shelf. Keep a dark upper silhouette.
+    float gap=opening*(.46-.39*coverage);
+    float sheet=fbm5(vec2(d.x+d.z,d.y*3.6)*4.+vec2(time*.0017,0.));
+    c=mix(c,vec3(.48,.61,.72),gap*(.65+.60*sheet));
+    c*=1.-.34*smoothstep(.12,.47,d.y)*smoothstep(.21,.63,ridge);
+    c+=vec3(.048,.052,.059)*slit*smoothstep(.4,.63,sheet);
     gl_FragColor=vec4(c,1.);
    }`});
   const sky=new T.Mesh(new T.SphereGeometry(4200,24,12),material);sky.frustumCulled=false;scene.add(sky);return {sky,uniforms};

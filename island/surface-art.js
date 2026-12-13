@@ -313,15 +313,21 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  // interrupted, smoother pools inside the wheel paths.
  float axle=.54+.048*(tuft-.5)+.065*(heather-.5);
  float rut=1.-smoothstep(.035,.265,abs(rd/max(rw,.001)-axle));
- float pool=smoothstep(.47,.71,rPuddleN+.095*rut)*smoothstep(.15,1.2,rw-rd);
+ float roadFootprint=max(length(dFdx(land)),length(dFdy(land)));
+ float aggregate=(artNoise(land*17.3)-.5)*(1.-smoothstep(.018,.074,roadFootprint));
+ float erosion=(artNoise(land*2.35)-.5)*(1.-smoothstep(.12,.48,roadFootprint));
+ float pool=smoothstep(.49,.675,rPuddleN+.105*rut+.116*erosion-.10*aggregate)*smoothstep(.15,1.2,rw-rd);
  float wet=artAsphalt*(.36+.58*pool);
- float footprint=max(length(dFdx(land)),length(dFdy(land)));
+ float footprint=roadFootprint;
  float grit=mix(artNoise(land*4.8),.5,smoothstep(.065,.21,footprint));
  float shoulder=1.-smoothstep(.12,1.5,abs(rd-rw)+.36*(tuft-.5));
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.20,.155),shoulder*smoothstep(.49,.84,grit)*.32*artFade);
- diffuseColor.rgb*=1.+artAsphalt*artFade*((grit-.5)*.19-.08*rut);
+ diffuseColor.rgb*=1.+artAsphalt*artFade*((grit-.5)*.32+aggregate*.58-.115*rut);
  float wetSand=(1.-smoothstep(1.1,2.9,vGround.y))*(1.-artRoad);
  float artPuddle=clamp(wet+roadVerge*.28+wetSand*.46,0.,1.);
+ // Desaturate sod near the gravel shoulder, with discontinuous peat seams.
+ float turf=grassAtlasMask*roadNear*smoothstep(.26,.69,tuft*.52+field*.48+.21*erosion);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.076,.066,.041),turf*.56);
  float dampSoil=smoothstep(.40,.74,artField(land*.071+7.31)+.22*artNoise(land*.29))*(1.-artRoad)*(1.-exposed*.15)*(1.-shore*.5);
  diffuseColor.rgb*=1.-dampSoil*.34;
  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.84,1.05,.88),dampSoil*.7);
@@ -669,6 +675,21 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     artCityWet=n.y>.7?(walkDamp*.28+walkPuddle*.56):0.;
     artRough=mix(.84,.58,walkDamp);
     artRough=mix(artRough,.20,walkPuddle);artMetal=0.;
+   }else if(vArtRole>15.5){
+    // Tiny reflector lenses should not inherit the window grid.
+    artWinEmissive=diffuseColor.rgb*1.28;
+    artRough=.21;artMetal=.12;
+   }else if(vArtRole>14.5){
+    // The shuttle has a single laminated pane in each rubber gasket.
+    vec2 edge=min(vArtUv,1.-vArtUv);
+    float pane=smoothstep(.018,.055,min(edge.x,edge.y));
+    vec3 eye=normalize(cameraPosition-vArtWorld);
+    float horizon=reflect(-eye,nWorld).y;
+    float column=artNoise(vec2(uv.x*43.,uv.y*1.8));
+    float run=smoothstep(.58,.83,column)*(1.-smoothstep(.008,.045,fwidth(uv.x)));
+    vec3 glass=mix(vec3(.019,.042,.049),vec3(.13,.21,.24),smoothstep(-.23,.28,horizon+.29*(vArtUv.y-.5)));
+    diffuseColor.rgb=mix(vec3(.009,.012,.014),glass*(.88+.24*run),pane);
+    artRough=mix(.72,.122,pane);artMetal=.12*pane;
    }else if(vArtRole>13.5){
     float stoneGrain=artNoise(vArtWorld.xz*1.9)+artNoise(vArtWorld.xz*.21)*.5;
     float stonePatch=artField(vArtWorld.xz*.033+5.7);

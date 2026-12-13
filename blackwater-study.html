@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blackwater / Motion study</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d1214;color:#ede8da;font:14px system-ui;display:flex;flex-direction:column;height:100dvh}
+header,header div,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{padding:12px 2vw;justify-content:space-between}
+strong,label,button b{font:600 12px monospace;letter-spacing:.1em;color:#a8bab9}
+strong{color:#f7e6cf}main{flex:1;min-height:260px;position:relative;overflow:hidden}
+canvas{position:absolute;width:100%;height:100%}
+#watch{position:absolute;right:14px;bottom:14px;background:#101517ca;color:#f2e8d3;z-index:1}
+body.watching header,body.watching footer{display:none}
+body.watching main{background:#050809}
+body.watching #watch{opacity:.35}
+body.watching #watch:hover,body.watching #watch:focus-visible{opacity:1}
+body.watching main:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 46%,#05090c55)}
+footer>div{flex:1;min-width:0}
+section{display:grid;align-items:center;gap:5px;grid-template-columns:70px repeat(8,minmax(0,1fr))}
+section+section{margin-top:6px}
+button{font:inherit;color:inherit;background:#192023;border:1px solid #344146;border-radius:3px;padding:8px 10px;cursor:pointer}
+section button{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;padding:9px 7px}
+button b{margin-right:6px;color:#dfb27e}
+button:hover,button:focus-visible{border-color:#ead29b}
+button[aria-pressed=true],#save{background:#e2bd83;color:#161812;border-color:#e2bd83}
+button[aria-pressed=true] b{color:#624221}
+input{accent-color:#dfba83;width:12vw;min-width:84px}
+output{color:#e2bd83;font-variant-numeric:tabular-nums}
+@media(max-width:1450px){
+  section{grid-template-columns:62px repeat(4,minmax(36px,.38fr)) repeat(4,minmax(0,1.3fr))}
+  section button:nth-child(-n+5) span{display:none}
+  section button:nth-child(-n+5){text-align:center}
+  section button:nth-child(-n+5) b{margin:0}
+}
+@media(max-width:1010px){
+  header,footer{padding:8px 12px}
+  header div{width:100%;flex-wrap:nowrap}
+  button{font-size:12px;padding:7px}
+  input{flex:1;min-width:38px}
+  section{grid-template-columns:56px repeat(8,minmax(0,1fr));gap:3px}
+  section button span{display:none}
+  section button{padding:8px 2px;text-align:center}
+  section button b{margin:0}
+  output{font-size:12px}
+}
+@media(max-width:560px){
+  footer>div{flex-basis:100%}#save{width:100%}
+  header div{gap:4px;flex-wrap:wrap}header button{padding:7px 5px}
+  input{flex-basis:100%}
+}
+</style>
+<header><strong>BLACKWATER &nbsp; / &nbsp; 03</strong><output>Loading district…</output>
+<div><button id="compare" title="Toggle between the previous favorite and the current pair" aria-pressed="false">Compare DE</button>
+<button id="approach" aria-pressed="false">Approach</button>
+<button id="turn" aria-pressed="false" title="Turn in place for a three-quarter view">¾ view</button>
+<button id="sound" aria-pressed="false">Sound</button> <button id="actor">Hide actor</button> <button id="pause">Pause</button> <input type="range" min="0" max="1000" value="0" aria-label="Chase phase"></div></header>
+<main><canvas></canvas><button id="watch" title="Play the approach without the comparison panel. Esc returns to the study.">Watch chase</button></main>
+<footer><div><section id="map"><label>MAP</label></section><section id="motion"><label>MOTION</label></section></div>
+<button id="save">Save pairing</button></footer>
+<script type="module" src="./blackwater-study.js"></script>
+</html>

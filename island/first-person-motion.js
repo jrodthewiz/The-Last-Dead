@@ -1,6 +1,14 @@
 import {MathUtils,Euler,Vector3} from '../vendor/three.module.js';
 import {createLookSway} from './look-sway.js';
 const FIREARM_CLEARANCE={carbine:1.55,carrion:1.55,mourning:1.8,breach:1.5,reliquary:1.55,arc:1.35,ossuary:1.1};
+// One contact per turn. Compression leads a slower recovery while shoulders
+// alternate with a small phase lag. Pure distance phase keeps pauses exact.
+export function gaitLift(phase){
+  return -.78*Math.cos(phase-.42)-.22*Math.cos(phase*2-.84);
+}
+export function shoulderSwing(phase){
+  return .88*Math.sin(phase*.5-.24)+.12*Math.sin(phase*1.5-.72);
+}
 // Presentation only. Never writes aim, movement, collision or damage state.
 export function createFirstPersonMotion(){let sprint=0,wall=0,lastFeet=null,stepOffset=0,wasGrounded=false;const stride={phase:0,weight:0,lateral:0,forward:0},sway=createLookSway(),pivot=new Vector3(),turnedPivot=new Vector3(),clearanceTurn=new Euler();return {stride,get obstructed(){return wall>.12;},
  advance({distance=0,speed=0,onGround=false,swimming=false,sprinting=false,forwardSpeed=0,strafeSpeed=0},dt){

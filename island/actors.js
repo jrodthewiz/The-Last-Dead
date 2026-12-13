@@ -184,7 +184,7 @@ export async function loadActors(scene,data,onProgress){
     const refScale=(ti===2?1.85:1.95)/(bounds.max.y-bounds.min.y);
     const footCal=calibrateFootOffsets(asset,bounds,refScale);
     const chase=ti===2?ENEMY_ROLES.runner.runClip:ENEMY_ROLES.shambler.runClip;
-    return {asset:bakeBrokenRush(asset,chase,[1,.74,.85][ti]),bounds,footCal};
+    return {asset:bakeBrokenRush(asset,chase,[1,.74,.85][ti],['witness','dockworker','runner'][ti]),bounds,footCal};
   });
   for(const [index,source] of data.enemies.entries()){
     const role=index%4===2?'runner':'shambler',variant=role==='runner'?2:index%3===1?1:0,{asset,bounds,footCal}=templates[variant],scale=(role==='runner'?1.85:1.95)/(bounds.max.y-bounds.min.y);

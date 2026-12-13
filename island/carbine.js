@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import {gaitLift,shoulderSwing} from './first-person-motion.js';
 import {weaponResponse,weaponDraw,reloadWeight} from './weapon-response.js';
 import {createLookSway} from './look-sway.js';
 import {consoleMaterial} from './retro-materials.js';
@@ -104,8 +105,8 @@ export function makeRifle(camera){
       const {x:swayX,y:swayY}=sway.update(camera.rotation.y,camera.rotation.x,dt,motion);
       const weight=stride?.weight??(moving?1:0),phase=stride?.phase??time*10.5;
       const breath=Math.sin(time*1.7)+.23*Math.sin(time*3.4-.6);
-      const bob=motion?(Math.sin(phase)*.007*weight+breath*.0018*(1-weight))*(1-.82*aim):0;
-      const roll=motion?Math.sin(phase*.5)*weight*(1-aim)*(1-tilt):0;
+      const bob=motion?(gaitLift(phase)*.0075*weight+breath*.0018*(1-weight))*(1-.82*aim):0;
+      const roll=motion?shoulderSwing(phase)*weight*(1-aim)*(1-tilt):0;
       weaponResponse('carbine',shotAge,aim,motion,firePose);const kick=shotSequence===null?T.MathUtils.smoothstep(recoil,0,1):firePose.kick;
       root.position.set(T.MathUtils.lerp(.20,0,aim),T.MathUtils.lerp(-.25,-.127,aim)+bob+tilt*.14,-.62+(shotSequence===null?kick*.065:firePose.z)-tilt*.045);
       root.rotation.set(kick*.062-tilt*.12,tilt*.12,-tilt*.30+firePose.roll);

@@ -310,6 +310,15 @@ vec3 wObjN = dot(wRawCross, wRawCross) > 1e-10 ? normalize(wRawCross) : normaliz
 vec3 wAbs = abs(wObjN);
 vec2 wUv = wAbs.y >= wAbs.x && wAbs.y >= wAbs.z ? vWeaponLocal.xz : (wAbs.x >= wAbs.z ? vWeaponLocal.zy : vWeaponLocal.xy);
 vec4 wTap = texture(uWeaponDetailArray, vec3(wUv * uWeaponUvScale, uWeaponParams.x));
+// Object-space finish stays fixed to the prop throughout the animation.
+float wFabric=step(.76,uWeaponParams.z);
+float wTimber=1.-step(.5,uWeaponParams.x);
+vec2 wThread=wUv*vec2(360.,405.);
+vec2 wFilter=1.-smoothstep(vec2(.18),vec2(.5),fwidth(wThread));
+float wWeave=dot(sin(wThread*6.2831853),wFilter)*.048;
+float wGrowth=wUv.x*420.+wTap.a*4.+sin(wUv.y*17.);
+float wGrain=sin(wGrowth)*(1.-smoothstep(1.,3.,fwidth(wGrowth)));
+diffuseColor.rgb*=1.+wFabric*(wWeave+(wTap.b-.5)*.21)+wTimber*(.115*wGrain+.17*(wTap.a-.5));
 float wMetal = clamp(uWeaponParams.y * (.78 + .22 * wTap.a), 0., 1.);
 float wRough = clamp(uWeaponParams.z + (wTap.b - .45) * .22, .12, .96);
 diffuseColor.rgb *= mix(1., .60, wMetal) * (.90 + wTap.a * .16);`
@@ -342,6 +351,11 @@ vec3 wUpView = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
 vec3 wRefl = reflect(-wV, normal);
 float wSkyMix = clamp(dot(wRefl, wUpView) * .5 + .5, 0., 1.);
 vec3 wEnvColor = mix(vec3(.14, .18, .21), vec3(.74, .84, .90), wSkyMix);
+// Broken reflection of the overcast horizon on polished planes.
+float wHorizon=1.-smoothstep(.035,.26,abs(wSkyMix-.53));
+float wPolish=wMetal*wMetal*(1.-wRough)*(.55+.45*wTap.a);
+outgoingLight+=wPolish*(wHorizon*vec3(.073,.085,.097)+wFres*vec3(.04,.043,.048));
+outgoingLight+=wFabric*diffuseColor.rgb*wFres*.28;
 outgoingLight += wEnvColor * mix(diffuseColor.rgb, uWeaponSpecTint, .55) * wMetal * (1. - wRough * .72) * (.22 + .78 * wFres) * .56;
 outgoingLight += mix(vec3(.04, .055, .065), uWeaponSpecTint * .18, wMetal) * wFres;
 #if NUM_DIR_LIGHTS > 0

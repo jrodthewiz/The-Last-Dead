@@ -22,9 +22,9 @@ function tuftGeometry(){
  // (never wide flat radiating spider legs) so tufts grow out of the meadow.
  const p=[];
  for(let i=0;i<10;i++){
-  const a=i*2.39996,dx=Math.cos(a),dz=Math.sin(a),r=(i%3)*.035,h=.22+(i%4)*.06,w=.036;
-  const lean=.08+(i%3)*.05;
-  const a0=[dx*r-dz*w,0,dz*r+dx*w],b=[dx*r+dz*w,0,dz*r-dx*w],c=[dx*(r+lean),h,dz*(r+lean)];
+  const a=i*2.39996,dx=Math.cos(a),dz=Math.sin(a),r=(i%3)*.045,h=.22+(i%4)*.066,w=.022+(i%3)*.004;
+  const lean=.068+(i%3)*.062;
+  const a0=[dx*r-dz*w,0,dz*r+dx*w],b=[dx*r+dz*w,0,dz*r-dx*w],c=[dx*(r+lean)+.11*h,h,dz*(r+lean)-.22*h];
   p.push(...a0,...b,...c,...c,...b,...a0);
  }
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.computeVertexNormals();return g;
@@ -86,9 +86,52 @@ export function streetCraft(kit,data){
   kit.rod([x,y+.4,front+.35],[x,y+b.height-.2,front+.35],.065,metal);
   for(let h=1;h<b.height;h+=3.4)kit.box(x,y+h,front+.35,.2,.10,.18,metal);
   if(b.district==='oldtown'){
+   // Capped cornices, inset lintels and rainwater heads on the ferry route.
+   const port=Math.abs(b.x-605)<96&&Math.abs(b.z)<83;
+   if(port){
+    const cornice=y+b.height;
+    // Return the fascia and floor bands around the block, including the
+    // blind elevations visible across the evacuation barricade.
+    for(const s of [-1,1]){
+     const sideX=b.x+s*(b.w/2+.14);
+     kit.box(sideX,cornice-.26,b.z,.34,.19,b.d+.44,metal);
+     for(let floor=1;floor<b.floors;floor++){
+      kit.box(sideX,y+floor*3.4,b.z,.28,.145,b.d+.25,stone);
+     }
+     const back=b.z-b.d/2;
+     kit.box(b.x+s*(b.w/2-.21),y+b.height*.5,back-.11,.36,b.height-.42,.27,0x948c76);
+    }
+    kit.box(b.x,cornice-.24,b.z-b.d/2-.15,b.w+.42,.22,.35,metal);
+    kit.box(b.x,cornice-.28,front+.21,b.w+.09,.24,.43,0x44534b);
+    kit.box(b.x,cornice-.12,front+.31,b.w+.26,.115,.62,0x9f9880);
+    kit.box(x,cornice-.43,front+.39,.43,.44,.38,0x35433e);
+    kit.rod([x,y+.41,front+.35],[x,y+.2,front+.72],.078,metal);
+    for(const edge of [-1,1]){
+     const px=b.x+edge*(b.w*.5-.19);
+     kit.box(px,y+b.height*.5,front+.14,.36,b.height-.42,.25,0x8d846c);
+     for(let h=1;h<b.floors;h++)kit.box(px,y+3.4*h,front+.21,.5,.28,.36,stone);
+    }
+    if(b.roof==='gable'){
+     const peak=cornice+1.42;
+     kit.box(b.x,peak,front+.055,1.56,1.28,.10,0x2d3834);
+     for(let i=-3;i<=3;i++)kit.box(b.x,peak+i*.15,front+.14,1.35,.062,.13,wood);
+     for(const edge of [-1,1])kit.box(b.x,peak+edge*.65,front+.12,1.76,.12,.24,stone);
+    }
+   }
    const count=Math.floor(b.w/3.4),span=b.w/count;
    for(let floor=1;floor<Math.min(3,b.floors);floor++)for(let bay=0;bay<count;bay++){
     const wx=b.x+(bay+.5)*span-b.w/2,wy=y+floor*3.4+1.9;
+    if(port&&!(b.id==='building-79'&&floor===1&&Math.abs(wx-b.x)<5.5)){
+     kit.box(wx,wy+.91,front+.21,1.7,.19,.38,stone);
+     kit.box(wx,wy+.79,front+.18,1.49,.074,.28,metal);
+     if((b.seed+bay)%3===0){
+      for(const edge of [-1,1]){
+       const sx=wx+edge*.98;
+       kit.box(sx,wy,front+.16,.5,1.68,.115,metal);
+       for(const h of [-.6,.6])kit.box(sx,wy+h,front+.23,.48,.095,.05,0x283a34);
+      }
+     }
+    }
     kit.box(wx,wy,front+.115,.07,1.62,.08,0x758477);
     kit.box(wx,wy+.12,front+.115,1.24,.065,.08,0x758477);
     if(!FRONTAGES[b.id]&&b.seed%3===0&&bay%2===0){kit.box(wx,wy-1.12,front+.35,1.8,.3,.7,wood);for(let j=0;j<4;j++)kit.add('rock',wx-.6+j*.4,wy-.91,front+.4,.33,.3,.3,j===1?0x9b7756:0x708451,j);}
@@ -126,7 +169,7 @@ export function streetCraft(kit,data){
 // Banks sit between the flat road bed and the steep cuts rejected by the
 // woodland scatter. Grow bands along the contour, with an open gravel margin.
 export function coastalVerge(kit,data){
- const rng=random(73189),stats={tufts:0,stones:0,heath:0};
+ const rng=random(73189),patch=random(7902),stats={tufts:0,stones:0,heath:0};
  const straw=[0xb09c5c,0x85934f,0x6e8349,0x979450,0x526b39];
  const slate=[0x71746a,0x585f57,0x676b5e,0x808077];
  for(const {points,width} of ROADS)for(let i=1;i<points.length;i++){
@@ -160,6 +203,20 @@ export function coastalVerge(kit,data){
     }else{
      kit.add('tuft',x,y-.045-slope*.06,z,s*1.25,s,s*1.25,straw[(hue+(j%4===0?1:0))%5],rng()*6.28,null,4);
      stats.tufts++;
+     // Shelter the bank behind the edge markers with wind-combed sedge.
+     // A separate seed keeps placements on every other road stable.
+     if(x>-765&&x< -567&&z>210&&gap>1.8&&slope<.53&&j%2===0){
+      for(let k=0;k<3;k++){
+       const along=(patch()-.5)*1.95,across=(patch()-.5)*.74;
+       const px=x+dx*along-dz*across,pz=z+dz*along+dx*across;
+       const nearest=roadAt(px,pz);
+       if(nearest.distance<nearest.width*.5+.8)continue;
+       if(reservedPlace(px,pz,.55)||settlementReserved(px,pz,.8)||accessReserved(data.accessPaths,px,pz,.85))continue;
+       const ph=terrainHeight(px,pz),size=.82+patch()*.89;
+       kit.add('tuft',px,ph-.075,pz,size*1.19,size,size,straw[(hue+k)%5],yaw+patch()*.47,null,4);
+       stats.tufts++;
+      }
+     }
     }
    }
   }

@@ -1,4 +1,4 @@
-﻿import {terrainHeight,groundHeight,SIGNAL_STAIRS,HOSPITAL_GENERATOR,random,roadAt} from './data.js';
+﻿import {ROADS,terrainHeight,groundHeight,SIGNAL_STAIRS,HOSPITAL_GENERATOR,random,roadAt} from './data.js';
 import * as T from '../vendor/three.module.js';
 import {FRONTAGES} from './settlement-plan.js';
 import {boardingCases,caseShell} from './ferry-queue.js';
@@ -23,7 +23,35 @@ function berthFreightCrate(kit,x,z){
   kit.add('box',x+1.076,14.70,z,.042,2.62,.16,0x6d5a41,0,sideDiagonal,3);
 }
 
+// Reflectors follow the first bend of Coast Road. Sample each bank separately
+// so the lower end of each post meets the sloping terrain.
+function coastMarkers(scene,kit,sign){
+  const {points:[a,b],width}=ROADS[0];
+  const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const dx=(b[0]-a[0])/length,dz=(b[1]-a[1])/length;
+  const yaw=Math.atan2(-dx,-dz);
+  for(const side of [-1,1]){
+    const edge=side*(width/2+.68);
+    for(let i=0;i<6;i++){
+      const t=53+i*9.6;
+      const x=a[0]+dx*t-dz*edge,z=a[1]+dz*t+dx*edge;
+      const y=terrainHeight(x,z);
+      kit.box(x,y+.31,z,.145,1.16,.12,0xb4ac90,yaw,3);
+      kit.box(x,y+.71,z,.16,.28,.14,0x242e2c,yaw,0);
+      kit.box(x-dx*.076,y+.74,z-dz*.076,.105,.094,.023,side>0?0xe79a48:0xe7dba4,yaw,16);
+    }
+  }
+  const t=66,edge=-width/2-3.2;
+  const x=a[0]+dx*t-dz*edge,z=a[1]+dz*t+dx*edge;
+  // Keep the bottom edge above the higher of the two post footings.
+  const mount=2.025;
+  const y=1.42+Math.max(...[-mount,mount].map(d=>groundHeight(x+Math.cos(yaw)*d,z-Math.sin(yaw)*d)));
+  sign(scene,'MARINER’S REST',x,y,z,4.85,yaw,true,true);
+  kit.box(x,y+.52,z,5.03,.085,.28,0x293e39,yaw,0);
+}
+
 export function authoredDetails(scene,kit,data,sign){
+  coastMarkers(scene,kit,sign);
   // The crossing has a refuge, an abandoned queue, an exposed span, and a
   // mainland checkpoint. All debris sits outside the shared drivable corridor.
   let y=terrainHeight(36,16);
@@ -116,9 +144,30 @@ export function authoredDetails(scene,kit,data,sign){
   for(const gz of [-7.35,7.35])for(const gx of [594,606,618]){kit.box(gx,14.057,gz,.90,.014,.46,0x465250,0,0);for(let s=-1.5;s<=1.5;s+=1)kit.box(gx+s*.19,14.065,gz,.05,.006,.38,0x62706d,0,0);}
   sign(scene,'EVACUATION · USE NORTH ROAD',619,17.85,0,8.6,-Math.PI/2,false,true);
   kit.box(608,15.3,-6,10,2.1,2.7,0xa6ad91);kit.box(608,14.5,-6,10,.45,2.75,0x496c61);kit.box(608,16.45,-6,10.2,.25,2.85,0x48665c);
-  for(let i=0;i<7;i++)for(const z of [-7.38,-4.62])kit.box(604.4+i*1.2,15.9,z,.95,.8,.07,0x3c5753);
+  for(let i=0;i<7;i++)for(const z of [-7.38,-4.62])kit.box(604.4+i*1.2,15.9,z,.95,.8,.07,0x3c5753,0,15);
   for(const x of [604.5,611.5])for(const z of [-7.3,-4.7]){kit.rod([x,14.55,z-.12],[x,14.55,z+.12],.58,0x3d453b);}
-  kit.box(602.94,15.85,-6,.10,.9,2.1,0x456962);for(const z of [-6.9,-5.1])kit.box(602.88,14.9,z,.14,.25,.35,0xffdc93,0,6);
+  kit.box(602.94,15.85,-6,.10,.9,2.1,0x456962);for(const z of [-6.9,-5.1])kit.box(602.88,14.9,z,.14,.25,.35,0xffdc93,0,16);
+  // The last shuttle. Curtain glass, rain seals, route blind and a dented apron.
+  const rubber=0x232e30,enamel=0x385951;
+  kit.box(602.866,15.84,-6,.045,1.02,2.29,rubber);
+  for(const side of [-1,1]){
+    const z=-6+side*.555;
+    kit.box(602.836,15.83,z,.035,.89,1.035,0x244452,0,15);
+    kit.rod([602.80,15.42,z-side*.33],[602.80,15.82,z+side*.31],.021,rubber);
+    kit.rod([603.21,16.18,-6+side*1.24],[602.83,16.18,-6+side*1.52],.034,rubber);
+    kit.box(602.82,15.98,-6+side*1.52,.12,.43,.19,rubber);
+    kit.box(602.85,16.39,-6+side*.98,.12,.083,.17,0xffa253,0,16);
+    kit.box(602.935,14.9,-6+side*.9,.12,.34,.49,rubber);
+    kit.box(608,15.36,-6+side*1.39,9.96,.078,.05,enamel);
+    for(let j=0;j<7;j++){
+      kit.box(604.4+j*1.2,15.99,-6+side*1.426,.98,.047,.035,rubber);
+    }
+  }
+  for(let k=0;k<4;k++)kit.box(602.96,14.78+.092*k,-6,.11,.045,1.1,rubber);
+  kit.box(602.85,14.47,-6,.22,.17,2.79,rubber);
+  kit.box(602.72,14.48,-6,.04,.16,.44,0xc0a276);
+  kit.box(608.6,16.66,-6,2.32,.22,1.54,0x687b76);
+  sign(scene,'02   FERRY',602.776,16.39,-6,1.46,-Math.PI/2,true);
   // Luggage left behind in the boarding line. Keep the shop entrance clear.
   kit.geometries.caseShell=caseShell();
   for(const [i,[x,z,yaw]] of boardingCases.entries()){

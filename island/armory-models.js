@@ -5,6 +5,7 @@ import {craftExpeditionWeapons} from './expedition-weapons.js';
 import {createShotgunReload} from './weapon-reload.js';
 import {craftArc} from './arc-craft.js';
 import * as T from '../vendor/three.module.js';
+import {gaitLift,shoulderSwing} from './first-person-motion.js';
 import {createOssuary,animateOssuary} from '../weapon-ossuary.js';
 import {createBreach,animateBreach} from '../weapon-breach.js';
 import {createArc,animateArc} from '../weapon-arc.js';
@@ -81,7 +82,7 @@ export async function createArmoryModels(camera,source=loadGlb(new URL('../asset
    if(hasStrikeTarget){strikeTarget.copy(strikeAnchor);strikeActor?.localToWorld(strikeTarget);camera.worldToLocal(strikeTarget);strikeTarget.x=T.MathUtils.clamp(strikeTarget.x,-.48,.48);strikeTarget.y=T.MathUtils.clamp(strikeTarget.y,-.32,.22);strikeTarget.z=T.MathUtils.clamp(strikeTarget.z,-1.90,-.95);}
    weaponDraw(id,equipAge,motion,drawPose);
    const gesture=index===1?breachGesture(9,1,aim,motion):null,kick=response?firePose.z:gesture?gesture.kick*.10:(salvage||id==='bat'||index===7)?0:T.MathUtils.smoothstep(recoil,0,1)*([.05,.10,.04,.12,.045,.075,.02,.015][index]??.02);
-   if(framed)group.position.set(framePose.x,framePose.y,framePose.z);else{group.position.fromArray(hold.position);group.position.x*=Math.min(1,camera.aspect/.9);}group.position.x=T.MathUtils.lerp(group.position.x,.025,aim*.92);group.position.y+=(motion?(stride?Math.sin(stride.phase)*.008*stride.weight:Math.sin(time*(moving?10:1.8))*(moving?.008:.0015)):0)+tilt*(index===6?-.16:.07)+drawPose.y;group.position.z+=kick+drawPose.z;group.position.x+=drawPose.x+(motion?(stride?Math.sin(stride.phase*.5)*.004*stride.weight:Math.sin(time*(moving?5:1.2))*(moving?.004:.001))*(1-aim):0);
+   if(framed)group.position.set(framePose.x,framePose.y,framePose.z);else{group.position.fromArray(hold.position);group.position.x*=Math.min(1,camera.aspect/.9);}group.position.x=T.MathUtils.lerp(group.position.x,.025,aim*.92);group.position.y+=(motion?(stride?gaitLift(stride.phase)*.008*stride.weight*(1-.82*aim):Math.sin(time*(moving?10:1.8))*(moving?.008:.0015)):0)+tilt*(index===6?-.16:.07)+drawPose.y;group.position.z+=kick+drawPose.z;group.position.x+=drawPose.x+(motion?(stride?shoulderSwing(stride.phase)*.004*stride.weight:Math.sin(time*(moving?5:1.2))*(moving?.004:.001))*(1-aim):0);
    group.rotation.fromArray(hold.rotation);group.rotation.y*=1-aim;group.rotation.x+=(response?firePose.pitch:(id==='bat'||index===7)?0:T.MathUtils.smoothstep(recoil,0,1)*.045)-tilt*.25;group.rotation.z+=firePose.roll;group.rotation.z-=tilt*.22;if(index===1){group.rotation.y+=tilt*.48;group.rotation.z+=tilt*.28;group.position.y-=tilt*.04;}
    if(gesture){group.position.x+=gesture.draw*.055;group.position.z+=gesture.draw*.16;group.position.y+=gesture.kick*.012;group.rotation.x+=gesture.draw*.13;group.rotation.z+=gesture.roll;}
    group.rotation.x+=drawPose.pitch;group.rotation.z+=drawPose.roll;

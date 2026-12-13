@@ -14,7 +14,7 @@ export function shorePine(){
   }
  }
  for(let tier=0;tier<7;tier++){
-  const t=tier/6,angle=2.39996*tier,h=3.65+t*7.84;
+  const t=tier/6,angle=2.39996*tier,h=3.65+t*7.84+.19*Math.sin(tier*2.6);
   const radius=(3.32-2.39*t)*(.93+.085*Math.sin(3.1+tier*3.7));
   const at=(a,r,rise,shade)=>[.40*t+radius*Math.cos(a)*r,h+rise,radius*Math.sin(a)*r,shade];
   const top=at(angle,.04,2.03,.86+.14*t),bottom=at(angle,0,-.65,.42);
@@ -22,10 +22,12 @@ export function shorePine(){
   for(let i=0;i<6;i++){
    const a=angle+i*Math.PI/3;
    ring.push(at(a,.73+.15*Math.sin(a*4.7+tier),-.28+.4*Math.cos(3.6*a),.65+.15*t));
-   const length=1.04+.17*Math.sin(i*7.6+tier*1.8);
-   const tip=at(a,length,-.64+.26*Math.sin(7*a),.85+.15*t);
+   // A windward gap and offset shoulders break the stacked-cone outline.
+   const lee=Math.cos(a-.7);
+   const length=1.02+.22*Math.sin(i*7.6+tier*1.8)+.14*lee;
+   const tip=at(a+.12*lee,length,-.68+.48*Math.sin(7*a+tier*.9),.85+.15*t);
    const ridge=at(a+.06,.71,.42,.95);
-   const left=at(a-.34,.79,-.39,.58),right=at(a+.30,.83,-.45,.69);
+   const left=at(a-.30,length*.68,-.44-.22*lee,.58),right=at(a+.24,length*.84,-.57+.28*lee,.69);
    const stem=at(a,.16,1.08,.54);
    // A darker folded underside keeps the tips visible from the path.
    const keel=at(a,.56,-.42,.43);
@@ -54,8 +56,8 @@ export function broadCrown(){
  // swaths of sky light while leaving the crown watertight.
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-  const lobe=1+.15*Math.cos(5*x+2*y)*Math.sin(7*z-3*y)+.09*Math.sin(x*9+y*8);
-  p.setXYZ(i,x*lobe+.16*y,y*lobe*.84-.10*x,z*lobe);
+  const lobe=1+.21*Math.cos(5*x+2*y)*Math.sin(7*z-3*y)+.135*Math.sin(x*9+y*8);
+  p.setXYZ(i,x*lobe+.23*y,y*lobe*.77-.15*x,z*lobe);
  }
  g.computeVertexNormals();
  return g;
