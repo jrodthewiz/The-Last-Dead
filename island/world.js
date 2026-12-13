@@ -1,3 +1,4 @@
+import {ferryQueue} from './ferry-queue.js';
 import {shorePine,broadCrown,SPRAY_RANGE} from './coastal-canopy.js';
 import {freezeLocalTransforms} from './render-lifecycle.js';
 import {TRAILS,reservedPlace} from './places.js';
@@ -240,6 +241,16 @@ function compileBuilding(kit,b,arrivalTreads){
         const u=(bay+.5)*span-along/2,wy=yy+floor*3.4+1.9;
         const openWindow=b.enterable&&tier.y===0&&floor*3.4<roomHeight,offset=openWindow?.26:.055;let wx=b.x,wz=b.z;if(side<2){wx+=u;wz+=(front?1:-1)*(tier.d/2+offset);}else{wx+=(side===2?1:-1)*(tier.w/2+offset);wz+=u;}
         const c=rng()>(oldtown?.62:.86)?0xd6bf84:COLORS.glass;
+        if(openWindow&&front&&floor===0&&b.id==='building-79'){
+          // Recess the existing crossbars behind a stained timber surround.
+          for(const edge of [-1,1]){
+            kit.box(wx+edge*.71,wy,wz,.13,1.85,.25,0x364944,0,0);
+            kit.box(wx+edge*.64,wy,wz-.12,.045,1.68,.19,0x292c28,0,0);
+          }
+          kit.box(wx,wy+.9,wz,1.62,.15,.31,0x364944,0,0);
+          kit.box(wx,wy-.99,wz+.04,1.76,.09,.47,0x4d5145,0,0);
+          kit.box(wx,wy-.30,wz-.17,1.25,.053,.065,0x3b5249,0,0);
+        }
         if(!openWindow)kit.box(wx,wy,wz,side<2?1.25:.09,1.65,side<2?.09:1.25,c,0,c===0xd6bf84?6:5);
         else {
           const ix=wx-(side===2?.52:side===3?-.52:0),iz=wz-(front?.52:back?-.52:0);
@@ -249,7 +260,7 @@ function compileBuilding(kit,b,arrivalTreads){
         }
         kit.box(wx,wy-.9,wz,side<2?1.55:.27,.16,side<2?.27:1.55,COLORS.cream);
         if(b.district==='village'){kit.box(wx+(side<2?0:side===2?.06:-.06),wy,wz+(front?.06:back?-.06:0),side<2?.08:.08,1.65,side<2?.08:.08,COLORS.cream);for(const sign of [-1,1])kit.box(wx+(side<2?sign*.82:0),wy,wz+(side<2?0:sign*.82),side<2?.26:.12,1.7,side<2?.12:.26,b.accent);}
-        if(b.district==='oldtown'&&floor===1&&bay%2===0&&!(front&&FRONTAGES[b.id]))kit.box(wx,wy-.9,wz+(front?.55:back?-.55:0),side<2?2:.7,.18,side<2?.9:2,0x808c7a);
+        if(b.district==='oldtown'&&floor===1&&bay%2===0&&!(front&&(FRONTAGES[b.id]||b.id==='building-79')))kit.box(wx,wy-.9,wz+(front?.55:back?-.55:0),side<2?2:.7,.18,side<2?.9:2,0x808c7a);
       }
     }
     kit.box(b.x,yy+tier.h+.05,b.z,tier.w+.65,.26,tier.d+.65,COLORS.cream);
@@ -278,7 +289,7 @@ function compileBuilding(kit,b,arrivalTreads){
     }
     if(b.roof==='crown'){kit.box(b.x,topY+3,b.z,tw*.5,5,td*.5,b.color);kit.rod([b.x,topY+5,b.z],[b.x,topY+13,b.z],.16,COLORS.metal);}
   }
-  if(FRONTAGES[b.id]){kit.surface=0;return;}
+  if(FRONTAGES[b.id]||b.id==='building-79'){kit.surface=0;return;}
   if(b.enterable){kit.box(b.x,y+2.85,b.z+b.d/2+.85,b.cityInterior?5.4:4.3,b.cityInterior?.18:.25,2.2,b.accent);for(const sign of [-1,1])kit.box(b.x+sign*(b.cityInterior?2.45:2),y+1.3,b.z+b.d/2+1.5,b.cityInterior?.22:.16,2.6,b.cityInterior?.22:.16,b.cityInterior?COLORS.metal:COLORS.wood);}
   else{const color=[0x8b5945,0x536d65,0xb9a267][b.seed%3];kit.box(b.x,y+3,b.z+b.d/2+.8,b.w-2,.3,1.8,color);for(let k=0;k<3;k++)kit.box(b.x-6+k*6,y+1.5,b.z+b.d/2+.1,3.6,2.3,.13,0x3c5353,0,5);}kit.surface=0;
   if(b.id==='arrival-house'){
@@ -535,7 +546,7 @@ function streetDetails(scene,kit,data,lampSpots){
   const names=['ALDER GENERAL STORE','THE MARINER','POST OFFICE','FIELD SUPPLIES'];let i=0;
   for(const b of data.buildings.filter(b=>b.district==='village').slice(0,8)){sign(scene,names[i++%names.length],b.x,b.baseY+3.1,b.z+b.d/2+1.03,b.w*.73);}
   const shops=['ORIN PROVISIONS','THE RECORD ROOM','NORTH STAR PHARMACY','MORROW & SONS','ALDER BOOKSHOP','COASTAL HARDWARE','LAST LIGHT CAFÉ','SAINT ORIN POST'];i=0;
-  for(const b of data.buildings.filter(b=>b.district==='oldtown'&&b.enterable)){const fallback=shops[i++%shops.length],name=b.id==='building-87'?'MORROW MARITIME':fallback;if(!FRONTAGES[b.id])sign(scene,name,b.x,18,b.z+b.d/2+.22,Math.min(b.w-2,15));}
+  for(const b of data.buildings.filter(b=>b.district==='oldtown'&&b.enterable)){const fallback=shops[i++%shops.length],name=b.id==='building-79'?cityIdentity(b).name:b.id==='building-87'?'MORROW MARITIME':fallback;if(!FRONTAGES[b.id])sign(scene,name,b.x,18,b.z+b.d/2+.22,Math.min(b.w-2,b.id==='building-79'?10:15));}
   for(const [x,z,label] of [[-690,264,'ALDER  →'],[-470,55,'←  WESTLIGHT'],[-353,-215,'SIGNAL HILL'],[-240,54,'SAINT ORIN  →']]){const y=terrainHeight(x,z);kit.box(x+6,y+1.5,z,.15,3,.15,COLORS.wood);sign(scene,label,x+6,y+2.6,z,4);}
   // Inland ruins provide a destination and a different silhouette.
   for(let i=0;i<9;i++){const x=-790+i*5,z=12;kit.box(x,terrainHeight(x,z)+1.7,z,3.4,3.4,1.2,0xa1a28a);}for(let i=0;i<5;i++){const x=-790,z=12+i*5;kit.box(x,terrainHeight(x,z)+1.3,z,1.2,2.6,3.7,0xa1a28a);}
@@ -543,14 +554,14 @@ function streetDetails(scene,kit,data,lampSpots){
   // house footprints and access paths. A second scenery grid grew into homes.
 }
 function createSky(scene){
-  const uniforms={time:{value:0},sun:{value:new T.Vector3(-115,135,72).normalize()},top:{value:new T.Color(0x16222c)},bottom:{value:new T.Color(0x5e4535)},cloudLight:{value:new T.Color(0xb69170)},cloudShade:{value:new T.Color(0x262f37)}};
+  const uniforms={time:{value:0},sun:{value:new T.Vector3(-115,135,72).normalize()},top:{value:new T.Color(0x101928)},bottom:{value:new T.Color(0x486684)},cloudLight:{value:new T.Color(0x96b5d1)},cloudShade:{value:new T.Color(0x23364a)}};
   const material=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms,vertexShader:'varying vec3 vDir; void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`
    varying vec3 vDir;uniform float time;uniform vec3 sun,top,bottom,cloudLight,cloudShade;
    ${skyNoise}
    float fbm5(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*artNoise(p);p=p*2.04+vec2(7.3,-5.1);a*=.5;}return s;}
    void main(){vec3 d=normalize(vDir);float h=pow(max(d.y,0.),.55),s=max(dot(d,sun),0.);
     vec3 c=mix(bottom,top,h);
-    c+=vec3(.11,.10,.08)*pow(s,6.)+vec3(.12,.11,.09)*pow(s,32.);
+    c+=vec3(.09,.13,.18)*pow(s,6.)+vec3(.14,.17,.22)*pow(s,32.);
     vec2 p=d.xz/max(.20,d.y+.26)*1.05+vec2(time*.0012,0.);
     float field=fbm5(p),ridge=fbm5(p*1.9+vec2(3.1,-2.7));
     float coverage=smoothstep(.32,.74,field*.70+ridge*.30)*smoothstep(.00,.16,d.y);
@@ -566,8 +577,11 @@ function createSky(scene){
     float curtain=smoothstep(.35,.74,ridge)*(1.-smoothstep(.02,.38,d.y));
     c=mix(c,vec3(.17,.225,.265),curtain*.37);
     float slit=smoothstep(.005,.075,d.y)*(1.-smoothstep(.10,.245,d.y));
-    c+=vec3(.18,.107,.048)*slit*(1.-smoothstep(.35,.68,field));
-    c=mix(mix(bottom,vec3(.23,.255,.275),.46),c,smoothstep(-.025,.115,d.y));
+    c+=vec3(.10,.17,.25)*slit*(1.-smoothstep(.35,.68,field));
+    c=mix(mix(bottom,vec3(.14,.23,.34),.46),c,smoothstep(-.025,.115,d.y));
+    // A band of silver daylight below the storm shelf.
+    float opening=1.-smoothstep(.055,.55,abs(d.y-.115));
+    c=mix(c,vec3(.54,.65,.74),opening*(.50-.42*coverage));
     gl_FragColor=vec4(c,1.);
    }`});
   const sky=new T.Mesh(new T.SphereGeometry(4200,24,12),material);sky.frustumCulled=false;scene.add(sky);return {sky,uniforms};
@@ -602,7 +616,7 @@ function createStormClouds(scene){
   return {mesh,update(time){mesh.position.x=Math.sin(time*.014)*34;mesh.position.z=Math.cos(time*.011)*22;}};
 }
 function createCoastalRain(scene){
-  const count=1500,base=new T.PlaneGeometry(1,1);base.translate(0,.5,0);
+  const count=5100,base=new T.PlaneGeometry(1,1);base.translate(0,.5,0);
   const geo=new T.InstancedBufferGeometry();geo.index=base.index;geo.attributes.position=base.attributes.position;geo.attributes.uv=base.attributes.uv;
   const off=new Float32Array(count*3),seed=new Float32Array(count),rng=random(409);
   for(let i=0;i<count;i++){off[i*3]=(rng()-.5)*44;off[i*3+1]=rng()*28;off[i*3+2]=(rng()-.5)*44;seed[i]=rng();}
@@ -617,18 +631,18 @@ function createCoastalRain(scene){
      vec3 p=vec3(aOff.x+uTime*1.8,aOff.y-uTime*sp,aOff.z+uTime*.7);
      p=mod(p-cameraPosition,uBox)-uBox*.5+cameraPosition;
      vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
-     vec3 dir=normalize(vec3(.07,-1.,.03));
-     float len=.32+.44*aSeed;
-     vec3 wp=p+right*(position.x*.026)+dir*(position.y*len);
+     vec3 dir=normalize(vec3(.14,-1.,.17));
+     float len=.14+.22*aSeed;
+     vec3 wp=p+right*(position.x*(.012+.011*aSeed))+dir*(position.y*len);
      float d=length(wp.xz-cameraPosition.xz);
      float altFade=1.-smoothstep(45.,85.,cameraPosition.y);
      // Drops centimetres from the lens otherwise fill the frame as bright
      // vertical bars — fade them out inside two metres.
-     float nearFade=smoothstep(.6,2.2,length(wp-cameraPosition));
+     float nearFade=smoothstep(1.35,3.6,length(wp-cameraPosition));
      vA=(1.-smoothstep(10.,22.,d))*(.35+.65*aSeed)*altFade*nearFade;vT=position.y;
      gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
     }`,
-   fragmentShader:`varying float vA;varying float vT;void main(){float head=pow(clamp(vT,0.,1.),1.3);gl_FragColor=vec4(vec3(.55,.64,.70)*(.19*vA*head),1.);}`});
+   fragmentShader:`varying float vA;varying float vT;void main(){float head=pow(clamp(vT,0.,1.),1.3);gl_FragColor=vec4(vec3(.67,.80,.92)*(.23*vA*head),1.);}`});
   const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.renderOrder=6;scene.add(mesh);base.dispose();
   return {mesh,update(t){uniforms.uTime.value=t;}};
 }
@@ -652,7 +666,7 @@ export function updateLampUniforms(lamps,camPos,force=false){
   if(i<sorted.length){
    const l=sorted[i];
    u.x=l.x;u.y=l.y;u.z=l.z;u.w=l.radius;
-   const intensity=15.;
+   const intensity=21.;
    c.x=l.color[0]*intensity;c.y=l.color[1]*intensity;c.z=l.color[2]*intensity;
   }else{
    u.y=-999;c.x=c.y=c.z=0;
@@ -679,7 +693,7 @@ function createLampCones(scene,spots){
      float body=pow(abs(dot(normalize(vN),V)),1.7);
      float yFade=pow(clamp(vH,0.,1.),1.45)*smoothstep(1.,0.76,vH);
      float dFade=1.-smoothstep(55.,135.,distance(cameraPosition,vWorld));
-     float a=body*yFade*dFade*.16;
+     float a=body*yFade*dFade*.23;
      gl_FragColor=vec4(vec3(1.0,.72,.38)*a,1.);
     }`});
   const mesh=new T.InstancedMesh(geo,mat,spots.length);
@@ -813,10 +827,10 @@ function createWater(scene){
   const water=new T.Mesh(new T.PlaneGeometry(8000,8000,200,200),material);water.rotation.x=-Math.PI/2;water.position.y=.2;water.renderOrder=1;scene.add(water);return {water,uniforms};
 }
 export function createWorld(scene,data,{arrivalTreads=false}={}){
-  scene.background=new T.Color(0x3d322b);scene.fog=new T.Fog(0x3d322b,110,900);
+  scene.background=new T.Color(0x486684);scene.fog=new T.Fog(0x486684,95,820);
   const sky=createSky(scene),rain=createCoastalRain(scene),water=createWater(scene),kit=new Kit(scene),lampSpots=[];
-  const hemi=new T.HemisphereLight(0x8e7c6c,0x282622,.86);scene.add(hemi);const lighting={key:1.10,fill:1.0};
-  const sun=new T.DirectionalLight(0xffc18a,1.5);sun.position.set(-700,850,250);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-56,right:56,top:56,bottom:-56,near:24,far:300});sun.shadow.bias=-.00025;sun.shadow.normalBias=.06;sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;scene.add(sun,sun.target);const fill=new T.DirectionalLight(0x767c84,.42);fill.position.set(620,210,-480);scene.add(fill);const sunDir=new T.Vector3(-115,135,72).normalize(),sunRot=new T.Matrix4().lookAt(new T.Vector3(),sunDir.clone().negate(),new T.Vector3(0,1,0)),sunInv=sunRot.clone().invert(),sunPoint=new T.Vector3(),sunTexel=112/1536;let shadowAt=-Infinity,shadowX=NaN,shadowZ=NaN;
+  const hemi=new T.HemisphereLight(0x9ebcd5,0x38363a,.86);scene.add(hemi);const lighting={key:1.10,fill:1.0};
+  const sun=new T.DirectionalLight(0xadcbea,1.5);sun.position.set(-700,850,250);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-56,right:56,top:56,bottom:-56,near:24,far:300});sun.shadow.bias=-.00025;sun.shadow.normalBias=.06;sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;scene.add(sun,sun.target);const fill=new T.DirectionalLight(0x767c84,.42);fill.position.set(620,210,-480);scene.add(fill);const sunDir=new T.Vector3(-115,135,72).normalize(),sunRot=new T.Matrix4().lookAt(new T.Vector3(),sunDir.clone().negate(),new T.Vector3(0,1,0)),sunInv=sunRot.clone().invert(),sunPoint=new T.Vector3(),sunTexel=112/1536;let shadowAt=-Infinity,shadowX=NaN,shadowZ=NaN;
   const terrainMesh=buildTerrain(scene,data.trees);const accessVertices=accessSurface(data.accessPaths,terrainHeight,TERRAIN),accessGeometry=surface(accessVertices),accessUV=[];for(let i=0;i<accessVertices.length;i+=3)accessUV.push(accessVertices[i]/2,accessVertices[i+2]/2);accessGeometry.setAttribute('uv',new T.Float32BufferAttribute(accessUV,2));const accessMesh=new T.Mesh(accessGeometry,new T.MeshStandardMaterial({color:0xb0a17a,map:grain,flatShading:true,roughness:.88,metalness:.02}));accessMesh.receiveShadow=true;scene.add(accessMesh);const wetCityGroup=buildRoads(scene,kit);for(const b of data.buildings){compileBuilding(kit,b,arrivalTreads);compilePieces(kit,cityForecourtPlan(b,groundHeight).pieces);}
   kit.geometries.pine=shorePine();kit.geometries.crown=broadCrown();
   for(const t of data.trees)tree(kit,t.x,t.y,t.z,t.scale,t.kind,t.rotation);
@@ -824,6 +838,31 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   buildBridge(scene,kit);buildLandmarks(scene,kit);compilePieces(kit,civicCraftPlan().pieces);streetDetails(scene,kit,data,lampSpots);authoredDetails(scene,kit,data,sign);placeDetails(scene,kit,data,sign);streetCraft(kit,data);const botany=coastalBotany(kit,data);
   for(const z of [222,196,172])lampSpots.push([1171.95,19.45,z,5.4]);
   lampSpots.push([HOSPITAL_GENERATOR.x,17.85,HOSPITAL_GENERATOR.z-3,3.8]);
+  // Bent-arm lamps along the curb, out of the road and the doorway.
+  for(const x of [587.25,615]){
+    const z=-8.45;
+    kit.add('cylinder',x,16.89,z,.075,5.46,.075,COLORS.metal);
+    kit.add('cylinder',x,14.56,z,.15,.8,.15,COLORS.metal);
+    kit.rod([x,19.44,z],[x,19.44,z+1.78],.055,COLORS.metal);
+    kit.rod([x,18.56,z],[x,19.44,z+1.32],.036,COLORS.metal);
+    kit.add('cylinder',x,19.32,z+1.6,.34,.18,.34,COLORS.metal);
+    kit.box(x,19.2,z+1.6,.39,.10,.39,0xffdb94,0,6);
+    lampSpots.push([x,19.14,z+1.6,5.05,.49]);
+  }
+  const office=data.buildings.find(b=>b.id==='building-79');
+  for(const side of [-1,1]){
+    const x=office.x+side*(office.w/4+.75),width=office.w/2-1.5;
+    kit.box(x,14.46,office.entry.z+.22,width,.60,.12,0x48564e,0,1);
+    kit.box(x,14.79,office.entry.z+.26,width,.09,.20,0x273e3c,0,0);
+    kit.box(office.x+side*1.58,15.45,office.entry.z+.24,.16,2.8,.16,0x33403c,0,0);
+  }
+  const ferry=ferryQueue(scene,true);
+  ferry.set({finalist:true});
+  for(const x of [596,602]){
+    kit.box(x,16.43,-13.92,1.28,.11,.22,0x383533);
+    kit.box(x,16.36,-13.92,1.16,.056,.16,0xffbf72,0,6);
+    lampSpots.push([x,16.34,-13.92,2.28]);
+  }
   createLampCones(scene,lampSpots);
   const lampCones=scene.children.at(-1);
   // R41: additive pool decals retired — the analytic lamp term in the ground
@@ -834,7 +873,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   // ~19-20m up; the pool radius scales with height. Color is the warm sodium
   // amber of the cones, dimmed to a painterly intensity. Lamps are static, so
   // only the nearest-12 selection changes as the camera moves.
-  const lampWorld=lampSpots.map(([x,y,z])=>({x,y,z,radius:32,color:[1.0,.62,.30]}));
+  const lampWorld=lampSpots.map(([x,y,z,,power=1])=>({x,y,z,radius:32,color:[power,.62*power,.30*power]}));
   updateLampUniforms(lampWorld,{x:0,y:0,z:0},true);
   worldLampData.lamps=lampWorld;
   const routes=routeCraft(kit,data);
@@ -869,7 +908,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   const stats=kit.finish();stats.botany=botany;stats.routes=routes;const contactShadows=addContactShadows(scene,data);const movingRoots=new Set([sky.sky,rain.mesh,sun,sun.target,settlement.boat]);for(const root of scene.children)if(!root.isCamera&&!movingRoots.has(root))freezeLocalTransforms(root);const coastalMotion=createCoastalMotion(scene),life=createSettlementLife(scene,data);
   const birds=new T.Group();const birdMat=new T.MeshBasicMaterial({color:0x3e5754});for(let i=0;i<12;i++){const geo=surface([-1,0,0,0,.25,0,0,0,.3,0,.25,0,1,0,0,0,0,.3]);const bird=new T.Mesh(geo,birdMat);bird.userData.phase=i*.52;birds.add(bird);}scene.add(birds);
   const reflHide=[{obj:water.water},{obj:rain.mesh},{obj:lampCones},{obj:lampPools},{obj:birds},{obj:wetCityGroup,cityOnly:true},{obj:terrainMesh,cityOnly:true},{obj:accessMesh,cityOnly:true},...contactShadows.map(obj=>({obj})),...stats.detailRoots.map(obj=>({obj}))].filter(e=>e.obj);
-  const worldObj={stats,sun,hemi,lighting,fill,water:water.uniforms,sky,reflHide,shadowUpdated:false,coastalMotion,life,settlement,update(time,player,day=.68,relays=[],fov=60){updateLampUniforms(null,player);const roomScale=Math.max(1,Math.min(2.4,Math.tan(Math.PI/6)/Math.tan(fov*Math.PI/360)));stats.update(player,roomScale);kit.material.userData.wind.value=time;life.update(time,player);settlement.update(time,player);water.uniforms.time.value=time;sky.uniforms.time.value=time;sky.sky.position.copy(player);rain.update(time);coastalMotion.update(time,relays);const light=.55+.45*Math.max(0,Math.sin(day*Math.PI));sun.intensity=1.42*light*lighting.key;hemi.intensity=(.78+.20*light)*lighting.fill;const sx=Math.round(player.x),sz=Math.round(player.z),sy=groundHeight(sx,sz);sunPoint.set(sx,sy,sz).applyMatrix4(sunInv);sunPoint.x=Math.round(sunPoint.x/sunTexel)*sunTexel;sunPoint.y=Math.round(sunPoint.y/sunTexel)*sunTexel;sunPoint.z=Math.round(sunPoint.z/sunTexel)*sunTexel;sunPoint.applyMatrix4(sunRot);sun.target.position.copy(sunPoint);sun.position.copy(sunPoint).addScaledVector(sunDir,220);sun.target.updateMatrixWorld();// Keep the 1536px shadow pass at 17Hz; lighting and colour still draw every frame.
+  const worldObj={stats,sun,hemi,lighting,fill,water:water.uniforms,sky,reflHide,shadowUpdated:false,coastalMotion,life,settlement,update(time,player,day=.68,relays=[],fov=60){ferry.update(time,player);updateLampUniforms(null,player);const roomScale=Math.max(1,Math.min(2.4,Math.tan(Math.PI/6)/Math.tan(fov*Math.PI/360)));stats.update(player,roomScale);kit.material.userData.wind.value=time;life.update(time,player);settlement.update(time,player);water.uniforms.time.value=time;sky.uniforms.time.value=time;sky.sky.position.copy(player);rain.update(time);coastalMotion.update(time,relays);const light=.55+.45*Math.max(0,Math.sin(day*Math.PI));sun.intensity=1.42*light*lighting.key;hemi.intensity=(.78+.20*light)*lighting.fill;const sx=Math.round(player.x),sz=Math.round(player.z),sy=groundHeight(sx,sz);sunPoint.set(sx,sy,sz).applyMatrix4(sunInv);sunPoint.x=Math.round(sunPoint.x/sunTexel)*sunTexel;sunPoint.y=Math.round(sunPoint.y/sunTexel)*sunTexel;sunPoint.z=Math.round(sunPoint.z/sunTexel)*sunTexel;sunPoint.applyMatrix4(sunRot);sun.target.position.copy(sunPoint);sun.position.copy(sunPoint).addScaledVector(sunDir,220);sun.target.updateMatrixWorld();// Keep the 1536px shadow pass at 17Hz; lighting and colour still draw every frame.
     // Teleports invalidate immediately; the cached map stays world anchored
     // between updates under the fixed sun direction.
     const shadowNow=performance.now();const didShadow=shadowNow-shadowAt>=59||!Number.isFinite(shadowX)||Math.hypot(sx-shadowX,sz-shadowZ)>12;if(didShadow){sun.shadow.needsUpdate=true;shadowAt=shadowNow;shadowX=sx;shadowZ=sz;}worldObj.shadowUpdated=didShadow;for(let i=0;i<birds.children.length;i++){const b=birds.children[i],a=time*.06+i*.52;b.position.set(-490+Math.cos(a)*330,95+Math.sin(a*3)*12,30+Math.sin(a)*230);b.rotation.y=-a;b.scale.y=.6+Math.sin(time*3+i)*.4;}}};

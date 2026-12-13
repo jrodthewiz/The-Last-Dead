@@ -1,6 +1,7 @@
 ﻿import {terrainHeight,groundHeight,SIGNAL_STAIRS,HOSPITAL_GENERATOR,random,roadAt} from './data.js';
 import * as T from '../vendor/three.module.js';
 import {FRONTAGES} from './settlement-plan.js';
+import {boardingCases,caseShell} from './ferry-queue.js';
 import {accessReserved} from './access-plan.js';
 
 function berthFreightCrate(kit,x,z){
@@ -113,12 +114,35 @@ export function authoredDetails(scene,kit,data,sign){
   for(const z of [-4.6,4.6]){kit.box(619.4,15.18,z,.24,.18,.24,0x3a423e,0,0);kit.box(619.4,15.32,z,.22,.22,.22,0xffad42,0,6);}
   for(const [bx,bz] of [[605.5,4.2],[615.2,-4.4],[614.2,5.6]]){kit.box(bx,14.32,bz,1.1,.52,.85,0x6e5f44,0,3);kit.box(bx+.2,14.72,bz,.7,.32,.6,0x4d6055,0,0);}
   for(const gz of [-7.35,7.35])for(const gx of [594,606,618]){kit.box(gx,14.057,gz,.90,.014,.46,0x465250,0,0);for(let s=-1.5;s<=1.5;s+=1)kit.box(gx+s*.19,14.065,gz,.05,.006,.38,0x62706d,0,0);}
-  sign(scene,'EVACUATION · USE NORTH ROAD',619,17.3,0,11,-Math.PI/2,false,true);
+  sign(scene,'EVACUATION · USE NORTH ROAD',619,17.85,0,8.6,-Math.PI/2,false,true);
   kit.box(608,15.3,-6,10,2.1,2.7,0xa6ad91);kit.box(608,14.5,-6,10,.45,2.75,0x496c61);kit.box(608,16.45,-6,10.2,.25,2.85,0x48665c);
   for(let i=0;i<7;i++)for(const z of [-7.38,-4.62])kit.box(604.4+i*1.2,15.9,z,.95,.8,.07,0x3c5753);
   for(const x of [604.5,611.5])for(const z of [-7.3,-4.7]){kit.rod([x,14.55,z-.12],[x,14.55,z+.12],.58,0x3d453b);}
-  kit.box(602.94,15.85,-6,.10,.9,2.1,0x456962);for(const z of [-6.9,-5.1])kit.box(602.88,14.9,z,.14,.25,.35,0xd9c99a);
-  for(let i=0;i<8;i++){kit.box(603+i*1.2,14.16,-10.2,.65,.3,.45,i%3?0x827254:0x627565);}
+  kit.box(602.94,15.85,-6,.10,.9,2.1,0x456962);for(const z of [-6.9,-5.1])kit.box(602.88,14.9,z,.14,.25,.35,0xffdc93,0,6);
+  // Luggage left behind in the boarding line. Keep the shop entrance clear.
+  kit.geometries.caseShell=caseShell();
+  for(const [i,[x,z,yaw]] of boardingCases.entries()){
+    const height=i===1?.24:i%3===1?.56:.32,width=height>.4?.45:.68;
+    const top=14.16+height;
+    kit.add('caseShell',x,14.16+height/2,z,width,height,.41,[0x624338,0x314541,0x816944,0x503b30][i%4],yaw,null,3);
+    for(const side of [-1,1]){
+      const d=side*width*.32;
+      kit.box(x+d*Math.cos(yaw),top-height/2,z-d*Math.sin(yaw),.035,height+.014,.424,0x392d25,yaw,0);
+    }
+    // Brass catches straddle the seam, with paper tags on alternate handles.
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    for(const side of [-1,1]){
+      const d=side*width*.32;
+      kit.box(x+d*c+.217*s,top-.078,z-d*s+.217*c,.064,.064,.018,0xbd9259,yaw,0);
+      kit.box(x+side*.076*c,top+.026,z-side*.076*s,.028,.052,.04,0x96724b,yaw,0);
+    }
+    kit.box(x,top+.054,z,.18,.032,.044,0x302c26,yaw,0);
+    kit.box(x,top-.08,z,width+.008,.012,.417,0x251f1c,yaw,0);
+    if(i%3!==2){
+      const tag=i%2?-.075:.055;
+      kit.box(x+tag*c+.216*s,top-.064-i*.004,z-tag*s+.216*c,.071,.124,.009,0xd9c298,yaw,0);
+    }
+  }
   // Waterfront loading wharf: a horizontal silhouette, dock edge dressing and sheltered alleys.
   for(const z of [170,360]){
     kit.box(1190,14.35,z,28,.7,45,0xa4a58a);
@@ -187,6 +211,7 @@ export function authoredDetails(scene,kit,data,sign){
     const y=b.baseY,front=b.z+b.d/2;
     if(b.district==='oldtown'){
       for(let j=0;j<(FRONTAGES[b.id]?0:3);j++){
+        if(j===1&&b.id==='building-79')continue; // animated travel office canopy
         const x=b.x+(j-1)*(b.w/3.4),width=b.w/3.5,panels=b.enterable?8:1;
         const tilt=new T.Quaternion().setFromEuler(new T.Euler(.18,0,0));
         for(let p=0;p<panels;p++){

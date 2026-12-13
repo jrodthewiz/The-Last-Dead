@@ -16,6 +16,7 @@ test('host processing stamps both shooters and forwards their actual positional 
  run.peer={playerId:'peer',events:[{type:'shot',weapon:4,x:4.5,y:3.5,z:.4},{type:'rifle-charge',weapon:5,x:4.5,y:3.5,z:.4}]};
  const context=vm.createContext({run,session:{role:'host'},lastStep:0,lastHeartbeat:0,netEvents:[],netEventSeq:0,FIREARM_EVENTS,
   BITE_EVENTS:new Set(),VERMIN_LOCAL_EVENTS:new Set(),listenerPose,spatialEvent:e=>eventAudioDetails(e,run),
+  lowTideSave:{save(){}},basementConnection:{surfaceForSave:r=>r},
   horrorPresence:{noteStep(){}},updatePresence(){},updateHorrorAudio(){},renderer:{},ui:{combatEvent(){}},
   audio:{updateListener(){},setAmbiencePreset(){},play:(type,weapon,details)=>played.push({type,weapon,details})}});
  vm.runInContext(source,context);context.processEvents();

@@ -11,6 +11,9 @@ export const planarReflUniforms = {
   uReflMatrix: { value: new T.Matrix4() },
   uReflTime: { value: 0 },
   uReflEnabled: { value: 1 },
+  tInfected: { value: fallbackTex },
+  uInfectedMatrix: { value: new T.Matrix4() },
+  uInfectedVisible: { value: 0 },
 };
 
 const blurVert = /* glsl */ `
@@ -52,6 +55,61 @@ export function reflectionRefreshDue({force=false,dirty=false,exitingWater=false
 }
 
 export function createPlanarReflection(renderer, scene) {
+  // Keep skinned reflections current even when the static district is cached.
+  // Three proxy meshes share the live bones and geometry. No second district
+  // traversal, scene reparenting or additional shadow map.
+  const silhouettes=new T.Scene(),nearby=[],proxies=[];
+  const ink=new T.MeshBasicMaterial({color:0x151d28,side:T.DoubleSide});
+  const live=new T.WebGLRenderTarget(384,216);
+  planarReflUniforms.tInfected.value=live.texture;
+  const clear=new T.Color();
+  function drawInfected(enemies,camera,planeY){
+    planarReflUniforms.uInfectedVisible.value=0;
+    if(planeY<10||!enemies?.length||camera.position.y>24)return;
+    nearby.length=0;
+    for(const e of enemies){
+      if(!e.alive||!e.root.visible||!e.mirrorBody||Math.abs(e.root.position.y-planeY)>.32)continue;
+      const d=e.root.position.distanceToSquared(camera.position);
+      if(d>24*24)continue;
+      let i=0;
+      while(i<nearby.length&&nearby[i].root.position.distanceToSquared(camera.position)<=d)i++;
+      if(i>=3)continue;
+      nearby.splice(i,0,e);
+      if(nearby.length>3)nearby.pop();
+    }
+    if(!nearby.length)return;
+    for(const proxy of proxies)proxy.visible=false;
+    for(let i=0;i<nearby.length;i++){
+      const body=nearby[i].mirrorBody;
+      let proxy=proxies[i];
+      if(!proxy){
+        proxy=new T.SkinnedMesh(body.geometry,ink);
+        proxy.matrixAutoUpdate=false;proxy.matrixWorldAutoUpdate=false;
+        proxy.frustumCulled=false;
+        proxies.push(proxy);silhouettes.add(proxy);
+      }
+      nearby[i].root.updateMatrixWorld(true);
+      body.skeleton.update();
+      proxy.visible=true;
+      proxy.geometry=body.geometry;proxy.skeleton=body.skeleton;
+      proxy.matrixWorld.copy(body.matrixWorld);
+      proxy.bindMatrix.copy(body.bindMatrix);
+      proxy.bindMatrixInverse.copy(body.bindMatrixInverse);
+    }
+    const prior=renderer.getRenderTarget(),alpha=renderer.getClearAlpha();
+    renderer.getClearColor(clear);
+    try{
+      renderer.setClearColor(0,0);
+      renderer.setRenderTarget(live);
+      renderer.clear();
+      renderer.render(silhouettes,mirrorCam);
+      planarReflUniforms.uInfectedMatrix.value.copy(nextMatrix);
+      planarReflUniforms.uInfectedVisible.value=1;
+    }finally{
+      renderer.setRenderTarget(prior);
+      renderer.setClearColor(clear,alpha);
+    }
+  }
   const mirrorCam = new T.PerspectiveCamera(74, 16 / 9, 0.1, 4800);
   const fsCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const fsQuad = new T.Mesh(new T.PlaneGeometry(2, 2), null);
@@ -127,7 +185,7 @@ export function createPlanarReflection(renderer, scene) {
       const s = quality === 'retro' ? 0.25 : 0.30;
       setSize(Math.max(64, size.x), Math.max(64, size.y), s);
     },
-    update(camera, time, hide = [], force = false, allowAuto = true, pressure = 0) {
+    update(camera, time, hide = [], force = false, allowAuto = true, pressure = 0, enemies = []) {
       planarReflUniforms.uReflTime.value = time;
       if (!rt || !camera || !camera.isPerspectiveCamera) return;
       const planeY = camera.position.x > 340 ? 14.05 : 0.2;
@@ -147,7 +205,10 @@ export function createPlanarReflection(renderer, scene) {
       // main view still projects the same world positions into that texture.
       const aspectChanged = !Number.isFinite(lastAspect) || Math.abs(camera.aspect - lastAspect) > 0.0001;
       const shouldRender = reflectionRefreshDue({force,dirty,exitingWater,planeChanged,allowAuto,moved,turned,aspectChanged,now,lastRenderAt,pressure});
-      if (!shouldRender) return;
+      if (!shouldRender && (!enemies.length || planeY<10)){
+        planarReflUniforms.uInfectedVisible.value=0;
+        return;
+      }
 
       camera.updateMatrixWorld(true);
       forward.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
@@ -171,6 +232,8 @@ export function createPlanarReflection(renderer, scene) {
       nextMatrix.copy(BIAS)
         .multiply(mirrorCam.projectionMatrix)
         .multiply(mirrorCam.matrixWorldInverse);
+      drawInfected(enemies,camera,planeY);
+      if(!shouldRender)return;
 
       const prevTarget = renderer.getRenderTarget();
       const prevFace = renderer.getActiveCubeFace();
@@ -229,6 +292,10 @@ export function createPlanarReflection(renderer, scene) {
       lastAspect = camera.aspect;
     },
     dispose() {
+      live.dispose();
+      ink.dispose();
+      planarReflUniforms.tInfected.value=fallbackTex;
+      planarReflUniforms.uInfectedVisible.value=0;
       rt?.dispose();
       blurA?.dispose();
       blurB?.dispose();

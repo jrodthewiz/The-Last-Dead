@@ -569,6 +569,13 @@ if (uEntityParams.z > .01) {
  outgoingLight += directionalLights[0].color * vec3(.84, .90, .92) * eBand * uEntityParams.z * (.25 + .75 * saturate(dot(normal, eL)));
 }
 #endif
+// Cool sky on wet upward-facing folds and the exposed cheekbones.
+float eSkyWrap=smoothstep(-.32,.88,dot(eWN,normalize(vec3(-.48,.79,.35))));
+// A soft key on the face above the collar. Rest-space masks follow the rig.
+float eFace=eIsZombie*smoothstep(1.42,1.61,vEntRestY)*(1.-smoothstep(.10,.23,abs(vEntRestP.x)));
+outgoingLight+=eFace*(vec3(.028,.023,.019)+diffuseColor.rgb*.52)*(.22+.78*eSkyWrap);
+float eWetEdge=pow(1.-saturate(dot(eWN,eVW)),3.);
+outgoingLight+=eIsZombie*eSkyWrap*(diffuseColor.rgb*.55+vec3(.055,.083,.107)*(.13+eWetEdge));
 // R63 directional streetlamp key + warm amber grazing rim: crisp lit-vs-shadow
 // split across faceted trousers & worn leather boots.
 {

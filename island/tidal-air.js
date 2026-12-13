@@ -73,6 +73,11 @@ export async function startTidalAir(context, output) {
   cut.type = 'highpass'; cut.frequency.value = 58; cut.Q.value = -3;
   const pan = context.createStereoPanner();
   air.gain.connect(low); low.connect(cut);
+  // Split the same wind source above the gusts for rain on exposed surfaces.
+  const showers=context.createBiquadFilter(),rain=context.createGain();
+  showers.type='bandpass';showers.frequency.value=3650;showers.Q.value=.79;
+  rain.gain.value=0;
+  air.source.connect(showers);showers.connect(rain);rain.connect(cut);
   iron.gain.connect(pan); pan.connect(cut);
   cut.connect(output);
   let next = 0;
@@ -84,6 +89,7 @@ export async function startTidalAir(context, output) {
     const shore = unit((19 - height) / 16);
     const swell = .5 + .32 * Math.sin(t * .79) + .18 * Math.sin(t * .31);
     const duck = driving ? .36 : 1;
+    rain.gain.setTargetAtTime(duck*(.012+.006*swell)*(1-.91*cover),t,.28);
     // Keep the summed inputs below .08, before the player's volume control.
     air.gain.gain.setTargetAtTime(duck * (.028 + .024 * swell) * (1 - .72 * cover), t, .42);
     low.frequency.setTargetAtTime((440 + 420 * shore + 210 * swell) * (1 - .56 * cover), t, .55);

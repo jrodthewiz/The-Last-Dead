@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {calibrateFootOffsets,groundEnemyFeet} from '../island/actors.js';
+import {AnimationMixer,Box3,Group,Vector3,MeshStandardMaterial} from '../vendor/three.module.js';
+import {GLTFLoader} from '../vendor/loaders/GLTFLoader.js';
+import {bakeBrokenRush} from '../island/chase-pose.js';
+import {ENEMY_ROLES} from '../island/enemy-behavior.js';
+
+for(const [file,role,weight] of [
+  ['afterlife-ash-witness-motion-v07','shambler',1],
+  ['zombie-variants/drowned-dockworker','shambler',.74],
+  ['zombie-variants/fever-runner','runner',.85],
+]){
+  test(`${file} plays a seamless Broken Rush with original travel and timing`,async()=>{
+    const loader=new GLTFLoader().register(()=>({
+      name:'test-materials',loadMaterial:async()=>new MeshStandardMaterial(),
+    }));
+    const bytes=await readFile(new URL('../assets/models/'+file+'.glb',import.meta.url));
+    const asset=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+    const name=ENEMY_ROLES[role].runClip;
+    const baked=bakeBrokenRush(asset,name,weight);
+    const source=asset.animations.find(c=>c.name===name);
+    const clip=baked.animations.find(c=>c.name===name);
+    assert.equal(clip.userData.brokenRush,weight);
+    assert.equal(clip.duration,source.duration);
+    assert.equal(clip.userData.strideMeters,source.userData.strideMeters);
+    assert.equal(baked.animations.filter(c=>!asset.animations.includes(c)).length,1);
+    if(role==='shambler')checkStance(asset,clip);
+    const replaced=clip.tracks.filter(t=>!source.tracks.includes(t));
+    assert.equal(replaced.length,9);
+    for(const track of replaced){
+      assert.match(track.name,/^(neck|Spine|Head|(Left|Right)(ForeArm|Arm|Hand))\.quaternion$/);
+      assert.ok(track.values.every(Number.isFinite));
+      assert.deepEqual(track.values.slice(0,4),track.values.slice(-4));
+      assert.ok(track.values.some((v,i)=>Math.abs(v-track.values[i%4])>.001));
+    }
+    for(const track of source.tracks.filter(t=>/Hips|Leg|Foot|Toe/.test(t.name))){
+      assert.ok(clip.tracks.includes(track));
+    }
+  });
+}
+
+function checkStance(asset,clip){
+  const model=asset.scene,root=new Group();
+  const b=new Box3().setFromObject(model),scale=1.95/(b.max.y-b.min.y);
+  const cal=calibrateFootOffsets(asset,b,scale);
+  model.scale.setScalar(scale);
+  model.position.set(-(b.min.x+b.max.x)*scale/2,-b.min.y*scale,-(b.min.z+b.max.z)*scale/2);
+  root.add(model);
+  const mixer=new AnimationMixer(model),action=mixer.clipAction(clip).play();
+  const footRig={...cal,baseModelY:model.position.y,baseModelZ:model.position.z,
+    lToe:model.getObjectByName('LeftToeBase'),rToe:model.getObjectByName('RightToeBase'),
+    lFoot:model.getObjectByName('LeftFoot'),rFoot:model.getObjectByName('RightFoot')};
+  const enemy={root,model,footRig,action,alive:true,state:'run'};
+  for(const [from,to,toe] of [[.35,.465,footRig.lToe],[.84,.93,footRig.rToe]]){
+    const positions=[];
+    for(let phase=from;phase<=to+.0001;phase+=.005){
+      root.position.z=phase*clip.userData.strideMeters;
+      action.time=phase*clip.duration;
+      mixer.update(0);
+      groundEnemyFeet(enemy,0);
+      positions.push(toe.getWorldPosition(new Vector3()).z);
+    }
+    const slip=Math.max(...positions)-Math.min(...positions);
+    assert.ok(slip<.015,toe.name+' travel in metres '+slip);
+  }
+}

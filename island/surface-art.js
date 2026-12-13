@@ -51,7 +51,7 @@ export function installCoastalFog(){
   float baseAmt = smoothstep(fogNear, fogFar, vFogDepth);
  #endif
  float hb = 0.044;
- float ha = 0.0068;
+ float ha = 0.0102;
  float dy = fdv.y;
  float hterm = abs(dy) > 0.05 ? (1.0 - exp(-hb * dy)) / (hb * dy) : 1.0;
  float hfog = ha * exp(-hb * max(cameraPosition.y, 0.0)) * min(fdist, 550.0) * hterm;
@@ -63,8 +63,8 @@ export function installCoastalFog(){
  // Break the low fog along the coast without adding a transparent layer.
  float bank=sin(dot(vFogWorld.xz,vec2(.037,.024)))+sin(dot(vFogWorld.xz,vec2(.015,-.051)));
  float lowMist=(1.-smoothstep(10.,36.,vFogWorld.y-3.5*bank))*smoothstep(14.,98.,fdist);
- vec3 fc = mix(fogColor,vec3(.41,.445,.47),lowMist*.67);
- fogAmt=mix(fogAmt,1.,(.10+.032*bank)*lowMist);
+ vec3 fc = mix(fogColor,vec3(.36,.49,.62),lowMist*.68);
+ fogAmt=mix(fogAmt,1.,(.17+.041*bank)*lowMist);
  fc = mix(fc, fogColor * vec3(0.76, 0.72, 0.70), smoothstep(0.02, 0.28, max(fdir.y, 0.0)) * 0.55);
  fc += vec3(0.11, 0.068, 0.036) * pow(sunAmt, 4.0) * 0.32;
  gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, fogAmt);
@@ -541,6 +541,20 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    artWorldNormal=nWorld;
    vec3 n=abs(nWorld);
    vec2 uv=n.y>.7?vArtWorld.xz:(n.x>n.z?vArtWorld.zy:vArtWorld.xy);
+   // Water collects below the projecting sills of the travel office.
+   if(vArtRole>.5&&vArtRole<1.5&&nWorld.z>.85&&abs(vArtWorld.z+14.596)<.06&&abs(uv.x-599.)<12.1&&uv.y<17.34){
+     float bay=abs(mod(uv.x-599.+1.728,3.456)-1.728);
+     float streak=(1.-smoothstep(.04,.18,abs(bay-.74)))*(1.-smoothstep(14.92,15.1,uv.y));
+     float damp=1.-smoothstep(14.64,15.38,uv.y+artNoise(uv*vec2(12.,1.5))*.18);
+     diffuseColor.rgb*=1.-.28*damp-.19*streak;
+     if(uv.x>605.35 && uv.x<610.95){
+       vec2 course=uv*vec2(2.22,5.7);
+       course.x+=.5*mod(floor(course.y),2.);
+       vec2 joint=abs(fract(course)-.5);
+       float mortar=smoothstep(.424,.49,max(joint.x,joint.y));
+       diffuseColor.rgb*=mix(vec3(.52,.25,.17)*(.8+.36*artNoise(floor(course))),vec3(.72,.7,.62),mortar);
+     }
+   }
    float yMeters=vArtUv.y*max(vArtMeta.w,.25);
    float fromTop=max(0.,vArtMeta.w-yMeters);
    float topCrevice=n.y<.65?mix(vArtMeta.x,1.,smoothstep(0.,.95,fromTop)):1.;
@@ -759,11 +773,20 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    float artCombineAO=vArtAO*mix(1.,artSemAO,.68);
    vec3 artCosyLift=(vArtMeta.z>.35&&vArtMeta.z<1.2)?vec3(2.80,2.55,2.25):vec3(1.);
    vec3 artOldLift=artInRoom>.5?vec3(2.35,1.80,1.22):(artCottageIn>.5?vec3(1.65,1.55,1.42):artCosyLift);
+   // Orin Travel Office. Keep the rear of the hall cool beyond the ticket desk.
+   if(artInRoom>.5 && abs(vArtWorld.x-599.)<12.3 && vArtWorld.z< -14.5 && vArtWorld.z> -56.8)
+     artOldLift*=mix(.46,.92,smoothstep(-30.,-15.,vArtWorld.z));
    reflectedLight.indirectDiffuse*=artOldLift*mix(1.,artCombineAO,.48);`);
   shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
    totalEmissiveRadiance+=artWinEmissive;
    if(artInRoom>.5){
-    totalEmissiveRadiance+=vec3(.24,.13,.040)*mix(.45,1.,artSemAO);
+    vec3 roomFill=vec3(.24,.13,.040);
+    if(abs(vArtWorld.x-599.)<12.3 && vArtWorld.z< -14.5 && vArtWorld.z> -56.8){
+      vec2 desk=(vArtWorld.xz-vec2(594.5,-25.30))*vec2(.78,.33);
+      roomFill*=.09+.46*smoothstep(-24.,-15.,vArtWorld.z);
+      roomFill+=vec3(.32,.185,.062)*exp(-dot(desk,desk));
+    }
+    totalEmissiveRadiance+=roomFill*mix(.45,1.,artSemAO);
    }else if(artCottageIn>.5){
     float winPool=smoothstep(0.,.35,vArtUv.x)*smoothstep(0.,.35,1.-vArtUv.x);
     totalEmissiveRadiance+=mix(vec3(.028,.026,.024),vec3(.078,.066,.048),winPool)*mix(.5,1.,artSemAO);
@@ -932,11 +955,16 @@ export function createWetCityMaterial(kind='road'){
    vReflUv=uReflMatrix*cityWp;`);
 
   shader.uniforms.uWetSurfaceResponse=wetSurfaceResponse;
+  shader.uniforms.tInfected=planarReflUniforms.tInfected;
+  shader.uniforms.uInfectedMatrix=planarReflUniforms.uInfectedMatrix;
+  shader.uniforms.uInfectedVisible=planarReflUniforms.uInfectedVisible;
   shader.fragmentShader=`uniform sampler2D uCityD,uCityN,uCityA,tRefl,tReflBlur;
 uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
 uniform vec4 uContactCasters[8];uniform int uContactCount;
 uniform vec4 uFootPos[8];uniform vec4 uFootDir[8];uniform int uFootCount;
-uniform float uReflTime,uReflEnabled,uWetSurfaceResponse;
+uniform float uReflTime,uReflEnabled,uWetSurfaceResponse,uInfectedVisible;
+uniform sampler2D tInfected;
+uniform mat4 uInfectedMatrix;
 varying vec3 vWPos;
 varying vec3 vWNorm;
 varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.fragmentShader;
@@ -970,9 +998,10 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    float microH=(pA.g-.5)*.14+(stoneGrain-.5)*.11;
    float tracks=clamp(max(laneNS,laneEW)*(.45+.55*artNoise(warp*.14)),0.,1.);
    float curbNear=(1.-smoothstep(5.4,7.4,min(abs(rx),abs(rz))))*.04;
-   float pField=basin+tracks*.07+curbNear-microH;
+   float wheelGrit=tracks*(stoneGrain-.5)*.17;
+   float pField=basin+tracks*.07+curbNear-microH-wheelGrit;
    wDamp=wUp*smoothstep(.18,.40,pField);
-   wPuddle=wUp*smoothstep(.46,.55,pField);
+   wPuddle=wUp*smoothstep(.465,.605,pField);
    float grainFade=(1.-smoothstep(10.,36.,wDist))*(1.-smoothstep(.08,.30,length(fwidth(wp))));
    float grainMod=mix(1.,.74+stoneGrain*.48-crack*.24,grainFade);
    diffuseColor.rgb*=mix(.82,1.14,wear)*grainMod*(1.-rep*.10)*mix(.72,1.28,pLum);
@@ -1009,7 +1038,7 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    `:''}
    float ripFade=(1.-smoothstep(16.,46.,wDist))*(1.-smoothstep(.08,.28,length(fwidth(wp))));
    rSlope=wetRainSlope(wp,uReflTime)*wPuddle*ripFade*.028;
-   wWorldN=normalize(mix(wWorldN,normalize(vec3(-rSlope.x,1.,-rSlope.y)),wPuddle*.96));
+   wWorldN=normalize(mix(wWorldN,normalize(vec3(-rSlope.x,1.,-rSlope.y)),wPuddle*.93));
    wN=wWorldN;
   `);
 
@@ -1069,7 +1098,7 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
      float hAlign=pow(saturate(dot(rXZ,lXZ)),22.);
      float vAlign=exp(-pow((cReflDir.y-ldir.y)*2.5,2.0));
      vec2 lpLocal=vWPos.xz-lp.xz;
-     float ripVar=.72+.28*artNoise(lpLocal*1.8+vec2(0.,uReflTime*.45));
+     float ripVar=.49+.51*artNoise(lpLocal*1.8+vec2(0.,uReflTime*.45));
      float pudTight=pow(saturate(dot(wN,lh)),95.)*1.45;
      float pudRibbon=hAlign*vAlign*(.38+.62*cFres)*ripVar*1.95;
      cPuddleAmber+=uLampColorInt[li]*min(atten*(pudTight+pudRibbon),2.15)*wPuddle*wUp;
@@ -1087,16 +1116,16 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    float cReflAO=cGround.y;
    if(wUp>.5&&uReflEnabled>.5&&uArtDebug<.5){
     vec2 ruv=vReflUv.xy/max(vReflUv.w,1e-4);
-    vec2 gJit=(wN.xz)*(0.032*wPuddle+0.008);
+    vec2 gJit=(wN.xz)*(0.044*wPuddle+0.008);
     vec2 uvSharp=clamp(ruv+gJit,0.002,0.998);
     vec2 uvBlur=clamp(ruv+gJit*0.45,0.002,0.998);
     vec2 aa=vec2(.0016,.0028);
     vec3 rSharp=(texture2D(tRefl,clamp(uvSharp+vec2(aa.x,aa.y),0.002,0.998)).rgb+texture2D(tRefl,clamp(uvSharp+vec2(-aa.x,aa.y),0.002,0.998)).rgb+texture2D(tRefl,clamp(uvSharp+vec2(aa.x,-aa.y),0.002,0.998)).rgb+texture2D(tRefl,clamp(uvSharp+vec2(-aa.x,-aa.y),0.002,0.998)).rgb)*.25;
     vec3 rBlur=texture2D(tReflBlur,uvBlur).rgb;
     vec3 rCol=mix(rBlur,rSharp,smoothstep(.12,.68,wPuddle)*.88);
-    rCol*=vec3(.88,.84,.82);
+    rCol*=vec3(.91,.96,1.);
     float rPeak=max(max(rCol.r,rCol.g),rCol.b);
-    rCol=rCol/(1.+rPeak*1.10);
+    rCol=rCol/(1.+rPeak*.93);
     vec3 rV=normalize(vViewPosition);
     float NoV=clamp(dot(normal,rV),0.,1.);
     float fres=0.05+0.85*pow(1.-NoV,4.0);
@@ -1106,6 +1135,16 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
     float reflAmt=mix(${isRoad?'mix(.012,.009,uWetSurfaceResponse)':'.012'},${isRoad?'.72':'.54'},wPuddle)*mix(.28,1.,fres)*dFade;
     reflAmt*=cReflAO;
     outgoingLight=outgoingLight*(1.-reflAmt*.50)+rCol*reflAmt;
+    if(uInfectedVisible>.5&&wDist<24.){
+      vec4 projected=uInfectedMatrix*vec4(vWPos,1.);
+      vec2 actorUV=projected.xy/max(projected.w,.001);
+      actorUV+=gJit*.72+rSlope*.085;
+      if(projected.w>0.&&all(greaterThan(actorUV,vec2(0.)))&&all(lessThan(actorUV,vec2(1.)))){
+        vec4 silhouette=texture2D(tInfected,actorUV);
+        float weight=silhouette.a*wPuddle*(.33+.39*fres)*(1.-min(.32,length(rSlope)*4.))*(1.-smoothstep(14.,24.,wDist));
+        outgoingLight=mix(outgoingLight,silhouette.rgb,weight);
+      }
+    }
    }
    outgoingLight*=cContactAO;
    #include <opaque_fragment>

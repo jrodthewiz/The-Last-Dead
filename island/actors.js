@@ -5,6 +5,7 @@ import {stepEnemyImpulse} from './shove.js';
 import {ENEMY_ROLES,hearNoise,canSeePlayer,neighbourField,attackConnects} from './enemy-behavior.js';
 import * as T from '../vendor/three.module.js';
 import {clone} from '../vendor/utils/SkeletonUtils.js';
+import {bakeBrokenRush} from './chase-pose.js';
 import {loadGlb} from '../assets/load-glb.js';
 import {terrainHeight,groundHeight,effectFloorHeight,clamp} from './data.js';
 import {walkableLine,createPathQueue} from './navigation.js';
@@ -27,7 +28,7 @@ function findFootNodes(model){
 // clip (Idle, Shuffle, Chase, Run) once at template load time. Per-clip
 // planted-phase calibration ensures Shuffle/Idle remove hover gaps cleanly to
 // ~0mm while Run/Chase never over-drive rotating ankles into the road.
-function calibrateFootOffsets(asset,bounds,scale){
+export function calibrateFootOffsets(asset,bounds,scale){
   const probe=clone(asset.scene);
   probe.scale.setScalar(scale);
   probe.position.set(-(bounds.min.x+bounds.max.x)*scale/2,-bounds.min.y*scale,-(bounds.min.z+bounds.max.z)*scale/2);
@@ -87,8 +88,34 @@ function calibrateFootOffsets(asset,bounds,scale){
       mixer.update(0);
       samplePose(fArr,tArr);
     }
+    // Measure the chase on the scaled template. Match the toe to the game's
+    // travel per cycle, centering each correction on mid-stance.
+    let plant=null;
+    if(clip.name==='AshWitness_Chase'&&clip.userData?.strideMeters>0){
+      const stride=clip.userData.strideMeters;
+      const sample=(phase,toe)=>{
+        act.time=phase*clip.duration;
+        mixer.update(0);
+        return toe.getWorldPosition(_footB).z+phase*stride;
+      };
+      const left=sample(.4075,nodes.lToe),right=sample(.885,nodes.rToe);
+      plant=new Float32Array(101);
+      for(let i=0;i<=100;i++){
+        // The right foot releases across the loop seam.
+        const phase=i<20?1+i/100:i/100,isLeft=phase<.7;
+        const age=phase-(isLeft?.35:.84);
+        const duration=isLeft?.115:.09;
+        const blend=T.MathUtils.smoothstep(age,-.11,0)*(1-T.MathUtils.smoothstep(age,duration,duration+.16));
+        if(blend>0){
+          const contact=phase-age+clamp(age,0,duration);
+          const delta=(isLeft?left:right)-sample(contact,isLeft?nodes.lToe:nodes.rToe);
+          plant[i]=blend*clamp(delta,-.20,.20);
+        }
+      }
+    }
     act.stop();
     byClip[clip.name]={
+      plant,
       footOff:pickOff(fArr,.09*scale,.26*scale,baseCal.footOff),
       toeOff:pickOff(tArr,.032*scale,.18*scale,baseCal.toeOff),
     };
@@ -103,10 +130,15 @@ export function groundEnemyFeet(e,floorY){
   const rig=e?.footRig;
   if(!rig||!e.root)return;
   e.model.position.y=rig.baseModelY;
+  e.model.position.z=rig.baseModelZ;
   if(!e.alive){e.footState=null;return;}
   const grounded=e.state==='idle'||e.state==='walk'||e.state==='run'||!e.state;
   const clipName=e.action?.getClip?.()?.name;
   const cal=(clipName&&rig.byClip?.[clipName])||rig.fallback;
+  if(cal.plant&&e.state==='run'){
+    const t=100*(e.action.time/e.action.getClip().duration%1),i=Math.floor(t);
+    e.model.position.z+=T.MathUtils.lerp(cal.plant[i],cal.plant[i+1],t-i)*e.action.getEffectiveWeight();
+  }
   e.root.updateMatrixWorld(true);
   rig.lFoot.getWorldPosition(_footA);rig.lToe.getWorldPosition(_footB);
   const lSoleRaw=Math.min(_footB.y-cal.toeOff,_footA.y-cal.footOff);
@@ -151,7 +183,8 @@ export async function loadActors(scene,data,onProgress){
     asset.scene.traverse(o=>{if(o.isSkinnedMesh&&o.boundingBox)o.boundingSphere=o.boundingBox.getBoundingSphere(new T.Sphere());});
     const refScale=(ti===2?1.85:1.95)/(bounds.max.y-bounds.min.y);
     const footCal=calibrateFootOffsets(asset,bounds,refScale);
-    return {asset,bounds,footCal};
+    const chase=ti===2?ENEMY_ROLES.runner.runClip:ENEMY_ROLES.shambler.runClip;
+    return {asset:bakeBrokenRush(asset,chase,[1,.74,.85][ti]),bounds,footCal};
   });
   for(const [index,source] of data.enemies.entries()){
     const role=index%4===2?'runner':'shambler',variant=role==='runner'?2:index%3===1?1:0,{asset,bounds,footCal}=templates[variant],scale=(role==='runner'?1.85:1.95)/(bounds.max.y-bounds.min.y);
@@ -163,8 +196,10 @@ export async function loadActors(scene,data,onProgress){
     root.add(model);sleepHiddenBranch(root);root.position.set(source.x,effectFloorHeight(source.x,source.z,groundHeight(source.x,source.z)),source.z);scene.add(root);
     const mixer=new T.AnimationMixer(model),actions={};for(const clip of asset.animations)actions[clip.name]=mixer.clipAction(clip);
     const footNodes=findFootNodes(model);
-    const footRig=footNodes?{...footNodes,byClip:footCal.byClip,fallback:footCal.fallback,baseModelY}:null;
-    const enemy={...source,role,variant:['ash witness','drowned dockworker','fever runner'][variant],lastKnown:null,sightTimer:0,seesPlayer:false,attackYaw:0,root,model,mixer,actions,footRig,footState:null,state:'',cooldown:0,notice:0,alive:true,home:{x:source.x,z:source.z},hit:0,path:[],navTimer:0,attackTimer:0};setEnemyAction(enemy,'idle');enemy.action.time=(source.phase%1)*enemy.action.getClip().duration;enemies.push(enemy);
+    const footRig=footNodes?{...footNodes,byClip:footCal.byClip,fallback:footCal.fallback,baseModelY,baseModelZ:model.position.z}:null;
+    let mirrorBody=null;
+    model.traverse(o=>{if(o.isSkinnedMesh&&(!mirrorBody||(o.geometry.index?.count??o.geometry.attributes.position.count)>(mirrorBody.geometry.index?.count??mirrorBody.geometry.attributes.position.count)))mirrorBody=o;});
+    const enemy={...source,role,mirrorBody,variant:['ash witness','drowned dockworker','fever runner'][variant],lastKnown:null,sightTimer:0,seesPlayer:false,attackYaw:0,root,model,mixer,actions,footRig,footState:null,state:'',cooldown:0,notice:0,alive:true,home:{x:source.x,z:source.z},hit:0,path:[],navTimer:0,attackTimer:0};setEnemyAction(enemy,'idle');enemy.action.time=(source.phase%1)*enemy.action.getClip().duration;enemies.push(enemy);
   }
   function vehicle(template,x,z,angle,drive=false){
     const model=template.scene.clone(true),box=new T.Box3().setFromObject(model),s=4.8/Math.max(box.max.x-box.min.x,box.max.z-box.min.z);model.scale.setScalar(s);model.position.set(-(box.max.x+box.min.x)*s/2,-box.min.y*s,-(box.max.z+box.min.z)*s/2);
@@ -275,7 +310,7 @@ export class Soundscape {
       buffer.getChannelData(0).set(samples);
       this.buffers.set(name,buffer);
     }
-    const paths={cloth:'atmosphere/cloth-rustle-02.ogg',flesh:'free-gore-v1/blood-spit-02.wav',crimson:'sfx/processed/blood-burst.wav',voice:'sourced/enemies/zombie-moan-03.ogg',ossuary:'sourced/weapons/ossuary-02.ogg',breach:'sourced/weapons/breach-02.ogg',arc:'sfx/processed/arc-lance.wav',reliquary:'sourced/weapons/reliquary-02.ogg',carrion:'sourced/weapons/carrion-sks-02.ogg',mourning:'sourced/weapons/mourning-mosin-01.ogg',bat:'melee/bat-swing-01.ogg',chainsaw:'melee/chainsaw-idle.ogg',cut:'melee/chainsaw-hit.ogg',explosion:'sfx/cc0-dull-explosion.wav',step:'movement/footstep-02.ogg',shot:'sourced/weapons/carrion-sks-01.ogg',hit:'enemy/enemy-death-01.wav',reload:'afterlife/weapon-latch-metal.ogg',collect:'ui/coin-01.mp3'};
+    const paths={cloth:'atmosphere/cloth-rustle-02.ogg',flesh:'free-gore-v1/blood-spit-02.wav',crimson:'sfx/processed/blood-burst.wav',voice:'sourced/enemies/zombie-moan-03.ogg',ossuary:'sourced/weapons/ossuary-02.ogg',breach:'sourced/weapons/breach-02.ogg',arc:'sfx/processed/arc-lance.wav',reliquary:'sourced/weapons/reliquary-02.ogg',carrion:'sourced/weapons/carrion-sks-02.ogg',mourning:'sourced/weapons/mourning-mosin-01.ogg',bat:'melee/bat-swing-01.ogg',chainsaw:'melee/chainsaw-idle.ogg',cut:'melee/chainsaw-hit.ogg',explosion:'sfx/cc0-dull-explosion.wav',step:'movement/footstep-02.ogg',soaked:'movement/footstep-04.ogg',shot:'sourced/weapons/carrion-sks-01.ogg',hit:'enemy/enemy-death-01.wav',reload:'afterlife/weapon-latch-metal.ogg',collect:'ui/coin-01.mp3'};
     Object.assign(paths,{'melee-flesh':'sfx/cc0-splat-hit.wav','bat-contact':'baseline/impact-impactSoft_heavy_000.ogg','blade-contact':'sfx/processed/impact-metal-flesh.wav','hammer-contact':'baseline/impact-impactPunch_heavy_000.ogg','pipe-contact':'baseline/impact-impactMetal_medium_002.ogg'});
     // Decode known local samples without turning a missing optional cue into a
     // gameplay failure. The rifle report below has a synthesized fallback.
@@ -293,6 +328,29 @@ export class Soundscape {
     this.lastReturn=now;
     const rate=({carbine:1,breach:.78,arc:1.32,ossuary:1.14,carrion:1.08,mourning:.89,reliquary:.74})[id]??1;
     this.play(covered?'roof':'coast',covered?.102:.084,rate,++this.step%2?.24:-.24);
+  }
+  infectedSteps(enemies,listener){
+    if(!this.buffers.has('soaked')||this.context.state!=='running')return;
+    let volume=0,pan=0,rate=1;
+    for(const e of enemies){
+      const feet=e.footState;
+      if(!e.alive||!feet||e.state!=='run'||!e.root.visible){e.lastPlant=null;continue;}
+      const mask=(feet.left.lift<.035?1:0)|(feet.right.lift<.035?2:0);
+      const strike=e.lastPlant!=null&&(mask&~e.lastPlant);
+      e.lastPlant=mask;
+      if(!strike)continue;
+      const dx=e.x-listener.x,dz=e.z-listener.z;
+      const distance=Math.hypot(dx,dz,e.root.position.y-listener.y);
+      const level=.19*Math.max(0,1-distance/15)**2;
+      if(level<=volume)continue;
+      volume=level;
+      rate=(e.role==='runner'?1.04:.86)+(strike===1?.04:-.04);
+      pan=(dx*Math.cos(listener.yaw)+dz*Math.sin(listener.yaw))/Math.max(1,distance);
+    }
+    if(volume>.003&&this.context.currentTime-(this.lastPlantTime??-1)>.075){
+      this.lastPlantTime=this.context.currentTime;
+      this.play('soaked',volume,rate,pan);
+    }
   }
   travel({swimming,sprinting,speed},side){
     const effort=clamp(speed/(swimming?2.5:sprinting?9.3:5.2),0,1);
