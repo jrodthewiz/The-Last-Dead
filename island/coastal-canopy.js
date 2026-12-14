@@ -13,6 +13,8 @@ export function shorePine(){
    ao.push(v[3]);
   }
  }
+ // Keep both lower fans facing down, including unusually short windward branches.
+ const underside=(a,b,c)=>(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2])>0?[a,c,b]:[a,b,c];
  for(let tier=0;tier<7;tier++){
   const t=tier/6,angle=2.39996*tier,h=3.65+t*7.84+.19*Math.sin(tier*2.6);
   const radius=(3.32-2.39*t)*(.93+.085*Math.sin(3.1+tier*3.7));
@@ -21,22 +23,22 @@ export function shorePine(){
   const ring=[];
   for(let i=0;i<6;i++){
    const a=angle+i*Math.PI/3+.085*Math.sin(4*i+tier);
-   ring.push(at(a, .65+.12*Math.sin(a*4.7+tier),-.28+.4*Math.cos(3.6*a),.65+.15*t));
+   ring.push(at(a, .69+.19*Math.sin(a*4.7+tier),-.28+.4*Math.cos(3.6*a),.65+.15*t));
    // A windward gap and offset shoulders break the stacked-cone outline.
    const lee=Math.cos(a-.7);
-   const length=1.02+.22*Math.sin(i*7.6+tier*1.8)+.14*lee;
+   const length=1.04+.24*Math.sin(i*7.6+tier*1.8)+.18*lee-.30*(i===(tier*5+2)%6);
    const tip=at(a+.12*lee,length,-.68+.48*Math.sin(7*a+tier*.9),.85+.15*t);
    // A drooping centre shoot and two staggered fans share the same stem.
    // Reverse the lower face on each fan for a readable underside.
    const stem=at(a,.075,1.16,.44);
-   const elbow=at(a,.64,.28+.42*Math.sin(i+tier),.82);
+   const elbow=at(a,.54*length,.11+.32*Math.sin(i+tier),.82);
    const fork=at(a+.05,.47,-.55,.52);
-   const wing=at(a-.35,.71,-.48,.55);
-   const leeTip=at(a+.32,length*.88,-.82+.31*lee,.96);
-   const windTip=at(a-.29,length*.93,-.98-.27*lee,.89);
-   const palm=at(a+.32,.67,-.24,.57);
+   const wing=at(a-.22,length*.74,-.37,.55);
+   const leeTip=at(a+.26,length*(.82+.13*Math.cos(a*4)),-.65+.37*lee,.96);
+   const windTip=at(a-.26,length*(.89+.11*Math.sin(a*5)),-.84-.28*lee,.89);
+   const palm=at(a+.18,.63*length,-.24,.57);
    sprays.push([stem,elbow,wing],[stem,palm,elbow],
-     [fork,windTip,elbow],[fork,elbow,leeTip],
+     underside(fork,windTip,elbow),underside(fork,elbow,leeTip),
      [elbow,tip,wing],[elbow,palm,tip]);
   }
   for(let i=0;i<6;i++){
@@ -62,7 +64,7 @@ export function broadCrown(){
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
   const lobe=1+.21*Math.cos(5*x+2*y)*Math.sin(7*z-3*y)+.16*Math.sin(x*9+y*8)+.09*Math.cos(13*z-7*x);
-  p.setXYZ(i,x*lobe+.23*y,y*lobe*.77-.15*x,z*lobe);
+  p.setXYZ(i,x*lobe+.31*y,y*lobe*.92-.17*x+.09*Math.sin(7*z+4*x),z*lobe);
  }
  g.computeVertexNormals();
  return g;

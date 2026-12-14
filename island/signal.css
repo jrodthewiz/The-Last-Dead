@@ -261,3 +261,49 @@ body:has(#coop-screen:not([hidden]),#overlay:not([hidden])) #title :is(.title-co
  #hud .compass::after{display:none}
  #hud #bearing{top:46px}
 }
+
+/* Westlight — coastal print, fog and warm lamplight */
+:root{--signal:#f2c47c;--frost:#c5dbd4;--paper:#f4efde;--rule:#e9dfbe36;--book:Georgia,"Times New Roman",serif}
+#title{background:linear-gradient(90deg,#081617fa,#0a181cd6 26%,#14232740 65%,transparent),linear-gradient(0deg,#0d1c20 0%,#14282c69 54%,#e1c49b33)}
+#title::before{background:url("./westlight.svg") right bottom / auto min(100vh,83vw) no-repeat}
+#title .title-identity{text-align:left}
+#title h1{font:400 clamp(29px,3.5vw,54px)/1 var(--book);letter-spacing:.16em;text-transform:uppercase;color:var(--paper);max-width:none}
+#title h1 strong{display:block;font:400 clamp(79px,9.7vw,147px)/.92 var(--book);letter-spacing:-.05em;margin-left:-.045em}
+#title .chapter{color:var(--signal);font:600 13px var(--console);letter-spacing:.48em;align-items:center;margin-top:13px;gap:14px}
+#title .chapter i:last-child{display:block;clip-path:none;box-shadow:none;height:1px;width:68px;background:currentColor}
+#title .title-actions button,#pause-actions button{font:400 21px/1.2 var(--book);color:#d8dfd8;padding-left:36px;transition:color .15s,background-color .15s}
+#title .title-actions button::before,#pause-actions button::before{left:4px;width:17px;height:17px;opacity:.72}
+#title .title-actions button:hover,#pause-actions button:hover{background:none;color:#fff}
+#title .title-actions button:focus,#pause-actions button:focus,.overlay-panel button:focus-visible{color:#ffdf9f;background:linear-gradient(90deg,#ebc68020,transparent 85%);box-shadow:inset 2px 0 #eec17c;outline:none}
+#title .title-actions button:focus::before,#pause-actions button:focus::before{mask:none;clip-path:polygon(0 50%,50% 0,100% 50%,50% 100%);width:10px;height:10px;left:13px;opacity:1}
+#title .title-actions #title-fly:focus{color:#ffdf9f}
+#overlay,.overlay{background:linear-gradient(90deg,#091514fc,#0b191afa 24%,#0d1c20a1 56%,#0c191840)}
+.overlay .overlay-panel h2,#map-screen h2,#inspection h2,#backpack .pack-sheet h2,#backpack .pack-detail-copy h3,#map-screen h3{font:400 clamp(31px,3.4vw,54px)/1.06 var(--book);color:var(--paper);letter-spacing:-.025em}
+.overlay-panel .eyebrow::before,#map-screen h2::before,#inspection h2::before,#backpack .pack-sheet h2::before,#hud #objective-kicker::before{display:none}
+#backpack .pack-sheet,#map-screen{background:radial-gradient(ellipse at 18% 10%,#283936,#142524 55%,#0a1618);box-shadow:inset 0 1px #d9bd8261,0 25px 100px #030806a8}
+#backpack .pack-sheet .pack-item{background:radial-gradient(ellipse,#ffffff0d,transparent);border-color:transparent;border-bottom-color:var(--rule)}
+#backpack .pack-sheet .pack-item.selected,#backpack .pack-weapon.selected,#inspection .armory-entry.selected{border-color:var(--signal);box-shadow:inset 0 0 22px #e9bc6314;background:#d6b16f18}
+#backpack .pack-sheet .pack-item b,#backpack .pack-detail-copy .eyebrow,#backpack .pack-capacity,#map-screen aside .eyebrow,#inspection .armory-entry small{color:var(--signal)}
+#backpack .pack-health-track i,#backpack .pack-capacity-track i{background:#aecbbc}
+#hud .objective h2,#hud #location-card h2{font:400 clamp(20px,1.85vw,30px)/1.15 var(--book);color:#fff9ec}
+#hud #location-card h2{font-size:clamp(23px,2.7vw,46px);letter-spacing:.09em}
+#hud #location-card span,#hud #objective-kicker,#hud #target-distance,#hud #bearing-marker,#hud #interaction-action,#hud #ammo-divider,#hud #weapon-status{color:#ffda96}
+#hud #bearing{left:50%;background:radial-gradient(ellipse,#071310a6,transparent 72%)}
+#hud .health:not(.critical),#hud .inventory{background:radial-gradient(ellipse,#061213a6,transparent 75%)}
+#hud #interaction,#hud #toast,#hud .pickup-receipt{background:linear-gradient(100deg,#0b1718fa,#152625ed);border-color:var(--signal)}
+#hud #interaction-name{font:400 19px var(--book);text-transform:none}
+@media(prefers-reduced-motion:no-preference){
+ #hud .bottom-controls{animation:stow-keys 1s ease 8s forwards}
+ #hud .bottom-controls:hover,#hud .bottom-controls:focus-within{animation:none}
+}
+@keyframes stow-keys{to{opacity:0}}
+@media(max-width:700px),(max-height:610px){
+ #title .title-actions button,#pause-actions button{font-size:17px}
+ #title h1{font-size:24px}#title h1 strong{font-size:68px}
+ #title::before{background-size:auto 78vh;background-position:calc(100% + 20vh) bottom;opacity:.79}
+ #title .title-content{margin-inline:0}
+ #title .chapter i:last-child{display:none}
+ #title{background:linear-gradient(90deg,#081617f5,#0a181c9c 52%,transparent),linear-gradient(0deg,#0d1c20,transparent)}
+ #hud .objective h2{font-size:17px}
+ #backpack .pack-detail-copy h3,#backpack .pack-sheet h2,#map-screen h2,#inspection h2{font-size:24px}
+}

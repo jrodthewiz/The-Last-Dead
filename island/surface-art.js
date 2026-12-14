@@ -234,7 +234,9 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  soil=mix(soil,${rgb(0x6d6a3c)},dry*.38);
  soil=mix(soil,${rgb(0x42583f)},smoothstep(.55,.85,artField(land*.017+2.9))*.30);
  soil*=.92+tuft*.14;
- soil*=.94+artNoise(land*.63)*.10;soil*=1.+(artNoise(vec2(land.x*2.6,land.y*.36))-.5)*.10;
+ float meadowFoot=max(length(dFdx(land)),length(dFdy(land)));
+ soil*=mix(.94+artNoise(land*.63)*.10,.99,smoothstep(.32,1.3,meadowFoot));
+ soil*=1.+(artNoise(vec2(land.x*2.6,land.y*.36))-.5)*.10*(1.-smoothstep(.09,.44,meadowFoot));
  // R50/R60 splat feathering: widen slope band + stronger noise warp and add a
  // large-scale muted olive-ochre meadow tint to break up two-tone camo blobs.
  float meadowOchre=smoothstep(.38,.78,artField(land*.024+11.3));
@@ -362,6 +364,22 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  artRough=clamp(artRough+(midPatch-.62)*.20,.18,.99);
  artRough=max(artRough,artAsphalt*mix(.57,.36,pool));
  diffuseColor.rgb*=.92+artDetail.a*.12;
+ // Long coastal banks lose chroma and fine contrast in the sea mist.
+ float seaAir=smoothstep(18.,214.,artDist);
+ float groundLuma=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+ diffuseColor.rgb=mix(diffuseColor.rgb,groundLuma*vec3(.83,.98,1.09),seaAir*.51);
+ // Broken mineral seams on exposed faces with a dark damp lip below.
+ float seamWeight=exposed*(1.-artRoad)*(1.-smoothstep(.035,.16,roadFootprint));
+ if(seamWeight>.01){
+  float strata=fract(vGroundWorld.y*2.3+dot(land,vec2(.32,-.16))+.53*midPatch);
+  float edge=1.-smoothstep(.014,.085,abs(strata-.48));
+  float lip=1.-smoothstep(.025,.115,abs(strata-.57));
+  diffuseColor.rgb*=1.+(.21*edge-.27*lip)*seamWeight;
+ }
+ float grainMask=artAsphalt*(1.-smoothstep(.009,.047,roadFootprint))*(1.-pool*.82);
+ float fleck=smoothstep(.14,.34,aggregate);
+ diffuseColor.rgb+=vec3(.028,.024,.018)*fleck*grainMask;
+ artRough=mix(artRough,.78,grainMask*fleck);
  `);
  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
   normal=normalize((viewMatrix*vec4(artWorldNormal,0.)).xyz);`);
@@ -381,10 +399,10 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
   float pebbles=mix(artNoise(land*1.74+tuft*.45),.5,smoothstep(.16,.50,footprint));
   float hollows=artNoise(land*.79+vec2(heather,tuft)*.54);
   float level=.30*rPuddleN+.41*hollows+.19*pebbles+.10*grit+.068*rut;
-  float film=smoothstep(.47,.605,level+.12*erosion+.063*aggregate);
+  float film=smoothstep(.47,.605,level+.092*erosion+.033*aggregate);
   float gloss=(.045+.955*film)*(.73+.27*pool)*(1.+.51*stone*chipMask)*(.37+.26*rut+.21*tuft)*smoothstep(.04,.96,rw-rd);
   vec3 skyReturn=mix(vec3(.135,.186,.245),vec3(.29,.225,.163),smoothstep(.42,.84,tuft));
-  outgoingLight+=skyReturn*artAsphalt*gloss*(.14+.86*artFres)*artFresFade;
+  outgoingLight+=skyReturn*artAsphalt*gloss*(.12+.77*artFres)*artFresFade;
   // Resolve individual drops only on nearby wet asphalt.
   float rippleMask=artAsphalt*film*(1.-smoothstep(7.,17.,artDist))*(1.-smoothstep(.024,.07,roadFootprint));
   if(rippleMask>.015){
@@ -477,6 +495,10 @@ export function paintArchitecture(material){
       if(uv.y<0.)transformed.xz*=1.-smoothstep(82.,${SPRAY_RANGE.toFixed(1)},treeDistance);
      #endif
      float bend=smoothstep(3.,14.,position.y);
+     // Continuous per-tree windward shear keeps shared branch seams together.
+     float rake=artHashSeed-.5;
+     transformed.xz+=vec2(1.65,-.68)*rake*bend*bend;
+     transformed.y+=.22*sin(position.y*2.1+artHashSeed*25.)*bend;
      transformed.xz+=vec2(.14*gust,.076*lift)*bend;
     }else{
      float rooted=artRole>4.01?max(0.,position.y)*3.:max(0.,position.y+.6);
@@ -653,6 +675,9 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     float fleck = artNoise(vArtWorld.xz*2.8+vArtWorld.y*vec2(1.2,2.3));
     fleck = mix(fleck,canopyLight,.56);
     if(vArtRole>4.01 && vArtRole<4.1){
+     // Soft sky-facing lobes prevent two-sided blades from turning ink black.
+     artWorldNormal=normalize(vec3(artWorldNormal.x*.56,.78+.21*abs(artWorldNormal.y),artWorldNormal.z*.56));
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.175,.072),.32);
      float heads=smoothstep(.72,1.,vArtUv.y);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.65,.27),heads*.44);
     }

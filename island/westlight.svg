@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800">
+<defs>
+ <radialGradient id="halo"><stop stop-color="#fff6bd" stop-opacity=".95"/><stop offset=".23" stop-color="#ffc66d" stop-opacity=".48"/><stop offset="1" stop-color="#ffbe5e" stop-opacity="0"/></radialGradient>
+ <linearGradient id="beam"><stop stop-color="#fff9c9" stop-opacity="0"/><stop offset="1" stop-color="#ffdc97" stop-opacity=".72"/></linearGradient>
+ <path id="fir" d="M0 0l-2-29-28 5 20-18-14 3 16-20-11 5 13-21-8 3 11-21-5 4 9-30 10 33-6-4 11 21-8-3 14 21-12-3 19 23-16-6 18 18-28-6L3 0Z"/>
+ <path id="gull" d="M0 0q10-3 18 3 6-11 21-10-13 2-20 15Q11 1 0 0"/>
+</defs>
+<g fill="#0d1c20">
+ <path fill="url(#beam)" d="M495 217L0 99v193l545-67Z"/>
+ <path d="M0 800v-42l86-28 34-36 70-8 21-36 48-10 35-57 42 1 41-31 81-29 94-9 53 15 23-25 45-2 56-48 71-28v373Z"/>
+ <path fill="#23353a" d="M117 702l74-15 22-36 48-11 35-55 44 1 39-31 100-30-36 33-91 38-41 51-30 13 19-39-14 7-39 38-45 25-33 37Z"/>
+ <path fill="#3e5050" d="M229 659l35-19 32-55 26 3-26 9-15 36ZM352 583l26-28 63-18-35 19Z"/>
+ <use href="#fir" transform="translate(713 508) scale(1.6 1.9)"/><use href="#fir" transform="translate(761 502) scale(-1.3 1.3)"/>
+ <use href="#fir" transform="translate(655 532) scale(.75 1.04)"/><use href="#fir" transform="translate(313 598) scale(-.65 .82)"/>
+ <use href="#fir" transform="translate(287 620) scale(.4 .53)"/>
+ <path d="M431 540l30-278h77l30 278Z"/>
+ <path fill="#978d76" d="M439 532l26-263h22l-8 254Z"/>
+ <path fill="#534c41" d="M487 269h19l8 250-35 4Z"/>
+ <path fill="#402522" d="M455 349l7-59 79 8 6 59Z"/>
+ <path fill="#98452c" d="M458 349l6-59 22 2-1 60Z"/>
+ <path d="M445 244h109l-14 28h-81ZM464 243v-43h70v43Z"/>
+ <path fill="#ffcc72" d="M471 208h54v30h-54Z"/>
+ <path d="M454 201l42-30v-24h4v24l43 30ZM486 203h4v37h-4ZM510 203h4v37h-4Z"/>
+ <path stroke="#11232a" stroke-width="4" fill="none" d="M445 248v-22h110v22m-96-21v20m82-21v22"/>
+ <path d="M463 406v-23l8-1v23ZM370 566v-70l-14-1 54-44 90 7 33 43-15-2v38Z"/>
+ <path fill="#665e51" d="M373 547v-50l38-35 30 37v32Z"/>
+ <path fill="#ffd794" d="M385 516v-16h11v16Zm75-1v-12h22v12Zm4-116v-13h4v13Z"/>
+ <circle fill="url(#halo)" r="123" cx="493" cy="222"/>
+ <circle fill="#fff9cf" r="10" cx="496" cy="222"/>
+ <use href="#gull" transform="translate(220 292) rotate(12)"/><use href="#gull" transform="translate(267 278) scale(.6)"/><use href="#gull" transform="translate(188 314) scale(.5)"/>
+</g></svg>

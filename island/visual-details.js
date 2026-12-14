@@ -37,9 +37,9 @@ export function meadowPatch(){
  const face=(a,b,c)=>points.push(...a,...b,...c,...c,...b,...a);
  for(let i=0;i<56;i++){
   const a=i*2.39996,r=.94*Math.sqrt(i/56),x=Math.cos(a)*r,z=Math.sin(a)*r*.68;
-  const h=(.37+rng()*.43)*(1-.52*r),w=.014+rng()*.019;
+  const h=(.28+rng()*.48)*(1-.57*r),w=.009+rng()*.012;
   const dx=w*Math.cos(i),dz=w*Math.sin(i);
-  const bend=-.24+rng()*.84;
+  const bend=-.16+rng()*.62+.08*Math.sin(4*a);
   const tip=[x+h*bend,h,z+h*(.17-rng()*.61)];
   face([x-dx,-.075,z-dz],[x+dx,-.075,z+dz],tip);
   if(i%6===0){
