@@ -190,6 +190,7 @@ export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  const physical=shader.fragmentShader.includes('roughnessmap_fragment');
  shader.vertexShader='attribute float artSlope;attribute float artLitter;varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;\n'+shader.vertexShader;
  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGround=position;vSlope=artSlope;vLitter=artLitter;vGroundWorld=(modelMatrix*vec4(position,1.)).xyz;vGroundNormal=normalize(mat3(modelMatrix)*normal);');
+ shader.uniforms.uReflTime=planarReflUniforms.uReflTime;
  shader.uniforms.artRoadSegments={value:segments};
  shader.uniforms.artRoadPaint={value:roadPaint};
  shader.uniforms.artRoadCount={value:segments.length};
@@ -208,9 +209,10 @@ export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
 uniform vec4 uContactCasters[8];uniform int uContactCount;
 uniform vec4 uFootPos[8];uniform vec4 uFootDir[8];uniform int uFootCount;
 varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;
+ uniform float uReflTime;
  uniform vec4 artRoadSegments[${segments.length}];
  uniform vec4 artRoadPaint[${segments.length}];
- uniform int artRoadCount;uniform sampler2D uGroundAlbedo,uGroundNormal;\n`+DETAIL_PARS+noise+footContactGLSL+shader.fragmentShader;
+ uniform int artRoadCount;uniform sampler2D uGroundAlbedo,uGroundNormal;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.fragmentShader;
  if(!physical)shader.fragmentShader=shader.fragmentShader.replace('#include <lights_lambert_pars_fragment>',toonLambertChunk);
  if(physical){
   shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -383,6 +385,12 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
   float gloss=(.045+.955*film)*(.73+.27*pool)*(1.+.51*stone*chipMask)*(.37+.26*rut+.21*tuft)*smoothstep(.04,.96,rw-rd);
   vec3 skyReturn=mix(vec3(.135,.186,.245),vec3(.29,.225,.163),smoothstep(.42,.84,tuft));
   outgoingLight+=skyReturn*artAsphalt*gloss*(.14+.86*artFres)*artFresFade;
+  // Resolve individual drops only on nearby wet asphalt.
+  float rippleMask=artAsphalt*film*(1.-smoothstep(7.,17.,artDist))*(1.-smoothstep(.024,.07,roadFootprint));
+  if(rippleMask>.015){
+   vec2 rings=wetRippleLayer(land*1.9,uReflTime*1.05);
+   outgoingLight+=skyReturn*rippleMask*(.28*length(rings)+.14*rings.y);
+  }
   outgoingLight+=vec3(.036,.04,.046)*max(0.,stone)*chipMask;
  {
   vec2 tGround=evalFootGrounding(vGroundWorld,vec2(.84,-.54),artPuddle);

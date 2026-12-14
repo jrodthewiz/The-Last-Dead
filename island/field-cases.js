@@ -4,12 +4,14 @@ import {contactShadow} from './contact-shadow.js';
 // One solid draw per case. Reuse the two colored shells across the island.
 function caseGeometry(medical){
  const positions=[],colors=[],cube=new T.BoxGeometry().toNonIndexed(),p=cube.attributes.position;
- const enamel=medical?0xd2d4ba:0x849277,trim=0x455247,brass=0xffda86;
+ const enamel=medical?0xe1e4da:0x79988f,trim=0x34494b,brass=0xf99c48;
  function block(x,y,z,w,h,d,tint){
   const color=new T.Color(tint);
   for(let i=0;i<p.count;i++){
    positions.push(x+p.getX(i)*w,y+p.getY(i)*h,z+p.getZ(i)*d);
-   colors.push(color.r,color.g,color.b);
+   // Shade the contact edge and leave a thin highlight on upward faces.
+   const shade=(.78+.16*(p.getY(i)+.5)+.12*cube.attributes.normal.getY(i));
+   colors.push(color.r*shade,color.g*shade,color.b*shade);
   }
  }
  block(0,.035,0,.70,.07,.40,trim);
@@ -32,6 +34,11 @@ function caseGeometry(medical){
   }
  }
  block(0,.495,0,.28,.04,.06,0x8c784c);
+ // Reinforcement strips on the short faces stay legible from either side.
+ for(const side of [-1,1]){
+  block(.343*side,.18,0,.014,.048,.28,trim);
+  block(.352*side,.18,0,.009,.02,.12,brass);
+ }
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));

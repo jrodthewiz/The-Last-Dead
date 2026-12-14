@@ -219,3 +219,45 @@ body:has(#coop-screen:not([hidden]),#overlay:not([hidden])) #title :is(.title-co
  #coop-screen .radio-code input{max-width:124px}
  #coop-screen .radio-code{gap:6px}
 }
+
+/* Rotating tick scale, one long mark every fifteen degrees. */
+#hud .compass{width:184px;top:20px}
+#hud .compass::before{
+ content:"";position:absolute;top:23px;left:0;right:0;height:8px;
+ background:repeating-linear-gradient(90deg,#fff 0 1px,transparent 1px 30px) calc(50% + var(--bearing-offset) + 15px) 0 / 30px 8px repeat-x,
+ repeating-linear-gradient(90deg,#e8f0fb 0 1px,transparent 1px 10px) calc(50% + var(--bearing-offset) + 5px) 4px / 10px 4px repeat-x;
+ mask:linear-gradient(90deg,transparent,#000 15% 42%,transparent 48% 52%,#000 58% 85%,transparent)
+}
+#hud .compass::after{content:attr(data-degrees);position:absolute;left:calc(100% + 8px);font:600 13px var(--console);top:1px;color:#ffd1ae;letter-spacing:.5px}
+#hud .compass i{width:9px;height:6px}
+#hud #bearing{top:56px}
+#hud .health.exhausted>span{display:block;position:absolute;bottom:100%;left:0;color:#ffc493;font:600 12px var(--console);letter-spacing:1.4px}
+#hud .health.exhausted #stamina-fill{background:#ffa366}
+#hud .health.critical{color:#ffe3d6;background:linear-gradient(90deg,#480f17df,transparent)}
+#hud .health.critical::before{color:#ff8274}
+#hud #weapon-status:empty{display:none}
+#hud #interaction.no-icon{padding-left:16px}
+#hud #interaction.is-full{border-color:#9cb2bf}
+#hud #interaction.is-full #interaction-action{color:#c5d2da}
+#hud #interaction.is-working{border-color:var(--frost)}
+#hud #interaction.is-working kbd{min-width:56px;font-variant-numeric:tabular-nums}
+#hud #interaction-progress{height:3px;background:#ff9758;box-shadow:0 0 8px #ffa56966}
+#hud .pickup-receipt{background:linear-gradient(90deg,#081421ed 74%,#08142195);border-left:2px solid #ff9553;box-shadow:none}
+#hud .pickup-receipt :is(strong,b){font:600 16px var(--console);color:#f3f7fa}
+#hud .pickup-receipt b{color:#ffab79}
+#hud .pickup-receipt small{color:#aac7dc}
+#backpack :is(.pack-illustration,.pack-item) svg{filter:drop-shadow(0 6px 4px #030a135e)}
+#backpack .pack-item.is-empty svg{opacity:.65}
+#backpack .pack-item.selected svg{opacity:1}
+@media(prefers-reduced-motion:no-preference){
+ #hud #interaction:not([hidden]),#hud .pickup-receipt{animation:recover-item .15s ease-out both}
+ #backpack .pack-item svg{transition:transform .14s ease-out}
+ #backpack .pack-item.selected svg{transform:translateY(-3px) scale(1.06)}
+ #hud #health-fill{transition:width .16s ease-out}
+}
+@keyframes recover-item{from{opacity:.1;translate:0 5px}to{opacity:1;translate:0 0}}
+@media(max-width:740px),(max-height:500px){
+ #hud .compass{top:12px;width:128px}
+ #hud .compass::after{display:none}
+ #hud #bearing{top:46px}
+}
