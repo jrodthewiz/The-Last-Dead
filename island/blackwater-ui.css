@@ -1,0 +1,164 @@
+/* Blackwater: ferry tickets, paper charts and maritime instruments. */
+:root {
+  --deep:#18120b; --snow:#fef3cf; --lamp:#ffb43e; --stamp:#923909;
+  --sheet:#f3e5c1; --ink:#292524; --dial:#ffd270;
+  --face:Georgia,serif; --copy:"Segoe UI",Arial,sans-serif; --print:"Courier New",monospace;
+  --pitch:3px; --cap:110px;
+  --signal:var(--lamp); --paper:var(--snow); --console:var(--copy); --body:var(--copy);
+  --book:var(--face); --frost:var(--dial); --rule:color-mix(in srgb,var(--snow) 24%,transparent);
+  --wash:color-mix(in srgb,var(--deep) 92%,transparent);
+  --faint:color-mix(in srgb,var(--lamp) 13%,transparent);
+  --stock:repeating-linear-gradient(3deg,#48230506 0 1px,transparent 1px 4px),linear-gradient(110deg,#fff5,transparent 60%),var(--sheet);
+  --ticks:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 7px);
+}
+#title, #overlay, #coop-screen {
+  background:linear-gradient(90deg,var(--deep),var(--wash) 21%,transparent 78%),linear-gradient(0deg,var(--deep),transparent 42%);
+}
+#title h1,#title h1 strong {--face:"Times New Roman",Georgia,serif}
+#title h1 {font:400 clamp(26px,3vw,46px)/1 var(--face);letter-spacing:.13em}
+#title h1 strong {font:400 clamp(76px,9vw,var(--cap))/.96 var(--face);letter-spacing:-.04em}
+#title .chapter {letter-spacing:.45em;color:var(--lamp);font:700 13px var(--print)}
+#title .title-actions button,#pause-actions button {
+  font:600 18px/1.2 var(--copy); color:var(--snow);letter-spacing:1px;
+  padding-inline:19px;min-height:42px;
+}
+#title .title-actions button::before,#pause-actions button::before {display:none}
+.overlay-panel button:focus-visible {
+  color:var(--lamp);outline:none;box-shadow:none;
+  background:linear-gradient(var(--lamp),var(--lamp)) left top / 12px 2px no-repeat,
+    linear-gradient(var(--lamp),var(--lamp)) left bottom / 12px 2px no-repeat,
+    linear-gradient(var(--lamp),var(--lamp)) left / 2px 100% no-repeat,
+    linear-gradient(90deg,var(--faint),transparent);
+}
+#title .title-actions #title-fly:is(:focus,:hover) {color:var(--deep)}
+#title .title-actions #title-fly span,#pause-actions button span {font-family:var(--print)}
+#title .title-footer {color:var(--snow)}
+#title .chapter i:last-child {background:var(--ticks);height:6px}
+#title::before {filter:sepia(.38) saturate(1.65)}
+#title .chapter {border-block:1px dashed var(--lamp);padding-block:8px}
+#title .title-actions button:is(:focus,:hover),#pause-actions button:is(:focus,:hover) {
+  background:var(--lamp);color:var(--deep);box-shadow:none;clip-path:polygon(0 0,100% 0,100% 41%,98.5% 50%,100% 59%,100% 100%,0 100%,0 59%,1.5% 50%,0 41%);
+}
+@media(min-width:820px) {
+  :is(#title,#overlay) {background:linear-gradient(270deg,var(--deep),var(--wash) 22%,transparent 76%)}
+  #title::before {transform:scaleX(-1)}
+  #title .title-content,#overlay .overlay-panel {margin-left:auto}
+  #overlay {padding-right:6vw}
+  #title .title-identity {text-align:right}
+  #title .chapter {justify-content:flex-end}
+  #title .title-actions button {flex-direction:row-reverse;text-align:right}
+  #title .title-footer {left:auto;right:5vw}
+}
+/* Cool HUD and equipment indicators against bright sky and fog. */
+#hud,#inspection {
+  --deep:#0b1622; --snow:#edf6ff; --lamp:#7dd3fc; --dial:#afe7ff;
+  --wash:#081623eb; --signal:var(--lamp); --faint:#62cef921;
+  --copy:Calibri,"Segoe UI",sans-serif;
+}
+#hud #bearing {background:linear-gradient(90deg,transparent,#06111fe8 10% 90%,transparent)}
+#hud .health:not(.critical),#hud .inventory {background:radial-gradient(ellipse,#06111fe0 28%,transparent 78%)}
+#hud .health.critical {--lamp:#ff7777}
+#hud #objective-detail,#hud #weapon-status,#hud #bearing {font-weight:600}
+#hud #objective-detail {font-size:15px}
+#hud #bearing,#hud #weapon-status,#hud .bottom-controls {font-size:14px}
+#hud .health #medical,#hud #weapon-name {font-size:13px}
+#hud .bottom-controls {padding:5px 12px;background:#07131ecd}
+#hud[data-guidance="compact"] :is(.bottom-controls,#objective-detail,#objective-kicker,.relay-dots) {display:none}
+#hud[data-guidance="always"] .bottom-controls {animation:none}
+#hud[data-guidance="always"] #objective-detail {display:block}
+#settings :is(label,output,.settings-note) {color:var(--snow)}
+#settings select {background:var(--deep);color:var(--snow);border:1px solid var(--rule)}
+#settings summary {color:var(--lamp)}
+#settings select:focus-visible,#settings input:focus-visible,#settings summary:focus-visible {outline:2px solid var(--lamp);outline-offset:3px}
+@media(max-width:700px){
+  #hud #objective-detail,#hud #bearing,#hud #weapon-status,#hud #weapon-name,#hud .health #medical {font-size:12px}
+}
+#hud .objective {background:linear-gradient(90deg,var(--wash) 66%,transparent);padding:8px 24px 8px 12px;border-left:2px solid var(--lamp)}
+#hud .objective h2 {font:600 19px/1.15 var(--copy);color:var(--snow)}
+#hud #location-card h2 {font:400 clamp(18px,2vw,29px)/1.2 var(--face);letter-spacing:var(--pitch)}
+#hud #location-card span,#hud #objective-kicker,#hud #bearing-marker,#hud #target-distance,#hud #interaction-action,#hud #ammo-divider,#hud #weapon-status,#hud .compass::after,#hud #reserve {color:var(--dial)}
+#hud :is(#toast,.pickup-receipt,#interaction) {background:var(--wash);border-left:2px solid var(--lamp);color:var(--snow)}
+#hud #interaction-name {font:600 17px var(--copy)}
+#hud #stamina-fill {background:var(--lamp)}
+#hud .health:not(.critical) #health-fill {background:var(--snow)}
+#hud .inventory strong,#hud #health-number {font-family:var(--copy);font-variant-numeric:tabular-nums}
+#hud #touch-actions button:not(:disabled),#hud :is(#mobile-map,#mobile-pack,#mobile-pause) {background:var(--wash);color:var(--snow);border-color:var(--dial)}
+#hud #touch-actions button[data-touch=fire]:not(:disabled) {color:var(--deep);background:var(--lamp)}
+#hud .health.critical {border-left:3px solid #ef4444}
+/* Field documents */
+#map-screen,#record-screen .overlay-panel,#backpack:not(.is-looting) #pack-detail {
+  background:var(--stock);color:var(--ink);text-shadow:none;--rule:color-mix(in srgb,var(--ink) 25%,transparent);
+  --signal:var(--stamp);--paper:var(--ink);--muted:var(--ink);color-scheme:light;
+}
+#map-screen :is(h2,h3,li,p,button,span,small,.map-legend,.map-navigation),#record-screen .overlay-panel :is(h2,p,button),
+#backpack:not(.is-looting) #pack-detail :is(h3,strong,span,p,small,b,em,button:disabled) {color:var(--ink);text-shadow:none}
+#map-screen :is(.map-legend,.map-navigation,#journal-excerpt),#map-screen #journal-records button,#record-screen button {
+  background:transparent;color:var(--ink);border-color:var(--rule)
+}
+#map-screen #journal-records button:is(:hover,:focus-visible),#record-screen button:is(:hover,:focus-visible) {background:var(--ink);color:var(--sheet)}
+#map-screen .map-navigation {border-top:2px solid var(--ink)}
+#map-screen .map-paper {background:var(--sheet);border:1px solid var(--ink)}
+#map-screen #field-map {filter:sepia(.66) contrast(1.14)}
+#map-screen aside .eyebrow,#record-screen .overlay-panel .eyebrow,#backpack:not(.is-looting) #pack-detail .eyebrow {font:700 12px var(--print);color:var(--stamp)}
+#map-screen h2,#map-screen h3,#record-screen .overlay-panel h2,#backpack .pack-sheet h2,#inspection h2 {font:400 clamp(25px,2.8vw,42px)/1.1 var(--face)}
+#map-screen h3 {font-size:clamp(21px,2vw,29px)}
+#map-screen :is(header,aside),#record-screen .overlay-panel {border-color:var(--ink)}
+#map-screen header {border-bottom:3px double var(--ink)}
+#map-screen :is(.map-legend,#map-bearing),#record-screen #record-reward {font-family:var(--print)}
+#record-screen {background:linear-gradient(90deg,#02070dbf,transparent)}
+#record-screen .overlay-panel {width:min(505px,89vw);padding:clamp(18px,3vw,42px);outline:1px solid var(--rule);outline-offset:-10px;box-shadow:0 16px 56px #0005}
+#record-screen #record-text {font:400 18px/1.5 Georgia,serif}
+#record-screen #record-reward {border-block:1px dashed var(--stamp);padding-block:12px}
+#record-screen #record-service:not(:disabled),#backpack #pack-detail button:not(:disabled) {background:var(--ink);color:var(--sheet)}
+#map-screen kbd,#record-screen kbd,#backpack #pack-detail kbd {background:var(--sheet);color:var(--ink);border-color:var(--ink)}
+#backpack .pack-sheet,.icons {background:var(--deep);color:var(--snow);box-shadow:0 15px 70px #0008}
+#backpack .pack-sheet {
+  background:linear-gradient(#8fd0ff09 1px,transparent 1px) 0 0 / 30px 30px,linear-gradient(90deg,#8fd0ff09 1px,transparent 1px) 0 0 / 30px 30px,var(--deep)
+}
+#backpack:not(.is-looting) #pack-detail {padding:12px 16px;outline:1px solid var(--rule);outline-offset:-6px;overflow:auto}
+#backpack:not(.is-looting) #pack-detail .pack-illustration {height:clamp(70px,13vh,124px);flex-shrink:1}
+#backpack:not(.is-looting) #pack-detail h3 {font:400 clamp(21px,2.2vw,32px)/1.12 var(--face)}
+#backpack #pack-detail .pack-health-track {background:#0002}
+#backpack #pack-detail .pack-health-track i {background:var(--ink)}
+#backpack.is-looting #pack-detail {--ink:var(--lamp);--sheet:var(--deep);--stamp:var(--dial)}
+#backpack .pack-sheet :is(.pack-item,.pack-weapon,.loot-item),#inspection .armory-entry {background:#ffffff08;border:1px solid var(--rule);color:var(--snow)}
+#backpack .pack-sheet :is(.pack-item,.pack-weapon,.loot-item):is(.selected,:hover,:focus-visible),#inspection .armory-entry.selected {
+  background:var(--faint);border-color:var(--lamp);box-shadow:inset 3px 0 var(--lamp);color:var(--snow)
+}
+#backpack .pack-sheet :is(.pack-item b,.pack-ammunition,.pack-capacity),#inspection .armory-entry small {color:var(--lamp)}
+#backpack .pack-tabs button[aria-pressed=true] {color:var(--lamp);border-color:var(--lamp)}
+#backpack:not(.is-looting) #pack-detail {border-left:5px dotted var(--deep);outline:none}
+/* Radio and equipment */
+#coop-screen .radio-panel,#inspection aside,#flight-panel {
+  color:var(--snow);background:repeating-linear-gradient(0deg,#0001 0 1px,transparent 1px 4px),var(--wash);
+  border:1px solid var(--rule);border-top:3px solid var(--dial);box-shadow:0 18px 60px #0006;
+}
+#coop-screen .radio-panel {width:min(490px,92vw);padding:clamp(12px,2vw,26px)}
+#coop-screen .radio-panel::before {content:"";display:block;width:100%;height:8px;color:var(--dial);background:var(--ticks);margin-bottom:12px}
+#coop-screen .radio-panel :is(h2,h3,p,li,label,button),#inspection .armory-entry :is(b,em),#flight-panel :is(label,p) {color:var(--snow)}
+#coop-screen .radio-panel :is(.eyebrow,#coop-channel,#coop-message),#coop-status,#inspection aside .eyebrow {font-family:var(--print);color:var(--dial)}
+#coop-screen .radio-panel :is(input,.radio-room) {background:color-mix(in srgb,var(--deep) 90%,var(--dial));color:var(--snow);border:1px solid var(--rule);font-family:var(--print)}
+#coop-screen .radio-panel :is(#coop-host,#coop-start,#coop-join):not(:disabled) {background:var(--dial);color:var(--deep)}
+#coop-screen .radio-panel button:focus-visible,#inspection button:focus-visible,#backpack button:focus-visible {outline:2px solid var(--dial);outline-offset:-2px}
+#inspection aside {scrollbar-color:var(--dial) var(--deep);scrollbar-width:thin}
+#inspection {background:linear-gradient(90deg,var(--wash),transparent 65%)}
+@media(max-height:650px),(max-width:700px) {
+  #title h1 {font-size:23px} #title h1 strong {font-size:66px}
+  #title .title-actions button,#pause-actions button {font-size:16px;min-height:36px}
+  #hud .objective {padding:5px 6px} #hud .objective h2 {font-size:16px}
+  #backpack:not(.is-looting) #pack-detail {padding:8px 11px}
+  #record-screen #record-text {font-size:16px}
+  #coop-screen .radio-panel::before {display:none}
+}
+
+#coop-screen .radio-panel input:focus-visible {outline:2px solid var(--dial);outline-offset:2px}
+#coop-screen .radio-panel input::placeholder {color:var(--snow);opacity:.7}
+#map-screen button:focus-visible::before {color:var(--stamp)}
+@media(min-width:820px) {
+  #title .title-actions #title-fly {flex-direction:row-reverse}
+}
+@media(max-width:700px) {
+  #overlay {background:linear-gradient(100deg,var(--deep),var(--wash))}
+  #title .title-actions {max-width:230px}
+  #title .chapter {max-width:196px}
+}

@@ -53,8 +53,8 @@ function setLoading(text,progress=0){const label=$('loading'),meter=$('loading-m
 const params=new URLSearchParams(location.search),debug=params.has('debug');
 const lightingReviewMode=debug&&params.has('lighting-review');
 let state=freshState(),mode='loading',hasRun=false,settingsFrom='title',pin=null,vehicle=null,photo=null,actors=null,world=null,scene,camera,renderer;
-let settings={sensitivity:1,volume:.45,quality:'balanced',motion:!matchMedia('(prefers-reduced-motion: reduce)').matches};
-try{const s=JSON.parse(localStorage.getItem('blackwater-settings'));if(s){settings.sensitivity=clamp(Number(s.sensitivity)||1,.5,3);settings.volume=Number.isFinite(s.volume)?clamp(s.volume,0,1):.45;settings.quality=s.quality==='retro'&&s.pictureRevision!==4?'balanced':['retro','balanced','native'].includes(s.quality)?s.quality:settings.quality;settings.motion=typeof s.motion==='boolean'?s.motion:settings.motion;}}catch{}
+let settings={sensitivity:1,volume:.45,quality:'balanced',guidance:'auto',motion:!matchMedia('(prefers-reduced-motion: reduce)').matches};
+try{const s=JSON.parse(localStorage.getItem('blackwater-settings'));if(s){settings.sensitivity=clamp(Number(s.sensitivity)||1,.5,3);settings.volume=Number.isFinite(s.volume)?clamp(s.volume,0,1):.45;settings.quality=s.quality==='retro'&&s.pictureRevision!==4?'balanced':['retro','balanced','native'].includes(s.quality)?s.quality:settings.quality;if(['auto','always','compact'].includes(s.guidance))settings.guidance=s.guidance;settings.motion=typeof s.motion==='boolean'?s.motion:settings.motion;}}catch{}
 const keys=new Set(),sound=new Soundscape(),input={forward:0,strafe:0,jump:false,sprint:false},stick={forward:0,strafe:0};
 let firing=false,aiming=false,recoil=0,aim=0,reload=0,shotCooldown=0,hitTimer=0,damageTimer=0,contactSoundTimer=0,toastTimer=0,locationTimer=0,lastRegion='',autosave=0,interaction=null,restore=null,moving=false,toastReason=null,toastWeapon=null;
 let frameTime=performance.now(),elapsed=0,uiElapsed=0,rifle,data,grid,supplyVisuals=[],stationVisuals=[],campVisuals=[],map,saveNotice='';
@@ -307,8 +307,8 @@ function updateHUD(){
   const region=regionAt(state.x,state.z);if(region!==lastRegion){lastRegion=region;$('location-card').querySelector('h2').textContent=region;$('location-card').classList.add('show');locationTimer=4;}
 }
 function resize(){if(!renderer)return;const h=settings.quality==='retro'?480:settings.quality==='balanced'?(touch?720:900):innerHeight*devicePixelRatio;const ratio=Math.min(settings.quality==='native'?Math.min(devicePixelRatio,2):1,h/innerHeight);renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight,false);presentation?.resize(settings.quality);planarRefl?.resize(settings.quality);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
-function settingReadouts(){$('sensitivity-value').textContent=settings.sensitivity.toFixed(1)+'×';$('volume-value').textContent=Math.round(settings.volume*100)+'%';}
-function applySettings(){settings.sensitivity=Number($('sensitivity').value);settings.volume=Number($('volume').value);settings.quality=$('quality').value;settings.motion=$('motion').checked;settingReadouts();sound.setVolume(settings.volume);resize();try{localStorage.setItem('blackwater-settings',JSON.stringify({...settings,pictureRevision:4}));}catch{}}
+function settingReadouts(){$('hud').dataset.guidance=settings.guidance;$('sensitivity-value').textContent=settings.sensitivity.toFixed(1)+'×';$('volume-value').textContent=Math.round(settings.volume*100)+'%';}
+function applySettings(){settings.sensitivity=Number($('sensitivity').value);settings.volume=Number($('volume').value);settings.quality=$('quality').value;settings.guidance=$('guidance').value;settings.motion=$('motion').checked;settingReadouts();sound.setVolume(settings.volume);resize();try{localStorage.setItem('blackwater-settings',JSON.stringify({...settings,pictureRevision:4}));}catch{}}
 function togglePhoto(){if(coop?.playing){notify('Free camera is available outside co-op expeditions.');return;}if(mode==='photo'){photo=null;mode='playing';$('photo-hint').hidden=true;$('hud').hidden=false;lock();return;}if(mode!=='playing')return;photo={position:camera.position.clone(),yaw:state.yaw,pitch:state.pitch};mode='photo';$('hud').hidden=true;$('photo-hint').hidden=false;resetInput();}
 const reflectionHideItems=[];
 function collectReflectionHide(){
@@ -480,7 +480,7 @@ function bindControls(){
 
   $('begin').onclick=()=>begin(false);$('continue').onclick=()=>begin(true);$('title-settings').onclick=()=>showSettings('title');$('resume').onclick=resume;$('pause-map').onclick=openMap;$('pause-settings').onclick=()=>showSettings('pause');$('save-quit').onclick=returnTitle;$('retry').onclick=retry;$('keep-exploring').onclick=resume;$('settings-back').onclick=()=>{if(settingsFrom==='title'){returnTitle();focusControl('title-settings');}else{showOverlay('pause');focusControl('pause-settings');}};$('close-map').onclick=openMap;$('mobile-map').onclick=openMap;$('clear-pin').onclick=()=>{setMapPin(null);focusControl('close-map');};
   document.querySelector('.title-actions').addEventListener('pointermove',e=>{const button=e.target.closest('button');if(e.pointerType==='mouse'&&button&&!button.disabled&&button!==document.activeElement)button.focus({preventScroll:true});});
-  for(const k of ['sensitivity','volume','quality']){$(k).value=settings[k];$(k).oninput=applySettings;}$('motion').checked=settings.motion;$('motion').onchange=applySettings;settingReadouts();
+  for(const k of ['sensitivity','volume','quality','guidance']){$(k).value=settings[k];$(k).oninput=applySettings;}$('motion').checked=settings.motion;$('motion').onchange=applySettings;settingReadouts();
   window.addEventListener('resize',resize);window.addEventListener('contextmenu',e=>e.preventDefault());window.addEventListener('blur',()=>{resetInput();if(mode==='playing')showOverlay('pause');});document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='playing')showOverlay('pause');});
   document.addEventListener('pointerlockchange',()=>{
     // A request made while closing the map can finish after Pause opened.

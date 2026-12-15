@@ -133,6 +133,9 @@ export class FieldMap {
     const candidates=[
       [x+w/2+gap,y-h/2],[x-w/2-gap,y-h/2],
       [x,y-h-gap],[x,y+gap],
+      // In a dense group of landmarks, look above and beside the marker.
+      [x+w/2,y-h-gap],[x-w/2,y-h-gap],[x,y-h-gap-48],
+      [x+w/2,y+gap],[x-w/2,y+gap],[x,y+gap+48],
     ].map(([cx,top])=>[
       Math.max(8,Math.min(this.canvas.width-w-8,cx-w/2)),
       Math.max(8,Math.min(this.canvas.height-h-8,top)),
