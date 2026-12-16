@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.js';
 import {random} from './data.js';
-import {SPRAY_RANGE} from './coastal-canopy.js';
+import {SPRAY_RANGE,pineProfile} from './coastal-canopy.js';
 
 // One reusable mesh per species. Positions are local to the existing tree,
 // crown or fern, so the art layer never adds collision or placement state.
@@ -46,7 +46,7 @@ export function sprayGeometry(shape,distant=false){
   const {seed,count:fullCount}=species[shape],rng=random(seed);
   // Stagger distant boughs around the full circumference. A regular subset
   // of the near needles left holes when several selected sprays faced away.
-  const farPine=distant&&shape==='pine',count=farPine?32:fullCount;
+  const farPine=distant&&shape==='pine',count=farPine?40:fullCount;
   const slots=Array.from({length:count},(_,i)=>i);
   for(let i=count-1;i>0;i--){
     const j=Math.floor(rng()*(i+1));
@@ -71,7 +71,7 @@ export function sprayGeometry(shape,distant=false){
     const side=new T.Vector3(-radial.z,0,radial.x);
     const up=new T.Vector3(0,1,0);
     if(shape==='pine'){
-      const height=13*(.27+.69*t),length=(3.25-2.63*t)*(1+.201*(2*rng()-1));
+      const height=13*(.27+.73*t),length=(3.25-2.63*t)*(1+.201*(2*rng()-1));
       const root=new T.Vector3(.34*T.MathUtils.smoothstep(height,2,6.8),height,0);
       const tip=root.clone().addScaledVector(radial,length*1.18).addScaledVector(up,.76*t-.93+rng()*.88);
       const width=.73+length*.59;
@@ -79,7 +79,7 @@ export function sprayGeometry(shape,distant=false){
         // Tilt alternating fans into view even from the valley floor.
         side.applyAxisAngle(radial,(i%2?1:-1)*(.67+rng()*.61));
         tip.y+=.58*(t-.46);
-        spray(root,tip,side.multiplyScalar(width*1.30),.84+t*.48);
+        spray(root,tip,side.multiplyScalar(width*1.45),.86+t*.50);
         continue;
       }
       spray(root,tip,side.clone().multiplyScalar(width),.84+t*.45);
@@ -133,9 +133,12 @@ export function leafLayers(scene,wind){
         transformed.xz+=vec2(1.,.46)*uv.y*fade*(.059*gust+.018*flutter);
         ${shape==='pine'?`
           float bend=smoothstep(6.8,14.,position.y);
-          float rake=fract(sin(dot(origin,vec3(12.9898,78.233,37.719)))*43758.5453)-.5;
+          float artHashSeed=fract(sin(dot(origin,vec3(12.9898,78.233,37.719)))*43758.5453);
+          ${pineProfile}
+          float rake=artHashSeed-.5;
           transformed.xz+=vec2(1.65,-.68)*rake*bend*bend*fade;
           transformed.xz+=vec2(.14*gust,.076*sin(groveTime*.9+origin.x*.09))*bend*fade;
+          transformed.y+=.22*sin(position.y*2.1+artHashSeed*25.)*bend;
         `:''}
       `);
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`

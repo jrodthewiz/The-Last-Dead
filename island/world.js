@@ -51,7 +51,7 @@ class Kit {
     // exact silhouettes and world-space fog, including the low marine layer.
     const skyline=new Map(),forward=new T.Vector3(),fogOnly=new T.MeshBasicMaterial();
     const frustum=new T.Frustum(),projection=new T.Matrix4();
-    let calls=0;const detailMeshes=[],pineTiles=[],roomBounds=new Map();
+    let calls=0;const detailMeshes=[],pineTiles=[],sunTiles=[],roomBounds=new Map();
     for(const {shape,items,detail,distance,roomTile} of this.parts.values()){
       const sourceGeo=this.geometries[shape];
       if(!sourceGeo.attributes.artAO){
@@ -73,6 +73,7 @@ class Kit {
       for(let i=0;i<items.length;i++){const p=items[i];dummy.position.set(p.x,p.y,p.z);dummy.scale.set(p.sx,p.sy,p.sz);dummy.rotation.set(0,p.ry,0);if(p.q)dummy.quaternion.copy(p.q);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,new T.Color(p.color));}
       mesh.computeBoundingSphere();mesh.receiveShadow=true;mesh.castShadow=shape!=='fern'&&shape!=='tuft'&&shape!=='meadow'&&shape!=='sedge';this.scene.add(mesh);
       let bounds=mesh.boundingSphere;
+      mesh.userData.kitShape=shape;sunTiles.push(mesh);
       calls+=leaves.add(shape,mesh);
       if(shape==='pine')pineTiles.push({geometry,bounds});
       if(roomTile){if(!roomBounds.has(roomTile))roomBounds.set(roomTile,new T.Sphere());bounds=roomBounds.get(roomTile);bounds.union(mesh.boundingSphere);}
@@ -99,7 +100,7 @@ class Kit {
     this.parts.clear();for(const g of Object.values(this.geometries))g.dispose();const labels=compileWorldLabels(this.scene,this.labels,roomBounds);
     const lastPosition=new T.Vector3(Infinity,Infinity,Infinity);
     let lastRoomScale=0;
-    return {modules:this.count,batches:calls+labels.batches,detailRoots:detailMeshes.map(d=>d.mesh),labels,update(camera,roomScale=1,view=null){leaves.update(camera);
+    return {modules:this.count,batches:calls+labels.batches,detailRoots:detailMeshes.map(d=>d.mesh),sunTiles,labels,update(camera,roomScale=1,view=null){leaves.update(camera);
       if(view)view.getWorldDirection(forward);
       const horizon=view?.isPerspectiveCamera&&view.parent?.fog?.isFog?view.parent.fog.far:Infinity;
       const depth=forward.dot(camera);

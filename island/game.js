@@ -35,6 +35,7 @@ import {lightingDefaults, streetlampResponse, wetSurfaceResponse} from './lighti
 import {createPlanarReflection} from './planar-reflection.js';
 import {contactShadow} from './contact-shadow.js';
 import {loadActors,updateEnemies,damageEnemy,Soundscape,setEnemyAction,resetNavigation,cullActorViews,groundEnemyFeet} from './actors.js';
+import {installSunCasters} from './sun-casters.js';
 import {freshState,readSave,writeSave,stepPlayer,supportHeight,viewCeiling,objective,allRelaysRestored,restoredRelayCount,restoreRelay,rayBox,clearShot} from './simulation.js';
 import {makeRifle} from './carbine.js';
 import {createFeedback} from './feedback.js';
@@ -521,6 +522,7 @@ async function init(){
     camera.position.set(-610,155,550);camera.lookAt(-85,26,-45);camera.fov=58;camera.updateProjectionMatrix();rifle.root.visible=armoryModels.rig.visible=false;
     world.update(0,camera.position,.62,state.relays);scenery.update(camera.position);lootVisuals.update(0,state,camera.position);exploration.update(0,state,camera.position);
     world.lighting.fill=1+lightingDefaults.fill;
+    installSunCasters(renderer,scene,world.sun,world.stats.sunTiles,camera);
     tuneKeeperLamp(shopLamp,lightingDefaults.door);
     setLoading('Preparing the coast',.84);await new Promise(requestAnimationFrame);warmup=lightingReviewMode?{reviewDeferred:true}:await prepareRenderer(renderer,presentation,scene,camera,inspection);forceRefl=true;crimsonVisuals.finishWarmup();
     // The frame loop owns presentation from here. A separate synchronous

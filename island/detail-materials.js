@@ -548,6 +548,13 @@ vEntWN = normalize(mat3(modelMatrix) * objectNormal);
     shader.fragmentShader = 'uniform vec3 uCoatTint;uniform vec4 uEntityParams;\nuniform vec3 uEntityRimColor;\nuniform float uStreetlampResponse;\nuniform vec4 uLampPosRad[12];\nuniform vec3 uLampColorInt[12];\nuniform int uLampCount;\nvarying vec3 vEntWPos;\nvarying vec3 vEntWN;\nvarying float vEntRestY;\nvarying vec3 vEntRestP;\nfloat entHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat entNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(entHash(i),entHash(i+vec2(1,0)),f.x),mix(entHash(i+vec2(0,1)),entHash(i+vec2(1,1)),f.x),f.y);}\n' + shader.fragmentShader;
 
     if(mode==='zombie'){
+      // The normal pass already constructed the complete bind-space skin
+      // matrix. Apply it once to positions instead of weighting four more
+      // bone transforms for every visible vertex.
+      if(!this.flatShading&&shader.vertexShader.includes('#include <skinnormal_vertex>')){
+        shader.vertexShader=shader.vertexShader.replace('#include <skinning_vertex>',
+          '#ifdef USE_SKINNING\ntransformed=(skinMatrix*vec4(transformed,1.)).xyz;\n#endif');
+      }
       shader.vertexShader='attribute float exposedSkin; varying float vSkinWeight;\n'+shader.vertexShader.replace(
         'vEntRestY = position.y;', 'vEntRestY = position.y; vSkinWeight = exposedSkin;');
       shader.fragmentShader='varying float vSkinWeight;\n'+shader.fragmentShader;

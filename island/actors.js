@@ -198,6 +198,7 @@ export function bakeExposedSkin(mesh,sleeveless){
   geometry.setAttribute('exposedSkin',new T.BufferAttribute(mask,1,true));
 }
 
+
 export async function loadActors(scene,data,onProgress){
   const [zombie,truck,sedan,runner,dockworker]=await Promise.all([
     loadGlb(new URL('../assets/models/afterlife-ash-witness-motion-v07.glb',import.meta.url).href),
@@ -270,6 +271,7 @@ export function cullActorViews(enemies,camera,range=150){
 }
 export function setEnemyAction(e,state){
   if(e.state===state)return;if(state!=='dead')clearCorpseSupport(e);
+  const previous=e.state;
   // Remember the planted leg and breathing pose independently. Crossing a
   // doorway or pausing at a corner should not restart every actor in sync.
   if(e.action){
@@ -281,8 +283,12 @@ export function setEnemyAction(e,state){
   const action=e.actions[state==='run'?ENEMY_ROLES[e.role||'shambler'].runClip:clips[state]]||e.actions[clips.idle]||Object.values(e.actions)[0];if(!action)return;
   action.reset().setEffectiveWeight(1).play();
   if(e.action&&e.action!==action){
-    const fade=state==='attack'?.12:.18;
-    e.action.fadeOut(fade);action.fadeIn(fade);
+    // Keep the authored recoil visible after contact. Interruptions start
+    // at the current contribution, so a half-blended lunge never pops to 1.
+    const recover=previous==='attack'&&state==='idle';
+    const fade=recover?(e.role==='runner'?.32:.41):state==='attack'?(e.role==='runner'?.16:.22):.18;
+    e.action.setEffectiveWeight(e.action.getEffectiveWeight()).fadeOut(fade);
+    action.fadeIn(fade);
   }
   if(state==='walk'||state==='run')action.time=(e.gaitPhase??((e.phase||0)%1<.5?0:.5))*action.getClip().duration;
   else if(state==='idle')action.time=(e.idlePhase??0)*action.getClip().duration;
@@ -320,13 +326,17 @@ export function updateEnemies(enemies,primary,grid,dt,time,onDamage,companions=[
   if(searching){tx=e.x;tz=e.z;e.path.length=0;}
   const oldX=e.x,oldZ=e.z,dx=tx-e.x,dz=tz-e.z,dist=Math.hypot(dx,dz),sameLevel=Math.abs(player.y-e.root.position.y)<2.1;
   if(e.attackTimer>0){e.attackTimer=Math.max(0,e.attackTimer-dt);next='attack';if(e.attackTimer===0){if(attackConnects(e,player,grid))(player===primary?onDamage:player.onDamage)(role.damage);e.cooldown=role.recovery;attackers--;}}
-  else if(distance<1.8&&sameLevel&&e.seesPlayer){next='idle';if(e.cooldown===0&&e.hit===0&&attackers<2){e.attackTimer=role.windup;e.attackYaw=Math.atan2(player.x-e.x,player.z-e.z);e.root.rotation.y=e.attackYaw;next='attack';attackers++;}}
+  else if(distance<1.8&&sameLevel&&e.seesPlayer){next='idle';if(e.cooldown===0&&e.hit===0&&attackers<2){e.attackTimer=role.windup;e.attackYaw=Math.atan2(player.x-e.x,player.z-e.z);e.windupYaw=e.root.rotation.y;next='attack';attackers++;}}
   else if(dist>.65&&e.hit===0){const mx=dx/dist*speed*dt,mz=dz/dist*speed*dt,y=floor(e.x,e.z);if(!grid.blocked(e.x+mx,e.z,y,.35)&&floor(e.x+mx,e.z)>1)e.x+=mx;if(!grid.blocked(e.x,e.z+mz,y,.35)&&floor(e.x,e.z+mz)>1)e.z+=mz;}
   else next='idle';
   if(e.attackTimer===0){const push=separate(e),y=floor(e.x,e.z);if(!grid.blocked(e.x+push.x*dt,e.z,y,.35)&&floor(e.x+push.x*dt,e.z)>1)e.x+=push.x*dt;if(!grid.blocked(e.x,e.z+push.z*dt,y,.35)&&floor(e.x,e.z+push.z*dt)>1)e.z+=push.z*dt;}
   if(e.hit>0){next='hit';if(e.attackTimer>0)attackers--;e.attackTimer=0;}
   const moved=Math.hypot(e.x-oldX,e.z-oldZ);if(['walk','run'].includes(next)&&moved<dt*.04)next='idle';setEnemyAction(e,next);e.root.position.set(e.x,visualFloor(e.x,e.z),e.z);
-  if(e.attackTimer===0){const fx=moved>.001?e.x-oldX:dx,fz=moved>.001?e.z-oldZ:dz,targetYaw=searching?e.phase+1.85*Math.sin(e.notice*1.35+e.phase):Math.atan2(fx,fz),turn=Math.atan2(Math.sin(targetYaw-e.root.rotation.y),Math.cos(targetYaw-e.root.rotation.y));e.root.rotation.y+=turn*(1-Math.exp(-9*dt));}
+  if(next==='attack'){
+    const start=e.windupYaw??e.root.rotation.y,delta=e.attackYaw-start;
+    const turn=T.MathUtils.smoothstep(1-e.attackTimer/role.windup,0,.68);
+    e.root.rotation.y=start+turn*Math.atan2(Math.sin(delta),Math.cos(delta));
+  }else if(e.attackTimer===0){const fx=moved>.001?e.x-oldX:dx,fz=moved>.001?e.z-oldZ:dz,targetYaw=searching?e.phase+1.85*Math.sin(e.notice*1.35+e.phase):Math.atan2(fx,fz),turn=Math.atan2(Math.sin(targetYaw-e.root.rotation.y),Math.cos(targetYaw-e.root.rotation.y));e.root.rotation.y+=turn*(1-Math.exp(-9*dt));}
   const action=e.action;
   const attackClip=next==='attack'?action?.getClip():null;
   const syncAttack=attackClip?.name===clips.attack;

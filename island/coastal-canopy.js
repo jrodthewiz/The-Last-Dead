@@ -4,6 +4,20 @@ import * as T from '../vendor/three.module.js';
 // The smaller folded sprays withdraw into the core before the draw range
 // drops them. All instances in a tile keep one material and one draw.
 export const SPRAY_RANGE=132;
+// Both the opaque core and cutout needles follow the same crown. Shape is
+// stable in world space, including through the overlap between detail levels.
+export const pineProfile=`
+ float family=fract(artHashSeed*7.13);
+ float leader=smoothstep(7.,13.6,position.y);
+ float shoulder=smoothstep(3.,8.,position.y)*(1.-smoothstep(8.,12.8,position.y));
+ float tier=sin(position.y*1.66+artHashSeed*23.);
+ float exposure=clamp((position.x-.4*position.z)*.63,-1.,1.);
+ float habit=mix(.81,1.16,family)+shoulder*(.18-family*.22);
+ habit+=.12*tier+.19*exposure*(2.*artHashSeed-1.);
+ vec2 axis=vec2(.34*smoothstep(2.,6.8,position.y),0.);
+ transformed.xz=axis+(transformed.xz-axis)*habit;
+ transformed.y+=leader*(.88-1.81*family)+.24*tier*min(1.,length(position.xz));
+`;
 export function shorePine(){
  const pos=[],uv=[],ao=[],sprays=[];
  function triangle(a,b,c,detail=false){

@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import {SPRAY_RANGE} from './coastal-canopy.js';
+import {SPRAY_RANGE,pineProfile} from './coastal-canopy.js';
 import {DETAIL_PARS,attachDetailUniforms,artDetailDebug,toonLambertChunk} from './detail-materials.js';
 import {attachPbrUniforms,pbrTextures} from './pbr-textures.js';
 import {planarReflUniforms} from './planar-reflection.js';
@@ -574,6 +574,7 @@ export function paintArchitecture(material){
        transformed.x+=fringe*.27*lee;
        transformed.y-=tip*fringe*.37;
       }
+      ${pineProfile}
       if(uv.y<0.)transformed.xz*=1.-smoothstep(82.,${SPRAY_RANGE.toFixed(1)},treeDistance);
      #endif
      float bend=smoothstep(6.8,14.,position.y);
