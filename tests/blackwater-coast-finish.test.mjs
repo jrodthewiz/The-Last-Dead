@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
 import {createWorldData,roadAt,terrainHeight} from '../island/data.js';
-import {fieldCases} from '../island/field-cases.js';
+import {fieldCases,batchFieldCases} from '../island/field-cases.js';
 import {coastalVerge,coastalBotany} from '../island/visual-details.js';
 import {advancePartner} from '../island/coop-world.js';
 import {renderReturn} from '../island/tidal-air.js';
@@ -23,6 +23,31 @@ test('roadside growth stays rooted, grouped, clear of the road and inside the in
  assert.ok(stats.tufts>stats.stones&&stats.heath>0);
  assert.equal(count,stats.tufts+stats.stones+stats.heath);
  assert.ok(count<13500);
+});
+
+test('case batches preserve pickup, shadow and save restoration at authored positions',()=>{
+ const scene=new T.Scene(),supplies=['ammo','medkit','ammo'].map((type,id)=>({type,id,x:id*10,z:2}));
+ const cases=batchFieldCases(scene,supplies,x=>x/5);
+ assert.equal(scene.children.length,3);
+ const matrix=new T.Matrix4();
+ for(const gone of [[],[0],[0,1,2],[1],[]]){
+  cases.sync(gone);
+  const visible=supplies.filter(s=>!gone.includes(s.id)).map(s=>s.x);
+  for(const shadows of [false,true]){
+   const found=[];
+   for(const mesh of cases.meshes.filter(m=>m.material.transparent===shadows)){
+    assert.equal(mesh.visible,mesh.count>0);
+    for(let i=0;i<mesh.count;i++){
+     mesh.getMatrixAt(i,matrix);
+     const [x,y,z]=matrix.elements.slice(12,15);
+     assert.equal(z,2);
+     assert.ok(Math.abs(y-x/5-(shadows?.008:0))<1e-5);
+     found.push(x);
+    }
+   }
+   assert.deepEqual(found.sort((a,b)=>a-b),visible);
+  }
+ }
 });
 
 test('supplies share one geometry per family and take their contact patch with them',()=>{

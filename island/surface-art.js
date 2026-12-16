@@ -359,7 +359,10 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  float grit=mix(artNoise(land*4.8),.5,smoothstep(.065,.21,footprint));
  float shoulder=1.-smoothstep(.12,1.5,abs(rd-rw)+.36*(tuft-.5));
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.20,.155),shoulder*smoothstep(.49,.84,grit)*.32*artFade);
- diffuseColor.rgb*=1.+artAsphalt*artFade*((grit-.5)*.32+aggregate*.58-.115*rut);
+ // Pale grit gathers in the broken edge. The wet wheel paths stay dark.
+ float wash=shoulder*smoothstep(.26,.72,grit+.24*erosion)*artFade;
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.145,.126,.092),wash*.38);
+ diffuseColor.rgb*=1.+artAsphalt*artFade*((grit-.5)*.36+aggregate*.63-.16*rut);
  // Angular chips in compacted gravel. Filter individual cells out
  // before the projection shrinks to a pixel, preserving the rut edges.
  vec2 chipUV=mat2(.82,.57,-.57,.82)*land*vec2(32.,38.)+vec2(grit,erosion)*4.;

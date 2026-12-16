@@ -139,14 +139,17 @@ export function groundEnemyFeet(e,floorY){
     const t=100*(e.action.time/e.action.getClip().duration%1),i=Math.floor(t);
     e.model.position.z+=T.MathUtils.lerp(cal.plant[i],cal.plant[i+1],t-i)*e.action.getEffectiveWeight();
   }
-  e.root.updateMatrixWorld(true);
-  rig.lFoot.getWorldPosition(_footA);rig.lToe.getWorldPosition(_footB);
+  // Resolve just the foot chains before seating. The render traversal
+  // updates the complete pose once, after this correction.
+  rig.lToe.updateWorldMatrix(true,false);
+  rig.rToe.updateWorldMatrix(true,false);
+  _footA.setFromMatrixPosition(rig.lFoot.matrixWorld);_footB.setFromMatrixPosition(rig.lToe.matrixWorld);
   const lSoleRaw=Math.min(_footB.y-cal.toeOff,_footA.y-cal.footOff);
   const lx=_footA.x*.38+_footB.x*.62,lz=_footA.z*.38+_footB.z*.62;
   let ldx=_footB.x-_footA.x,ldz=_footB.z-_footA.z;
   const lLen=Math.hypot(ldx,ldz);
   if(lLen>1e-4){ldx/=lLen;ldz/=lLen;}else{ldx=Math.sin(e.root.rotation.y);ldz=Math.cos(e.root.rotation.y);}
-  rig.rFoot.getWorldPosition(_footA);rig.rToe.getWorldPosition(_footB);
+  _footA.setFromMatrixPosition(rig.rFoot.matrixWorld);_footB.setFromMatrixPosition(rig.rToe.matrixWorld);
   const rSoleRaw=Math.min(_footB.y-cal.toeOff,_footA.y-cal.footOff);
   const rx=_footA.x*.38+_footB.x*.62,rz=_footA.z*.38+_footB.z*.62;
   let rdx=_footB.x-_footA.x,rdz=_footB.z-_footA.z;
@@ -157,7 +160,6 @@ export function groundEnemyFeet(e,floorY){
   const seat=grounded?clamp(stanceErr,-.006,.042):0;
   if(seat!==0){
     e.model.position.y=rig.baseModelY-seat;
-    e.root.updateMatrixWorld(true);
   }
   const leftLift=Math.max(0,lSoleRaw-seat-floorY);
   const rightLift=Math.max(0,rSoleRaw-seat-floorY);
@@ -186,10 +188,20 @@ export async function loadActors(scene,data,onProgress){
     const chase=ti===2?ENEMY_ROLES.runner.runClip:ENEMY_ROLES.shambler.runClip;
     return {asset:bakeBrokenRush(asset,chase,[1,.74,.85][ti],['witness','dockworker','runner'][ti]),bounds,footCal};
   });
+  const coatTints=[[.44,.72,.91],[.87,.48,.30],[.58,.72,.42],[.46,.55,.65],[.93,.74,.45]];
   for(const [index,source] of data.enemies.entries()){
     const role=index%4===2?'runner':'shambler',variant=role==='runner'?2:index%3===1?1:0,{asset,bounds,footCal}=templates[variant],scale=(role==='runner'?1.85:1.95)/(bounds.max.y-bounds.min.y);
     const root=new T.Group(),model=clone(asset.scene);model.scale.setScalar(scale);const baseModelY=-bounds.min.y*scale;model.position.set(-(bounds.min.x+bounds.max.x)*scale/2,baseModelY,-(bounds.min.z+bounds.max.z)*scale/2);model.rotation.y=0;
-    stylizeModel(model,{entity:'zombie'});model.traverse(o=>{if(o.isMesh)for(const m of(Array.isArray(o.material)?o.material:[o.material]))m.color?.multiply(new T.Color(role==='runner'?0xa5aa9c:0xafb0a0));});model.traverse(o=>{if(o.isMesh)o.frustumCulled=false;});
+    stylizeModel(model,{entity:'zombie'});
+    const tint=new T.Color(role==='runner'?0xa5aa9c:0xafb0a0);
+    model.traverse(o=>{
+      if(!o.isMesh)return;
+      o.frustumCulled=false;
+      for(const m of (Array.isArray(o.material)?o.material:[o.material])){
+        m.color?.multiply(tint);
+        m.userData.coatTint=coatTints[(index+variant)%coatTints.length];
+      }
+    });
     // R63 grounding: per-foot analytic sole contact and lifted-boot projected
     // shadows in the ground shader replace the static 1.55m pelvis blob disc so
     // planted soles seal cleanly while raised boots keep daylight underneath.
@@ -249,7 +261,7 @@ export function updateEnemies(enemies,primary,grid,dt,time,onDamage,companions=[
   let player=primary;for(const other of companions)if(other.health>0&&(player.health<=0||Math.hypot(e.x-other.x,e.z-other.z)<Math.hypot(e.x-player.x,e.z-player.z)))player=other;
   const distance=Math.hypot(e.x-player.x,e.z-player.z);e.root.visible=Math.hypot(e.x-primary.x,e.z-primary.z)<150;if(distance>=150){e.notice=Math.max(0,e.notice-dt);continue;}
   e.crimsonWindow=Math.max(0,(e.crimsonWindow||0)-dt);if(e.finisherHeld)continue;
-  e.cooldown=Math.max(0,e.cooldown-dt);e.hit=Math.max(0,e.hit-dt);if(!e.alive){e.mixer.update(dt);supportBudget-=supportCorpse(e,visualFloor,dt,supportBudget);continue;}
+  e.cooldown=Math.max(0,e.cooldown-dt);e.hit=Math.max(0,e.hit-dt);if(!e.alive){if(!e.corpseSupport?.settled||!e.action?.paused)e.mixer.update(dt);supportBudget-=supportCorpse(e,visualFloor,dt,supportBudget);continue;}
   if(e.hit>0&&e.attackTimer>0){e.attackTimer=0;attackers--;}
   stepEnemyImpulse(e,grid,dt);
   const role=ENEMY_ROLES[e.role||'shambler'];e.navTimer-=dt;e.sightTimer=(e.sightTimer||0)-dt;

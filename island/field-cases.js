@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.js';
 import {contactShadow} from './contact-shadow.js';
 
-// One solid draw per case. Reuse the two colored shells across the island.
+// Build a shared shell per type. Reuse the two colored shells across the island.
 function caseGeometry(medical){
  const positions=[],colors=[],cube=new T.BoxGeometry().toNonIndexed(),p=cube.attributes.position;
  const enamel=medical?0xe1e4da:0x79988f,trim=0x34494b,brass=0xf99c48;
@@ -45,6 +45,42 @@ function caseGeometry(medical){
  geometry.computeVertexNormals();
  cube.dispose();
  return geometry;
+}
+
+// Cases are stationary. Only pickup and restore change the active instance list.
+export function batchFieldCases(scene,supplies,floor){
+ const make=fieldCases(),buckets=new Map();
+ function add(id,source,matrix){
+  let entries=buckets.get(source.geometry);
+  if(!entries)buckets.set(source.geometry,entries={source,items:[]});
+  entries.items.push({id,matrix});
+ }
+ supplies.forEach(({id,type,x,z},index)=>{
+  const shell=make(type,index);
+  shell.position.set(x,floor(x,z),z);
+  shell.updateMatrixWorld(true);
+  shell.traverse(o=>add(id,o,o.matrixWorld));
+ });
+ const meshes=[];
+ for(const bucket of buckets.values()){
+  const {source,items}=bucket;
+  const mesh=bucket.mesh=new T.InstancedMesh(source.geometry,source.material,items.length);
+  mesh.renderOrder=source.renderOrder;
+  mesh.name='Field cases';
+  scene.add(mesh);meshes.push(mesh);
+ }
+ function sync(collected){
+  const gone=new Set(collected);
+  for(const {mesh,items} of buckets.values()){
+   mesh.count=0;
+   for(const item of items)if(!gone.has(item.id))mesh.setMatrixAt(mesh.count++,item.matrix);
+   mesh.instanceMatrix.needsUpdate=true;
+   mesh.computeBoundingSphere();
+   mesh.visible=mesh.count>0;
+  }
+ }
+ sync([]);
+ return {meshes,sync};
 }
 
 export function fieldCases(){

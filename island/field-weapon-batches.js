@@ -4,10 +4,10 @@ import {mergeGeometries} from '../vendor/utils/BufferGeometryUtils.js';
 // A found weapon is a rigid snapshot, independently captured from the live
 // viewmodel. Flatten only compatible opaque surfaces of that snapshot. Shared
 // source geometry/materials, transparent effects and mirrored parts stay owned.
-export function batchFieldWeapon(root){
+export function batchFieldWeapon(root,{directOnly=false,exclude=null}={}){
  root.updateMatrixWorld(true);const inverse=root.matrixWorld.clone().invert(),matrix=new T.Matrix4(),buckets=new Map();let before=0,removed=0,added=0;
  root.traverseVisible(mesh=>{
-  if(!mesh.isMesh)return;before++;const material=mesh.material,g=mesh.geometry;
+  if(!mesh.isMesh||(directOnly&&mesh.parent!==root)||exclude?.has(mesh))return;before++;const material=mesh.material,g=mesh.geometry;
   if(mesh===root||mesh.children.length||mesh.isSkinnedMesh||mesh.isInstancedMesh||Array.isArray(material)||material.transparent||material.depthWrite===false||material.opacity<.999||Object.keys(g.morphAttributes).length||g.drawRange.start!==0||g.drawRange.count!==Infinity)return;
   matrix.multiplyMatrices(inverse,mesh.matrixWorld);if(matrix.determinant()<0)return;
   const signature=Object.keys(g.attributes).sort().map(k=>{const a=g.attributes[k];return`${k}:${a.itemSize}:${a.normalized}:${a.array.constructor.name}`;}).join('|');

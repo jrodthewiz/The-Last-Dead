@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import {batchFieldWeapon} from './field-weapon-batches.js';
 import {gaitLift,shoulderSwing} from './first-person-motion.js';
 import {weaponResponse,weaponDraw,reloadWeight} from './weapon-response.js';
 import {createLookSway} from './look-sway.js';
@@ -205,5 +206,11 @@ export function makeRifle(camera){
       bolt.position.z=reloading?charge:(shotSequence===null?recoil:firePose.pulse)*.04;
       flash.visible=shotSequence===null?recoil>.78:shotAge<.035;
     }
-  };bakeWeaponVertexMeta(gun);api.update(0,false,0,0,-1,true);return api;
+  };
+  // Bake cavity and edge values in the original pieces. Merge only rigid
+  // siblings, keeping both hands, their wrists and moving props independent.
+  bakeWeaponVertexMeta(gun);
+  const exclude=new Set([left.wrist,right.wrist,flash]);
+  for(const part of [gun,trigger,support,magazine,bolt])batchFieldWeapon(part,{directOnly:true,exclude});
+  api.update(0,false,0,0,-1,true);return api;
 }

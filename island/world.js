@@ -42,11 +42,15 @@ class Kit {
   box(x,y,z,w,h,d,c,r=0,role=this.surface,roomTag=this.roomTag){this.add('box',x,y,z,w,h,d,c,r,null,role,roomTag);}
   rod(a,b,r,c){const av=new T.Vector3(...a),bv=new T.Vector3(...b),d=bv.clone().sub(av),m=av.add(bv).multiplyScalar(.5);this.add('cylinder',m.x,m.y,m.z,r,d.length(),r,c,0,new T.Quaternion().setFromUnitVectors(up,d.normalize()));}
   finish(){
+    if(this.gables){
+      const {positions,colors}=this.gables;
+      this.scene.add(new T.Mesh(surface(positions,colors),new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.85,metalness:.02})));
+    }
     const leaves=leafLayers(this.scene,this.material.userData.wind);
     // Once every vertex is beyond fogFar, lighting cannot contribute. Retain
     // exact silhouettes and world-space fog, including the low marine layer.
-    const skyline=[],forward=new T.Vector3(),fogOnly=new T.MeshBasicMaterial();
-    const painted=this.material;
+    const skyline=new Map(),forward=new T.Vector3(),fogOnly=new T.MeshBasicMaterial();
+    const frustum=new T.Frustum(),projection=new T.Matrix4();
     let calls=0;const detailMeshes=[],pineTiles=[],roomBounds=new Map();
     for(const {shape,items,detail,distance,roomTile} of this.parts.values()){
       const sourceGeo=this.geometries[shape];
@@ -72,22 +76,63 @@ class Kit {
       calls+=leaves.add(shape,mesh);
       if(shape==='pine')pineTiles.push({geometry,bounds});
       if(roomTile){if(!roomBounds.has(roomTile))roomBounds.set(roomTile,new T.Sphere());bounds=roomBounds.get(roomTile);bounds.union(mesh.boundingSphere);}
-      if(!detail&&shape!=='pine'&&shape!=='crown')skyline.push(mesh);
+      if(!detail&&shape!=='pine'&&shape!=='crown'){
+        if(!skyline.has(shape))skyline.set(shape,{tiles:[],capacity:0});
+        const group=skyline.get(shape);
+        group.tiles.push({mesh,selected:false});group.capacity+=mesh.count;
+      }
       if(detail)detailMeshes.push({mesh,distance,bounds,room:!!roomTile});calls++;
     }
     // Each building belongs to one room tile, including its offset lettering.
     // All shapes and lettering in that tile share one visibility decision.
     // A plaque must never survive after its backing or partition disappears.
     for(const p of this.labels)if(p.roomTile){if(!roomBounds.has(p.roomTile))roomBounds.set(p.roomTile,new T.Sphere());roomBounds.get(p.roomTile).union(new T.Sphere(new T.Vector3(p.x,p.y,p.z),Math.hypot(p.w,p.h)/2));}
+    // Far tiles use exactly the same transforms but no surface lighting.
+    // Pack only visible tiles, and reuse the upload until membership changes.
+    for(const [shape,group] of skyline){
+      const batch=group.batch=new T.InstancedMesh(this.geometries[shape].clone(),fogOnly,group.capacity);
+      batch.name='Marine horizon '+shape;
+      batch.frustumCulled=false;batch.visible=false;batch.count=0;
+      batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      this.scene.add(batch);
+    }
     this.parts.clear();for(const g of Object.values(this.geometries))g.dispose();const labels=compileWorldLabels(this.scene,this.labels,roomBounds);
-    return {modules:this.count,batches:calls+labels.batches,detailRoots:detailMeshes.map(d=>d.mesh),labels,update(camera,roomScale=1,view=null){labels.update(camera,roomScale);leaves.update(camera);
+    const lastPosition=new T.Vector3(Infinity,Infinity,Infinity);
+    let lastRoomScale=0;
+    return {modules:this.count,batches:calls+labels.batches,detailRoots:detailMeshes.map(d=>d.mesh),labels,update(camera,roomScale=1,view=null){leaves.update(camera);
       if(view)view.getWorldDirection(forward);
       const horizon=view?.isPerspectiveCamera&&view.parent?.fog?.isFog?view.parent.fog.far:Infinity;
       const depth=forward.dot(camera);
-      for(const mesh of skyline){
-        const b=mesh.boundingSphere;
-        mesh.material=forward.dot(b.center)-depth-b.radius>horizon?fogOnly:painted;
+      if(Number.isFinite(horizon)){
+        projection.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
+        frustum.setFromProjectionMatrix(projection);
       }
+      for(const {tiles,batch} of skyline.values()){
+        let dirty=false;
+        for(const tile of tiles){
+          const mesh=tile.mesh,b=mesh.boundingSphere;
+          mesh.visible=forward.dot(b.center)-depth-b.radius<=horizon;
+          const selected=!mesh.visible&&frustum.intersectsSphere(b);
+          if(selected!==tile.selected){tile.selected=selected;dirty=true;}
+        }
+        if(!dirty)continue;
+        batch.count=0;
+        for(const {mesh,selected} of tiles)if(selected){
+          batch.instanceMatrix.array.set(mesh.instanceMatrix.array,batch.count*16);
+          batch.count+=mesh.count;
+        }
+        batch.visible=batch.count>0;
+        if(batch.visible){
+          batch.instanceMatrix.clearUpdateRanges();
+          batch.instanceMatrix.addUpdateRange(0,batch.count*16);
+          batch.instanceMatrix.needsUpdate=true;
+        }
+      }
+      // These distance tests do not depend on camera rotation. In a
+      // stationary fight only the frustum-dependent skyline can change.
+      if(lastRoomScale===roomScale&&lastPosition.distanceToSquared(camera)<.0001)return;
+      lastPosition.copy(camera);lastRoomScale=roomScale;
+      labels.update(camera,roomScale);
       for(const {geometry,bounds} of pineTiles){
         const near=camera.distanceToSquared(bounds.center)<(SPRAY_RANGE+bounds.radius+16)**2;
         geometry.setDrawRange(0,near?Infinity:geometry.userData.coreCount);
@@ -253,7 +298,10 @@ function buildRoads(scene,kit){
   wetCityGroup.add(walks);scene.add(wetCityGroup);return wetCityGroup;
 }
 function gable(kit,b,y){const angle=Math.atan2(3.4,b.w*.5+1),length=Math.hypot(b.w*.5+1,3.4);for(const sign of [-1,1]){const q=new T.Quaternion().setFromEuler(new T.Euler(0,0,-sign*angle));kit.add('box',b.x+sign*(b.w*.25+.5),y+1.65,b.z,length,.5,b.d+2,b.accent,0,q,2);}kit.box(b.x,y+3.4,b.z,.5,.4,b.d+2,COLORS.darkwood);
-  const positions=[];for(const sign of [-1,1])positions.push(b.x-b.w/2,y,b.z+sign*b.d/2,b.x+b.w/2,y,b.z+sign*b.d/2,b.x,y+3.4,b.z+sign*b.d/2);const caps=new T.Mesh(surface(positions),new T.MeshStandardMaterial({color:b.color,side:T.DoubleSide,roughness:.85,metalness:.02}));kit.scene.add(caps);
+  const positions=[];for(const sign of [-1,1])positions.push(b.x-b.w/2,y,b.z+sign*b.d/2,b.x+b.w/2,y,b.z+sign*b.d/2,b.x,y+3.4,b.z+sign*b.d/2);const caps=kit.gables??={positions:[],colors:[]};
+  caps.positions.push(...positions);
+  const tint=new T.Color(b.color);
+  for(let i=0;i<6;i++)caps.colors.push(tint.r,tint.g,tint.b);
   kit.box(b.x+b.w*.28,y+2,b.z-2,.9,3,1.2,0x8d8168);
 }
 function compileBuilding(kit,b,arrivalTreads){
@@ -616,7 +664,25 @@ function streetDetails(scene,kit,data,lampSpots){
   const names=['ALDER GENERAL STORE','THE MARINER','POST OFFICE','FIELD SUPPLIES'];let i=0;
   for(const b of data.buildings.filter(b=>b.district==='village').slice(0,8)){sign(scene,names[i++%names.length],b.x,b.baseY+3.1,b.z+b.d/2+1.03,b.w*.73);}
   const shops=['ORIN PROVISIONS','THE RECORD ROOM','NORTH STAR PHARMACY','MORROW & SONS','ALDER BOOKSHOP','COASTAL HARDWARE','LAST LIGHT CAFÉ','SAINT ORIN POST'];i=0;
-  for(const b of data.buildings.filter(b=>b.district==='oldtown'&&b.enterable)){const fallback=shops[i++%shops.length],name=b.id==='building-79'?cityIdentity(b).name:b.id==='building-87'?'MORROW MARITIME':fallback;if(!FRONTAGES[b.id])sign(scene,name,b.x,18,b.z+b.d/2+.22,Math.min(b.w-2,b.id==='building-79'?10:15));}
+  // Repeated shop fronts share one full-resolution lettering texture per name.
+  const fronts=new Map(),boards=[];
+  for(const b of data.buildings.filter(b=>b.district==='oldtown'&&b.enterable)){const fallback=shops[i++%shops.length],name=b.id==='building-79'?cityIdentity(b).name:b.id==='building-87'?'MORROW MARITIME':fallback;if(FRONTAGES[b.id])continue;
+    const w=Math.min(b.w-2,b.id==='building-79'?10:15),z=b.z+b.d/2+.22;
+    if(!fronts.has(name))fronts.set(name,[]);
+    fronts.get(name).push({x:b.x,z,w});boards.push({x:b.x,z,w});
+  }
+  const tmp=new T.Group(),matrix=new T.Matrix4();
+  for(const [name,items] of fronts){
+    const face=sign(tmp,name,0,0,0,1);
+    const batch=new T.InstancedMesh(face.geometry,face.material,items.length);
+    items.forEach(({x,z,w},i)=>batch.setMatrixAt(i,matrix.makeScale(w,w,1).setPosition(x,18,z)));
+    scene.add(batch);
+  }
+  if(boards.length){
+    const backs=new T.InstancedMesh(new T.BoxGeometry(),tmp.children[1].material,boards.length);
+    boards.forEach(({x,z,w},i)=>backs.setMatrixAt(i,matrix.makeScale(w+.12,w*96/512+.10,.08).setPosition(x,18,z-.048)));
+    backs.castShadow=backs.receiveShadow=true;scene.add(backs);
+  }
   for(const [x,z,label] of [[-690,264,'ALDER  →'],[-470,55,'←  WESTLIGHT'],[-353,-215,'SIGNAL HILL'],[-240,54,'SAINT ORIN  →']]){const y=terrainHeight(x,z);kit.box(x+6,y+1.5,z,.15,3,.15,COLORS.wood);sign(scene,label,x+6,y+2.6,z,4);}
   // Inland ruins provide a destination and a different silhouette.
   for(let i=0;i<9;i++){const x=-790+i*5,z=12;kit.box(x,terrainHeight(x,z)+1.7,z,3.4,3.4,1.2,0xa1a28a);}for(let i=0;i<5;i++){const x=-790,z=12+i*5;kit.box(x,terrainHeight(x,z)+1.3,z,1.2,2.6,3.7,0xa1a28a);}

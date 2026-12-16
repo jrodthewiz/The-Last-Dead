@@ -316,9 +316,9 @@ float wTimber=1.-step(.5,uWeaponParams.x);
 vec2 wThread=wUv*vec2(360.,405.);
 vec2 wFilter=1.-smoothstep(vec2(.18),vec2(.5),fwidth(wThread));
 float wWeave=dot(sin(wThread*6.2831853),wFilter)*.048;
-float wGrowth=(vWeaponLocal.x+.57*vWeaponLocal.y)*740.+wTap.a*3.+sin(vWeaponLocal.z*27.)*1.4;
+float wGrowth=(vWeaponLocal.x+.57*vWeaponLocal.y)*740.+wTap.a*4.+sin(vWeaponLocal.z*27.)*1.4+sin(vWeaponLocal.y*118.+wTap.b*4.)*1.6;
 float wStain=.5+.5*sin(wGrowth*.32+.6*sin(wGrowth*.81));
-diffuseColor.rgb*=mix(vec3(1.),vec3(.87,.75,.66)*(.72+.47*wStain),wTimber);
+diffuseColor.rgb*=mix(vec3(1.),vec3(.89,.71,.53)*(.68+.58*wStain),wTimber);
 float wGrain=sin(wGrowth)*(1.-smoothstep(1.,3.,fwidth(wGrowth)));
 diffuseColor.rgb*=1.+wFabric*(wWeave+(wTap.b-.5)*.21)+wTimber*(.115*wGrain+.17*(wTap.a-.5));
 float wMetal = clamp(uWeaponParams.y * (.78 + .22 * wTap.a), 0., 1.);
@@ -329,7 +329,7 @@ diffuseColor.rgb *= 1.+wFabric*(.11*cord+.42*(wTap.a-.5));
 float scuffLine=wUv.x*595.+wTap.a*7.+sin(wUv.y*32.);
 float scuff=smoothstep(.88,.99,sin(scuffLine))*(1.-smoothstep(.6,2.8,fwidth(scuffLine)));
 float patina = smoothstep(.43,.76,wTap.b+.18*wTap.a);
-diffuseColor.rgb+=vec3(.075,.077,.079)*scuff*wMetal*patina;
+diffuseColor.rgb+=vec3(.094,.093,.086)*scuff*wMetal*patina;
 diffuseColor.rgb *= mix(vec3(1.),vec3(.61,.69,.78)+vec3(.64,.59,.48)*patina,wMetal);
 // Broken bands of salt wear stay fixed in local space through each pose.
 float wRub=smoothstep(.55,.78,wTap.a*.58+wTap.b*.42);
@@ -518,6 +518,7 @@ export function paintStylizedEntity(material, mode = 'zombie') {
     previous.call(this, shader, renderer);
     const ep = this.userData.entityParams || preset.params;
     const er = this.userData.entityRimColor || preset.rim;
+    shader.uniforms.uCoatTint = {value:new T.Vector3(...(this.userData.coatTint||[1,1,1]))};
     shader.uniforms.uEntityParams = { value: new T.Vector4(ep[0], ep[1], ep[2], ep[3]) };
     shader.uniforms.uEntityRimColor = { value: new T.Vector3(er[0], er[1], er[2]) };
     shader.uniforms.uStreetlampResponse = streetlampResponse;
@@ -544,7 +545,7 @@ vEntWN = normalize(mat3(modelMatrix) * objectNormal);
 #endif`
     );
 
-    shader.fragmentShader = 'uniform vec4 uEntityParams;\nuniform vec3 uEntityRimColor;\nuniform float uStreetlampResponse;\nuniform vec4 uLampPosRad[12];\nuniform vec3 uLampColorInt[12];\nuniform int uLampCount;\nvarying vec3 vEntWPos;\nvarying vec3 vEntWN;\nvarying float vEntRestY;\nvarying vec3 vEntRestP;\nfloat entHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat entNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(entHash(i),entHash(i+vec2(1,0)),f.x),mix(entHash(i+vec2(0,1)),entHash(i+vec2(1,1)),f.x),f.y);}\n' + shader.fragmentShader;
+    shader.fragmentShader = 'uniform vec3 uCoatTint;uniform vec4 uEntityParams;\nuniform vec3 uEntityRimColor;\nuniform float uStreetlampResponse;\nuniform vec4 uLampPosRad[12];\nuniform vec3 uLampColorInt[12];\nuniform int uLampCount;\nvarying vec3 vEntWPos;\nvarying vec3 vEntWN;\nvarying float vEntRestY;\nvarying vec3 vEntRestP;\nfloat entHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat entNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(entHash(i),entHash(i+vec2(1,0)),f.x),mix(entHash(i+vec2(0,1)),entHash(i+vec2(1,1)),f.x),f.y);}\n' + shader.fragmentShader;
 
     // R63 character material readability: bind-pose-locked worn scuffed leather
     // boots and weathered dark charcoal-umber trousers with visible grime/fabric
@@ -565,7 +566,13 @@ diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.24, .16, .11) 
 float eCuffDamp = eIsZombie * smoothstep(.12, .18, vEntRestY) * (1. - smoothstep(.20, .38, vEntRestY));
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.58, .53, .47) + vec3(.026, .022, .018) * eGrime, eTrouserMask * .74);
 diffuseColor.rgb *= 1. - eCuffDamp * .14;
-diffuseColor.rgb = max(diffuseColor.rgb, vec3(.078, .072, .066));`
+diffuseColor.rgb = max(diffuseColor.rgb, vec3(.078, .072, .066));
+// Tint in bind space so seams and the damp hem follow the coat during falls.
+float coatY=vEntRestY+.056*(eGrime-.5);
+float coat=eIsZombie*smoothstep(.81,.94,coatY)*(1.-smoothstep(1.47,1.57,coatY));
+float rainMark=1.-smoothstep(.9,1.18,coatY);
+diffuseColor.rgb*=mix(vec3(1.),uCoatTint*(.84+.46*eClothGrain-.27*rainMark),coat);
+diffuseColor.rgb*=1.-eBootMask*.32-eTrouserMask*.16;`
     );
     const outTarget = isPhysical
       ? 'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;'

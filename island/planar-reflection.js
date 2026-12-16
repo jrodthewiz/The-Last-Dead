@@ -210,7 +210,7 @@ export function createPlanarReflection(renderer, scene) {
         return;
       }
 
-      camera.updateMatrixWorld(true);
+      camera.updateWorldMatrix(true,false);
       forward.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
       right.set(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
 
