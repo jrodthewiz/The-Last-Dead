@@ -1,3 +1,4 @@
+import {vergeModel} from './verge-model.js';
 import {freezeLocalTransforms} from './render-lifecycle.js';
 import {reservedPlace} from './places.js';
 import {settlementReserved} from './settlement-plan.js';
@@ -44,7 +45,9 @@ export async function loadScenery(scene,data){
    const p=geometry.attributes.position,centre=bounds.getCenter(new T.Vector3()),height=bounds.max.y-bounds.min.y;
    for(const sx of [-1,1])for(const sz of [-1,1]){const points=[];for(let i=0;i<p.count;i++)if(p.getY(i)<bounds.min.y+height*.015&&(p.getX(i)-centre.x)*sx>0&&(p.getZ(i)-centre.z)*sz>0)points.push(new T.Vector3().fromBufferAttribute(p,i));if(points.length){const foot=new T.Box3().setFromPoints(points);feet.push({centre:foot.getCenter(new T.Vector3()),width:foot.max.x-foot.min.x,depth:foot.max.z-foot.min.z});}}
   }
-  assets.set(name,{geometry,bounds,feet});}));
+  const verge=vergeModel(name,bounds);
+  if(verge)geometry.dispose();
+  assets.set(name,{geometry:verge||geometry,bounds,feet,verge:!!verge});}));
   for(const p of items){const a=assets.get(p.name),dimensions=a.bounds.getSize(new T.Vector3()),s=p.size/Math.max(dimensions.x,dimensions.y,dimensions.z),centre=a.bounds.getCenter(new T.Vector3());
     q.setFromAxisAngle(new T.Vector3(0,1,0),p.angle);
     if(['barrel','bucket','box','box-large','chest'].includes(p.name)&&Math.abs(p.y-terrainHeight(p.x,p.z))<.02){const span=Math.max(.15,Math.min(dimensions.x,dimensions.z)*s*.45),dx=(terrainHeight(p.x+span,p.z)-terrainHeight(p.x-span,p.z))/(2*span),dz=(terrainHeight(p.x,p.z+span)-terrainHeight(p.x,p.z-span))/(2*span);q.premultiply(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(-dx,1,-dz).normalize()));}
@@ -55,9 +58,11 @@ export async function loadScenery(scene,data){
     for(const foot of a.feet){const centre=foot.centre.clone().applyMatrix4(matrix),ground=supportHeight(data,centre.x,centre.z),height=centre.y-ground+.035;if(height<.08)continue;const w=Math.max(.065,Math.min(.16,foot.width*s)),d=Math.max(.065,Math.min(.16,foot.depth*s));footingMatrix.compose(new T.Vector3(centre.x,ground+height/2,centre.z),q,new T.Vector3(w,height,d));footings.push(footingBox.clone().applyMatrix4(footingMatrix));const record={x:centre.x,z:centre.z,w,d,y:ground,h:height,id:'scenery-timber-footing',prop:p.name};colliders.push(record);footingPoints.push(record);}
     // Coarser render batches reduce CPU draw submission. Every authored prop
     // and its individual collider remain; solid/detail ranges stay separate.
-    const tile=`${Math.floor(p.x/192)},${Math.floor(p.z/192)}:${solid.has(p.name)?'solid':'detail'}`;if(!tiles.has(tile))tiles.set(tile,[]);tiles.get(tile).push(a.geometry.clone().applyMatrix4(matrix));
+    if(a.verge)(a.instances??=[]).push(matrix.clone());
+    else {const tile=`${Math.floor(p.x/192)},${Math.floor(p.z/192)}:${solid.has(p.name)?'solid':'detail'}`;if(!tiles.has(tile))tiles.set(tile,[]);tiles.get(tile).push(a.geometry.clone().applyMatrix4(matrix));}
     if(solid.has(p.name)){const box=a.bounds.clone().applyMatrix4(matrix),size=box.getSize(new T.Vector3()),centre=box.getCenter(new T.Vector3());colliders.push({x:centre.x,z:centre.z,w:size.x*.86,d:size.z*.86,y:box.min.y,h:size.y,id:'scenery-'+p.name});}
   }
+  const bark=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true,roughness:.97,emissive:0x17190e});
   const meshes=[];for(const [key,geometries] of tiles){const geometry=mergeGeometries(geometries);geometry.computeBoundingSphere();const mesh=new T.Mesh(geometry,material);mesh.name='Survival scenery '+key;mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.distance=key.endsWith('detail')?230:600;scene.add(mesh);freezeLocalTransforms(mesh);meshes.push(mesh);for(const g of geometries)g.dispose();}
   if(footings.length){const geometry=mergeGeometries(footings),mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0x726247,flatShading:true,roughness:.86,metalness:.02}));mesh.name='Grounded timber feet';mesh.castShadow=mesh.receiveShadow=true;scene.add(mesh);freezeLocalTransforms(mesh);for(const g of footings)g.dispose();}footingBox.dispose();
   // One instanced contact patch for the authored survival props. The world's
@@ -72,7 +77,43 @@ export async function loadScenery(scene,data){
    for(let i=0;i<items.length;i++){const p=items[i];shadowDummy.position.set(p.x,p.y+.028,p.z);shadowDummy.scale.setScalar(Math.max(.22,p.size*.42));shadowDummy.updateMatrix();shadows.setMatrixAt(i,shadowDummy.matrix);}
    shadows.name='Prop contact shadows';shadows.instanceMatrix.needsUpdate=true;scene.add(shadows);freezeLocalTransforms(shadows);
   }
-  for(const a of assets.values())a.geometry.dispose();assets.clear();tiles.clear();
+  const vergeBatches=[],frustum=new T.Frustum(),projection=new T.Matrix4();
+  for(const [name,a] of assets){
+    if(!a.instances){a.geometry.dispose();continue;}
+    const m=new T.InstancedMesh(a.geometry,bark,a.instances.length);
+    m.name='Headland '+name;m.receiveShadow=m.castShadow=true;
+    m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    scene.add(m);freezeLocalTransforms(m);
+    a.geometry.computeBoundingSphere();
+    const entries=a.instances.map(transform=>({
+      transform,bounds:a.geometry.boundingSphere.clone().applyMatrix4(transform),visible:false
+    }));
+    m.visible=false;m.count=0;
+    vergeBatches.push({m,entries,range:solid.has(name)?600:230});
+  }
+  // Keep off-screen casters around the full sun footprint. Farther out,
+  // upload only the clumps inside the field of view, once per change.
+  function updateVerge(eye,view){
+    if(view)frustum.setFromProjectionMatrix(projection.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
+    for(const {m,entries,range} of vergeBatches){
+      let dirty=false;
+      for(const e of entries){
+        const d=eye.distanceToSquared(e.bounds.center);
+        const active=d<(range+e.bounds.radius)**2&&(!view||d<115*115||frustum.intersectsSphere(e.bounds));
+        if(active!==e.visible){dirty=true;e.visible=active;}
+      }
+      if(!dirty)continue;
+      m.count=0;
+      for(const e of entries)if(e.visible)m.setMatrixAt(m.count++,e.transform);
+      m.visible=m.count>0;
+      if(m.visible){
+        m.computeBoundingSphere();
+        m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,m.count*16);
+        m.instanceMatrix.needsUpdate=true;
+      }
+    }
+  }
+  assets.clear();tiles.clear();
   const lastPosition=new T.Vector3(Infinity,Infinity,Infinity);
-  return {items,colliders,footingPoints,meshes,stats:{assets:SCENERY_ASSETS.length,props:items.length,batches:meshes.length+(footings.length?1:0),footings:footings.length},update(camera){if(lastPosition.distanceToSquared(camera)<.0001)return;lastPosition.copy(camera);for(const m of meshes){const b=m.geometry.boundingSphere;m.visible=camera.distanceToSquared(b.center)<(m.userData.distance+b.radius)**2;}}};
+  return {items,colliders,footingPoints,meshes:meshes.concat(vergeBatches.map(b=>b.m)),stats:{assets:SCENERY_ASSETS.length,props:items.length,batches:meshes.length+vergeBatches.length+(footings.length?1:0),footings:footings.length},update(camera,view){updateVerge(camera,view);if(lastPosition.distanceToSquared(camera)<.0001)return;lastPosition.copy(camera);for(const m of meshes){const b=m.geometry.boundingSphere;m.visible=camera.distanceToSquared(b.center)<(m.userData.distance+b.radius)**2;}}};
 }

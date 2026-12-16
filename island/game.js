@@ -26,7 +26,7 @@ import {PLACES,CONTACT,discoverPlaces,contactResponse,claimContactSupply,claimNo
 import {loadExploration} from './exploration.js';
 import {hearNoise} from './enemy-behavior.js';
 import * as T from '../vendor/three.module.js';
-import {createWorldData,createColliders,SpatialGrid,LANDMARKS,SPAWN,regionAt,groundHeight,effectFloorHeight,clamp,SAVE_KEY,stationPosition,KEEPER_FUSE,HOSPITAL_GENERATOR} from './data.js';
+import {createWorldData,createColliders,SpatialGrid,LANDMARKS,SPAWN,regionAt,roadAt,groundHeight,effectFloorHeight,clamp,SAVE_KEY,stationPosition,KEEPER_FUSE,HOSPITAL_GENERATOR} from './data.js';
 import {createWorld} from './world.js';
 import {updateContactCasters} from './surface-art.js';
 import {installCoastalFog} from './surface-art.js';
@@ -90,13 +90,13 @@ function showOverlay(kind){if(['dead','won'].includes(kind))closePanels();mode=k
   const titles={pause:'Paused',settings:'Options',dead:'The coast falls silent',won:'Signal received'};$('overlay-title').textContent=titles[kind];$('overlay-description').textContent=kind==='dead'?'Return to your shelter with supplies and signals intact.':kind==='won'?'Across the strait, a ferry horn answers. The emergency network is alive. For the first time in days, you are not alone.':kind==='pause'?regionAt(state.x,state.z):'';
   focusControl({pause:'resume',settings:'sensitivity',dead:'retry',won:'keep-exploring'}[kind]);
 }
-function resume(){mode='playing';$('overlay').hidden=true;$('map-screen').hidden=true;$('title').hidden=true;$('hud').hidden=false;resetInput();sound.pause(false);lock();}
+function resume(){mode='playing';sound.menu(false);$('overlay').hidden=true;$('map-screen').hidden=true;$('title').hidden=true;$('hud').hidden=false;resetInput();sound.pause(false);lock();}
 function begin(continuing=false){expeditionSession=!!coop?.playing;fieldUI.clear();resetNavigation(grid);cancelActions();crimsonVisuals?.clear();actionHands?.clearBlood();feedback?.clear();searchAction=healing=null;nextPunch=0;backpackUI?.close();backpackUI?.reset();state=continuing?(readSave(localStorage)||freshState()):freshState();hasRun=true;firstPersonMotion.reset();movementFrame={};vehicle=null;photo=null;reload=0;charge=heat=shoveCooldown=0;barrelCooling=false;for(const p of projectiles)p.mesh.removeFromParent();projectiles.length=0;pendingStrike=null;restore=null;generatorRun=null;lastRegion='';autosave=0;damageTimer=contactSoundTimer=0;pin=null;
   for(let index=0;index<actors.vehicles.length;index++){const v=actors.vehicles[index],saved=state.vehicles[index];Object.assign(v,saved||v.home,{speed:0});v.root.position.set(v.x,groundHeight(v.x,v.z)+.01,v.z);v.root.rotation.y=v.angle+Math.PI;}if(state.activeVehicle!==null)vehicle=actors.vehicles[state.activeVehicle]||null;if(!continuing)save();
   for(const e of actors.enemies){const source=data.enemies.find(s=>s.id===e.id);Object.assign(e,{x:source.x,z:source.z,health:70,alive:!state.kills.includes(e.id),notice:0,hit:0,crimsonWindow:0,finisherHeld:false,pushX:0,pushZ:0,cooldown:0,path:[],navTimer:0,attackTimer:0,lastKnown:null,seesPlayer:false,sightTimer:0});setEnemyAction(e,e.alive?'idle':'dead');if(!e.alive)e.mixer.update(5);}
   supplyVisuals.sync(state.collected);resume();sound.start().then(()=>sound.setVolume(settings.volume)).catch(()=>{});if(continuing)notify('Your journey continues.',3);updateHUD();
 }
-function returnTitle(){if(hasRun&&!expeditionSession)save();if(coop?.connection.active||coop?.session)coop.leave();closePanels();hasRun=false;mode='title';unlock();sound.pause(true);$('overlay').hidden=true;$('hud').hidden=true;$('title').hidden=false;$('continue').hidden=!readSave(localStorage);$('begin').textContent='New game';focusControl($('continue').hidden?'begin':'continue');}
+function returnTitle(){if(hasRun&&!expeditionSession)save();if(coop?.connection.active||coop?.session)coop.leave();closePanels();hasRun=false;mode='title';unlock();menuSound();$('overlay').hidden=true;$('hud').hidden=true;$('title').hidden=false;$('continue').hidden=!readSave(localStorage);$('begin').textContent='New game';focusControl($('continue').hidden?'begin':'continue');}
 let mapFromPause=false;
 function drawMap(){
   const target=pin??objective(state).target;
@@ -134,7 +134,7 @@ function openMap(){if(!['playing','pause','map'].includes(mode))return;
     return;
   }
   mapFromPause=mode==='pause';mode='map';unlock();sound.pause(true);$('overlay').hidden=true;$('hud').hidden=true;$('map-screen').hidden=false;renderMapRelays();renderRecords();drawMap();$('map-save').textContent=saveNotice||'Progress saves at shelters, stations and every 45 seconds.';$('close-map').focus();}
-function showSettings(from){settingsFrom=from;showOverlay('settings');}
+function showSettings(from){settingsFrom=from;showOverlay('settings');if(from==='title')menuSound();}
 function retry(){resetNavigation(grid);resetTravel();searchAction=healing=null;const camp=LANDMARKS.find(p=>p.id===state.checkpoint)||LANDMARKS[0];Object.assign(state,{x:camp.x+3,z:camp.z-4,health:100,stamina:100,vy:0,y:supportHeight(data,camp.x+3,camp.z-4)});state.reserve=Math.max(state.reserve,Math.min(16,weaponProfile(state).reserve));storeAmmo(state);for(const p of projectiles)p.mesh.removeFromParent();projectiles.length=0;pendingStrike=null;charge=heat=0;barrelCooling=false;generatorRun=null;state.medkits=Math.max(state.medkits,1);vehicle=null;reload=0;restore=null;damageTimer=contactSoundTimer=0;for(const e of actors.enemies){e.notice=0;e.lastKnown=null;e.path=[];e.navTimer=0;e.attackTimer=0;e.seesPlayer=false;e.cooldown=1;}save();resume();notify('Back at shelter. The signal is still alive.');}
 function openPack(container=null){if(!['playing','pause'].includes(mode)||vehicle||reload>0||crimson)return;if(healing){notify('Finish applying the dressing first.');return;}clearNotice('search');packFrom=mode;searchAction=null;pendingStrike=null;mode='backpack';unlock();sound.pause(true);$('overlay').hidden=true;$('hud').hidden=true;backpackUI.open(container);}
 function closePack(){backpackUI.close();if(packFrom==='pause')showOverlay('pause');else resume();}
@@ -212,7 +212,7 @@ function updateCrimson(dt){
  const candidate=availableCrimson();$('crimson-hint').hidden=!candidate;$('crimson-hint').textContent=touch?'CRIMSON PUNCH':'V · CRIMSON PUNCH';
 }
 function selectWeapon(id){if(reload>0||vehicle||healing||crimson||shove||locomotion(state).vault||punch||pendingStrike||!equip(state,id))return false;meleeFollowup=null;charge=0;barrelCooling=false;pointerControls?.releaseCombat();firing=aiming=false;recoil=0;shotCooldown=.30;sound.play('reload',.10,1.2);updateHUD();return true;}
-function toggleInspection(){if(mode==='inspection'){const previous=inspectionFrom;$('inspection').hidden=true;if(previous==='title'){mode='title';$('title').hidden=false;focusControl('title-inspect');}else if(previous==='pause'){showOverlay('pause');focusControl('pause-inspect');}else resume();return;}if(!['playing','pause','title'].includes(mode)||!inspection)return;inspectionFrom=mode;mode='inspection';unlock();sound.pause(true);$('title').hidden=true;$('hud').hidden=true;$('overlay').hidden=true;$('inspection').hidden=false;renderArmory();$('inspect-close').focus();}
+function toggleInspection(){if(mode==='inspection'){const previous=inspectionFrom;$('inspection').hidden=true;if(previous==='title'){mode='title';menuSound();$('title').hidden=false;focusControl('title-inspect');}else if(previous==='pause'){showOverlay('pause');focusControl('pause-inspect');}else resume();return;}if(!['playing','pause','title'].includes(mode)||!inspection)return;inspectionFrom=mode;mode='inspection';unlock();sound.pause(true);$('title').hidden=true;$('hud').hidden=true;$('overlay').hidden=true;$('inspection').hidden=false;renderArmory();$('inspect-close').focus();}
 function renderArmory(){const list=$('armory-list'),hadFocus=list.contains(document.activeElement);list.replaceChildren();for(const [i,w] of WEAPONS.entries()){const owned=state.armory[w.id].owned,button=document.createElement('button');button.className='armory-entry'+(state.weapon===w.id?' selected':'');button.disabled=!owned;button.setAttribute('aria-pressed',String(state.weapon===w.id));button.innerHTML=`<small>${i<9?i+1:'—'}</small><span>${w.name}<em>${owned?w.description:(caches.find(c=>c.weapon===w.id)?.place||'Expedition equipment')}</em></span><b>${owned?(w.capacity?state.armory[w.id].ammo+' / '+state.armory[w.id].reserve:'—'):'LOCKED'}</b>`;button.onclick=()=>{selectWeapon(w.id);renderArmory();};list.append(button);}if(hadFocus)list.querySelector('.selected:not(:disabled)')?.focus();}
 function openRecord(record){
  recordOpen=record;mode='record';unlock();sound.pause(true);$('hud').hidden=true;$('record-screen').hidden=false;
@@ -231,7 +231,7 @@ function openRecord(record){
 }
 function closeRecord(){$('record-screen').hidden=true;recordOpen=null;resume();}
 function renderRecords(){const list=$('journal-records');list.replaceChildren();for(const p of PLACES){const button=document.createElement('button'),known=state.discovered.includes(p.id);button.className='journal-place text-button';button.textContent=known?p.name:'Uncharted place';button.disabled=!known;button.onclick=()=>{setMapPin({x:p.x,z:p.z,name:p.name});$('journal-excerpt').textContent=state.records.includes(p.id)?p.text:'A place you discovered. The field record is still there.';};list.append(button);} $('journal-count').textContent=state.discovered.length+' / '+PLACES.length+' PLACES DISCOVERED';}
-function toggleFlight(){if(coop?.playing){notify('Developer flight is available outside co-op expeditions.');return;}if(mode==='flight'){const previous=flight.exit();unlock();if(previous==='title'){mode='title';$('title').hidden=false;focusControl('title-fly');}else if(previous==='pause'){showOverlay('pause');focusControl('pause-fly');}else resume();return;}if(!['playing','pause','title'].includes(mode)||!flight)return;const previous=mode;unlock();sound.pause(true);mode='flight';$('hud').hidden=true;$('title').hidden=true;$('overlay').hidden=true;flight.enter(previous);}
+function toggleFlight(){if(coop?.playing){notify('Developer flight is available outside co-op expeditions.');return;}if(mode==='flight'){const previous=flight.exit();unlock();if(previous==='title'){mode='title';menuSound();$('title').hidden=false;focusControl('title-fly');}else if(previous==='pause'){showOverlay('pause');focusControl('pause-fly');}else resume();return;}if(!['playing','pause','title'].includes(mode)||!flight)return;const previous=mode;unlock();sound.pause(true);mode='flight';$('hud').hidden=true;$('title').hidden=true;$('overlay').hidden=true;flight.enter(previous);}
 function nearestInteraction(){
   if(vehicle)return {kind:'vehicle-exit',label:'Leave utility truck',distance:0};
   const choices=[];const add=(kind,item,x,z,label,radius=3.2,priority=0)=>{const d=Math.hypot(state.x-x,state.z-z);if(d>=radius)return;const y=item?.y??supportHeight(data,x,z);if(Math.abs(state.y-y)>=3)return;if(['stash','supply','weapon','fuse'].includes(kind)&&!canReachPickup(state,{x,y,z},grid,radius))return;choices.push({kind,item,x,z,label,distance:d,priority});};
@@ -324,7 +324,10 @@ function frame(now,draw=true){
     if(reload>0){reload=Math.max(0,reload-dt);if(['carbine','ossuary','breach','arc','reliquary','chainsaw','carrion','mourning'].includes(state.weapon)&&reloadCue<3&&1-reload/weaponProfile(state).reload>=(state.weapon==='breach'?[.18,.54,.82]:state.weapon==='ossuary'?[.2,.60,.82]:[.2,.67,.82])[reloadCue]){sound.play('reload',[.12,.20,.16][reloadCue],[1.25,.9,1.08][reloadCue]);reloadCue++;}if(state.weapon==='breach'&&!reloadEjected&&reload<weaponProfile(state).reload*.7){reloadEjected=true;ejectCases(state);const rig=armoryModels.shotgunReload.hinge;rig.updateWorldMatrix(true,true);for(let i=0;i<reloadSpent;i++){const p=new T.Vector3(i? .052:-.052,-.037,.1);rig.localToWorld(p);feedback.eject(p,new T.Vector3(-.6,.7,.8).applyQuaternion(camera.quaternion));}}if(state.weapon==='ossuary'&&!reloadEjected&&reload<weaponProfile(state).reload*.7){reloadEjected=true;ejectCases(state);const cylinder=armoryModels.models[0].userData.ossuary.cylinder;cylinder.updateWorldMatrix(true,true);for(let i=0;i<reloadSpent;i++){const a=i*Math.PI/3,p=new T.Vector3(Math.sin(a)*.12,Math.cos(a)*.12,.06);cylinder.localToWorld(p);feedback.eject(p,new T.Vector3(-.45-i*.035,-.6,.35).applyQuaternion(camera.quaternion),false);}}if(reload<=0){finishReload(state);sound.play('reload',.18,.85);updateHUD();}}
     if(!vehicle)sound.engine(0,false);if(vehicle){input.jump=false;updateVehicle(dt);moving=Math.abs(vehicle.speed)>.5;}else{input.forward=Number(keys.has('KeyW'))-Number(keys.has('KeyS'))+stick.forward;input.strafe=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))+stick.strafe;input.sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||Math.hypot(stick.forward,stick.strafe)>.95;input.vault=!(reload>0||healing||searchAction||crimson||punch||shove||pendingStrike);const movement=stepPlayer(state,input,data,grid,dt);const wasExhausted=movementFrame.exhausted;movementFrame=movement;if(movement.environmentalDamage){takeDamage(movement.environmentalDamage,'exhaustion');if(!wasExhausted)notify('Exhausted. Stop swimming to catch your breath.',4,'exhaustion');}const side=firstPersonMotion.advance(movement,dt);moving=movement.moving;input.jump=false;
       if(side){
-        sound.travel(movement,side);
+        const road=roadAt(state.x,state.z);
+        const grass=!movement.swimming&&road.distance>road.width&&Math.abs(state.y-groundHeight(state.x,state.z))<.14&&
+          !Number.isFinite(viewCeiling(grid,state.x,state.y,state.z));
+        sound.travel(movement,side,grass);
         hearNoise(actors.enemies,state.x,state.z,movement.sprinting?15:5);
       }
     }
@@ -345,7 +348,7 @@ function frame(now,draw=true){
         if(generatorRun.time>=18){generatorRun=null;state.generatorReady=true;save();notify('Emergency power restored. Activate the hospital transmitter.',6);sound.play('collect');}}
     }
     if(!coop?.guest)updateEnemies(actors.enemies,state,grid,dt,state.time,takeDamage,coop?.remote?[coop.remote]:[]);
-    voiceTimer-=dt;if(voiceTimer<=0){voiceTimer=6+Math.random()*4;const e=actors.enemies.find(e=>e.alive&&Math.hypot(e.x-state.x,e.z-state.z)<24);if(e){const d=Math.hypot(e.x-state.x,e.z-state.z),pan=Math.sin(Math.atan2(e.x-state.x,-(e.z-state.z))-state.yaw);sound.play('voice',.2*(1-d/28),e.role==='runner'?1.12:.82,pan);}}
+    voiceTimer-=dt;if(voiceTimer<=0){voiceTimer=6+Math.random()*4;const e=actors.enemies.find(e=>e.alive&&Math.hypot(e.x-state.x,e.z-state.z)<24);if(e){const d=Math.hypot(e.x-state.x,e.z-state.z),pan=Math.sin(Math.atan2(e.x-state.x,-(e.z-state.z))-state.yaw);sound.callOut(.2*(1-d/28),e.role==='runner'?1.12:.82,pan);}}
     for(const p of discoverPlaces(state)){notify(p.name+' · added to your field map',5);save();}
     if(restore){if(Math.hypot(state.x-restore.x,state.z-restore.z)>1)restore=null;else{restore.time+=dt;if(restore.time>=2.5){const station=restore.item;restore=null;if(restoreRelay(state,station.id)){notify(`${station.name} is transmitting. ${restoredRelayCount(state)} / 3 stations online.`,6);save();sound.play('collect');}else notify(`${station.name} is already transmitting.`,4);}}}
 
@@ -354,6 +357,7 @@ function frame(now,draw=true){
   }else if(mode==='flight'){flight.update(dt,raw,keys);for(const e of actors.enemies){e.root.visible=e.root.position.distanceToSquared(camera.position)<180*180;if(e.root.visible){e.mixer.update(dt);if(e.alive)groundEnemyFeet(e,e.root.position.y);}}
   }else if(mode==='inspection'){inspection.update(dt,innerWidth,innerHeight);
   }else if(mode==='title'||mode==='loading'||(mode==='settings'&&settingsFrom==='title')){
+    sound.coastTick();
     camera.position.set(-610+Math.sin(elapsed*.025)*16,155,550);camera.lookAt(-85,26,-45);camera.fov=58;camera.updateProjectionMatrix();
   }else if(mode==='photo'){
     const speed=(keys.has('ShiftLeft')?110:32)*dt,f=Number(keys.has('KeyW'))-Number(keys.has('KeyS')),s=Number(keys.has('KeyD'))-Number(keys.has('KeyA'));photo.position.x+=(Math.sin(photo.yaw)*f+Math.cos(photo.yaw)*s)*speed;photo.position.z+=(-Math.cos(photo.yaw)*f+Math.sin(photo.yaw)*s)*speed;photo.position.y+=(Number(keys.has('KeyE')||keys.has('Space'))-Number(keys.has('KeyQ')||keys.has('ControlLeft')))*speed;camera.position.copy(photo.position);camera.rotation.set(photo.pitch,-photo.yaw,0,'YXZ');
@@ -367,8 +371,8 @@ function frame(now,draw=true){
   actionHands?.update({dt:mode==='playing'?dt:0,visible:mode==='playing'&&!vehicle,action:locomotion(state).vault?{...locomotion(state).vault,kind:'vault'}:shove|| (crimson?{...crimson,kind:'crimson',duration:CRIMSON.duration}:punch|| (healing?{...healing,kind:'heal'}:searchAction?{...searchAction,kind:'search',duration:SEARCH_DURATION}:null))});crimsonVisuals?.update(mode==='playing'?dt:0);
   localBody?.update(state,movementFrame,firstPersonMotion.stride,mode==='playing'?dt:0,{visible:hasRun&&!vehicle&&state.health>0&&['playing','pause','settings','map','backpack','record'].includes(mode),vault:locomotion(state).vault});
   for(const flame of campVisuals){flame.scale.y=1+Math.sin(elapsed*8)*.15;flame.rotation.y=elapsed;}
-  if(draw){
-    if(mode!=='inspection'){if(actors){cullActorViews(actors.enemies,camera,mode==='flight'?180:150);updateContactCasters(actors.enemies,camera.position);}updateWeaponFinds(cacheVisuals,state,camera.position);world?.update(fixedTime??elapsed,camera.position,.62,state.relays,camera.fov,camera);scenery?.update(camera.position);lootVisuals?.update(mode==='playing'?dt:0,state,camera.position,searchAction);exploration?.update(mode==='playing'?dt:0,state,camera.position);if(planarRefl&&world&&!reviewScene){planarRefl.update(camera,fixedTime??elapsed,collectReflectionHide,forceRefl,!world.shadowUpdated,clamp((frameCost-18)/16,0,1),actors?.enemies);forceRefl=false;}}
+  if(draw&&(mode!=='title'||reviewScene||lightingReviewMode||coop?.playing)){
+    if(mode!=='inspection'){if(actors){cullActorViews(actors.enemies,camera,mode==='flight'?180:150);updateContactCasters(actors.enemies,camera.position);}updateWeaponFinds(cacheVisuals,state,camera.position);world?.update(fixedTime??elapsed,camera.position,.62,state.relays,camera.fov,camera);scenery?.update(camera.position,camera);lootVisuals?.update(mode==='playing'?dt:0,state,camera.position,searchAction);exploration?.update(mode==='playing'?dt:0,state,camera.position);if(planarRefl&&world&&!reviewScene){planarRefl.update(camera,fixedTime??elapsed,collectReflectionHide,forceRefl,!world.shadowUpdated,clamp((frameCost-18)/16,0,1),actors?.enemies);forceRefl=false;}}
     presentation.render(reviewScene?.scene||(mode==='inspection'?inspection.scene:scene),reviewScene?.camera||(mode==='inspection'?inspection.camera:camera));
   }
   if(!lightingReviewMode)requestAnimationFrame(frame);
@@ -459,7 +463,26 @@ function createLightingReview(shopLamp){
     }
   };
 }
+let menuEnabled=false,menuChosen=false;
+function menuSound(){
+  const active=menuEnabled&&!document.hidden;
+  sound.menu(active);
+  if(active){
+    sound.setVolume(settings.volume);
+    sound.start().catch(()=>{menuEnabled=false;menuSound();});
+  }else sound.pause(true);
+  $('coast-audio').textContent=menuEnabled?'Sound on':'Sound off';
+  $('coast-audio').setAttribute('aria-pressed',String(menuEnabled));
+}
 function bindControls(){
+  $('coast-audio').onclick=()=>{menuChosen=true;menuEnabled=!menuEnabled;menuSound();};
+  function unlockCoast(event){
+    if(mode!=='title'||event.target.closest?.('#coast-audio'))return;
+    if(!menuEnabled&&!menuChosen){menuEnabled=true;menuSound();}
+  }
+  window.addEventListener('keydown',unlockCoast,true);
+  window.addEventListener('pointerdown',unlockCoast,true);
+  document.addEventListener('visibilitychange',()=>{if(mode==='title'||(mode==='settings'&&settingsFrom==='title'))menuSound();});
   $('crimson-hint').onclick=startCrimson;
   backpackUI=createBackpackUI({getState:()=>state,equip:selectWeapon,use:useRemedy,close:closePack,changed:(event,items=[])=>{save();updateHUD();if(event==='collect'){for(const item of items)if(item.id.startsWith('weapon-'))backpackUI.rememberWeapon(item.id.slice(7));fieldUI.receipt(items);sound.play('collect',.25,.95);}},announce:notify});$('pause-pack').onclick=()=>openPack();$('mobile-pack').onclick=()=>openPack();
   $('record-close').onclick=closeRecord;$('record-service').onclick=()=>{

@@ -366,14 +366,14 @@ export class Soundscape {
   constructor(){this.volume=.45;this.buffers=new Map();this.context=null;this.step=0;this.lastPlay=new Map();this.voices=new Set();}
   async start(){
     if(this.context){await this.context.resume();return;}
-    this.context=new (window.AudioContext||window.webkitAudioContext)();this.gain=this.context.createGain();this.gain.gain.value=this.volume;this.gain.connect(this.context.destination);
+    this.context=new (window.AudioContext||window.webkitAudioContext)();this.gain=this.context.createGain();this.gain.gain.value=this.volume;this.nextCoast=this.context.currentTime+3;this.gain.connect(this.context.destination);
     for(const [name,samples] of [['roof',renderReturn(true)],['coast',renderReturn(false)],
       ['stroke-1',renderStroke(-1)],['stroke1',renderStroke(1)]]){
       const buffer=this.context.createBuffer(1,samples.length,16000);
       buffer.getChannelData(0).set(samples);
       this.buffers.set(name,buffer);
     }
-    const paths={cloth:'atmosphere/cloth-rustle-02.ogg',flesh:'free-gore-v1/blood-spit-02.wav',crimson:'sfx/processed/blood-burst.wav',voice:'sourced/enemies/zombie-moan-03.ogg',ossuary:'sourced/weapons/ossuary-02.ogg',breach:'sourced/weapons/breach-02.ogg',arc:'sfx/processed/arc-lance.wav',reliquary:'sourced/weapons/reliquary-02.ogg',carrion:'sourced/weapons/carrion-sks-02.ogg',mourning:'sourced/weapons/mourning-mosin-01.ogg',bat:'melee/bat-swing-01.ogg',chainsaw:'melee/chainsaw-idle.ogg',cut:'melee/chainsaw-hit.ogg',explosion:'sfx/cc0-dull-explosion.wav',step:'movement/footstep-02.ogg',soaked:'movement/footstep-04.ogg',shot:'sourced/weapons/carrion-sks-01.ogg',hit:'enemy/enemy-death-01.wav',reload:'afterlife/weapon-latch-metal.ogg',collect:'ui/coin-01.mp3'};
+    const paths={windBed:'sourced/horror/ward-wind-loop.ogg',creak:'sourced/horror/wood-creak.ogg',voice2:'sourced/enemies/zombie-moan-07.ogg',voice3:'sourced/enemies/zombie-moan-11.ogg',stepB:'movement/footstep-01.ogg',stepC:'movement/footstep-03.ogg',cloth:'atmosphere/cloth-rustle-02.ogg',flesh:'free-gore-v1/blood-spit-02.wav',crimson:'sfx/processed/blood-burst.wav',voice:'sourced/enemies/zombie-moan-03.ogg',ossuary:'sourced/weapons/ossuary-02.ogg',breach:'sourced/weapons/breach-02.ogg',arc:'sfx/processed/arc-lance.wav',reliquary:'sourced/weapons/reliquary-02.ogg',carrion:'sourced/weapons/carrion-sks-02.ogg',mourning:'sourced/weapons/mourning-mosin-01.ogg',bat:'melee/bat-swing-01.ogg',chainsaw:'melee/chainsaw-idle.ogg',cut:'melee/chainsaw-hit.ogg',explosion:'sfx/cc0-dull-explosion.wav',step:'movement/footstep-02.ogg',soaked:'movement/footstep-04.ogg',shot:'sourced/weapons/carrion-sks-01.ogg',hit:'enemy/enemy-death-01.wav',reload:'afterlife/weapon-latch-metal.ogg',collect:'ui/coin-01.mp3'};
     Object.assign(paths,{'melee-flesh':'sfx/cc0-splat-hit.wav','bat-contact':'baseline/impact-impactSoft_heavy_000.ogg','blade-contact':'sfx/processed/impact-metal-flesh.wav','hammer-contact':'baseline/impact-impactPunch_heavy_000.ogg','pipe-contact':'baseline/impact-impactMetal_medium_002.ogg'});
     // Decode known local samples without turning a missing optional cue into a
     // gameplay failure. The rifle report below has a synthesized fallback.
@@ -388,8 +388,41 @@ export class Soundscape {
         }catch{/* Optional samples may be unavailable. */}
       }
     }));
+    const bed=this.buffers.get('windBed');
+    if(bed){
+      const source=this.context.createBufferSource();
+      source.buffer=bed;source.loop=true;source.playbackRate.value=.91;
+      this.breeze=this.context.createGain();this.breeze.gain.value=0;
+      source.connect(this.breeze).connect(this.gain);source.start();
+      this.menu(this.inMenu);
+    }
     this.air=await startTidalAir(this.context,this.gain);
     this.wind=this.air.wind;
+  }
+  menu(active){
+    if(active&&!this.inMenu)for(const source of this.voices)source.stop();
+    this.inMenu=!!active;
+    if(!this.context)return;
+    if(active){
+      this.nextCoast=this.context.currentTime+3;
+      if(this.motor)this.motor.gain.gain.setTargetAtTime(0,this.context.currentTime,.04);
+    }
+    this.breeze?.gain.setTargetAtTime(active?.25:0,this.context.currentTime,.55);
+  }
+  coastTick(){
+    if(!this.inMenu||this.context?.state!=='running')return;
+    this.air?.update(4,Infinity,false,false);
+    const now=this.context.currentTime;
+    if(now<this.nextCoast||!this.buffers.has('voice'))return;
+    const i=this.coastIndex=(this.coastIndex??-1)+1;
+    this.nextCoast=now+[8,13,9,17][i%4];
+    if(i%2===0&&this.buffers.has('creak'))this.play('creak',.09,.8,-.56);
+    else this.callOut(.09,.74,.64*Math.sin(i*1.73));
+  }
+  callOut(volume,rate,pan){
+    const i=this.callIndex=(this.callIndex??-1)+1;
+    const cue=['voice','voice2','voice3'][i%3];
+    if(this.buffers.has(cue))this.play(cue,volume,rate,pan);
   }
   report(id,covered){
     const cue=id==='carbine'?'shot':id;
@@ -428,9 +461,12 @@ export class Soundscape {
       this.play('soaked',volume,rate,pan);
     }
   }
-  travel({swimming,sprinting,speed},side){
+  travel({swimming,sprinting,speed},side,grass=false){
     const effort=clamp(speed/(swimming?2.5:sprinting?9.3:5.2),0,1);
-    const cue=swimming?'stroke'+side:'step';
+    this.strideIndex=((this.strideIndex??-1)+1)%4;
+    const variant=['step','stepB','stepC','stepB'][this.strideIndex];
+    const cue=swimming?'stroke'+side:this.buffers.has(variant)?variant:'step';
+    if(grass&&!swimming&&this.buffers.has('cloth'))this.play('cloth',.048+.038*effort,.84+side*.09+.18*effort,.29*side);
     if(!this.buffers.has(cue))return;
     const level=swimming?.145:sprinting?.15:.13;
     this.play(cue,level*(.58+.42*effort),1+.035*side+.045*effort,.12*side);

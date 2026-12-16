@@ -215,3 +215,34 @@
 @media(min-width:900px) and (min-height:700px){
  [data-kit=GH] #backpack[data-category=supplies]:not(.is-looting) #pack-detail {height:clamp(360px,50vh,430px)}
 }
+
+/* Westlight in a squall. Keep the lighthouse clear of the menu column. */
+#title{background:#091015}
+#title::before{
+  background:linear-gradient(90deg,transparent 49%,#050a1038 73%,#050a1070),
+    url("./westlight.webp") 21% 36% / cover no-repeat;
+  transform:none;filter:none;opacity:1
+}
+#title::after{
+  content:"";position:fixed;inset:-170px;z-index:-1;pointer-events:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='173' height='136'%3E%3Cpath stroke='%23cee6ed' stroke-width='.8' opacity='.19' d='M11 9l-4 11M76 57l-3 9M136 30l-2 6M54 105l-5 14M154 112l-3 9M108 77l-1 4'/%3E%3C/svg%3E");
+  mask-image:linear-gradient(to right,#000 28%,transparent 80%)
+}
+@media(prefers-reduced-motion:no-preference){
+  #title::after{animation:headland-rain .69s linear infinite}
+}
+@keyframes headland-rain{to{transform:translate(-49px,136px)}}
+#title #coast-audio{
+ position:fixed;left:4vw;bottom:16px;min-height:38px;display:flex;align-items:center;gap:10px;
+ padding:6px 12px;background:#081118aa;color:#eee6cf;letter-spacing:.1em;
+ font:600 13px var(--console,monospace);border:0;cursor:pointer;text-transform:uppercase
+}
+#coast-audio:before{content:"";width:16px;height:14px;background:linear-gradient(currentColor,currentColor) center/100% 2px no-repeat}
+#coast-audio[aria-pressed=true]:before{background:currentColor;clip-path:polygon(0 32%,14% 32%,14% 69%,0 69%,0 32%,28% 32%,28% 5%,42% 5%,42% 95%,28% 95%,28% 32%,56% 32%,56% 19%,70% 19%,70% 81%,56% 81%,56% 32%,86% 32%,86% 41%,100% 41%,100% 62%,86% 62%,86% 32%);color:#ffcc83}
+#title #coast-audio:focus-visible{outline:1px solid #ffcc83}
+#title .chapter{border-block:1px solid #dbb37666}
+@media(max-width:819px){
+ #title::before{background:linear-gradient(#06101755,#060d14ed 79%),url("./westlight.webp") 10% 28% / cover no-repeat}
+ #title #coast-audio{top:8px;bottom:auto;left:auto;right:10px}
+ #title .title-footer{display:flex}
+}
