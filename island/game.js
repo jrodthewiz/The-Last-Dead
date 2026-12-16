@@ -358,7 +358,12 @@ function frame(now,draw=true){
   }else if(mode==='inspection'){inspection.update(dt,innerWidth,innerHeight);
   }else if(mode==='title'||mode==='loading'||(mode==='settings'&&settingsFrom==='title')){
     sound.coastTick();
-    camera.position.set(-610+Math.sin(elapsed*.025)*16,155,550);camera.lookAt(-85,26,-45);camera.fov=58;camera.updateProjectionMatrix();
+    // A continuous orbit over the real approach to the suspension bridge.
+    const drift=settings.motion?elapsed*.086:0;
+    const wide=innerWidth>=innerHeight;
+    camera.position.set(-95+34*Math.sin(drift),47+6*Math.sin(drift*.72),-99+27*Math.cos(drift));
+    camera.lookAt(wide?165:132,31,wide?48:3);
+    camera.fov=wide?43:58;camera.updateProjectionMatrix();
   }else if(mode==='photo'){
     const speed=(keys.has('ShiftLeft')?110:32)*dt,f=Number(keys.has('KeyW'))-Number(keys.has('KeyS')),s=Number(keys.has('KeyD'))-Number(keys.has('KeyA'));photo.position.x+=(Math.sin(photo.yaw)*f+Math.cos(photo.yaw)*s)*speed;photo.position.z+=(-Math.cos(photo.yaw)*f+Math.sin(photo.yaw)*s)*speed;photo.position.y+=(Number(keys.has('KeyE')||keys.has('Space'))-Number(keys.has('KeyQ')||keys.has('ControlLeft')))*speed;camera.position.copy(photo.position);camera.rotation.set(photo.pitch,-photo.yaw,0,'YXZ');
   }
@@ -371,7 +376,7 @@ function frame(now,draw=true){
   actionHands?.update({dt:mode==='playing'?dt:0,visible:mode==='playing'&&!vehicle,action:locomotion(state).vault?{...locomotion(state).vault,kind:'vault'}:shove|| (crimson?{...crimson,kind:'crimson',duration:CRIMSON.duration}:punch|| (healing?{...healing,kind:'heal'}:searchAction?{...searchAction,kind:'search',duration:SEARCH_DURATION}:null))});crimsonVisuals?.update(mode==='playing'?dt:0);
   localBody?.update(state,movementFrame,firstPersonMotion.stride,mode==='playing'?dt:0,{visible:hasRun&&!vehicle&&state.health>0&&['playing','pause','settings','map','backpack','record'].includes(mode),vault:locomotion(state).vault});
   for(const flame of campVisuals){flame.scale.y=1+Math.sin(elapsed*8)*.15;flame.rotation.y=elapsed;}
-  if(draw&&(mode!=='title'||reviewScene||lightingReviewMode||coop?.playing)){
+  if(draw){
     if(mode!=='inspection'){if(actors){cullActorViews(actors.enemies,camera,mode==='flight'?180:150);updateContactCasters(actors.enemies,camera.position);}updateWeaponFinds(cacheVisuals,state,camera.position);world?.update(fixedTime??elapsed,camera.position,.62,state.relays,camera.fov,camera);scenery?.update(camera.position,camera);lootVisuals?.update(mode==='playing'?dt:0,state,camera.position,searchAction);exploration?.update(mode==='playing'?dt:0,state,camera.position);if(planarRefl&&world&&!reviewScene){planarRefl.update(camera,fixedTime??elapsed,collectReflectionHide,forceRefl,!world.shadowUpdated,clamp((frameCost-18)/16,0,1),actors?.enemies);forceRefl=false;}}
     presentation.render(reviewScene?.scene||(mode==='inspection'?inspection.scene:scene),reviewScene?.camera||(mode==='inspection'?inspection.camera:camera));
   }

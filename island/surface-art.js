@@ -63,7 +63,10 @@ export function installCoastalFog(){
  // Break the low fog along the coast without adding a transparent layer.
  float bank=sin(dot(vFogWorld.xz,vec2(.037,.024)))+sin(dot(vFogWorld.xz,vec2(.015,-.051)));
  float lowMist=(1.-smoothstep(10.,36.,vFogWorld.y-3.5*bank))*smoothstep(14.,98.,fdist);
+ float offshore=smoothstep(340.,1500.,fdist);
  vec3 fc = mix(fogColor,vec3(.36,.49,.62),lowMist*.68);
+ fc=mix(fc,vec3(.49,.59,.67),offshore*.72);
+ fc+=vec3(.012,.016,.018)*bank*offshore;
  fogAmt=mix(fogAmt,1.,(.17+.041*bank)*lowMist);
  fc = mix(fc, fogColor * vec3(0.76, 0.72, 0.70), smoothstep(0.02, 0.28, max(fdir.y, 0.0)) * 0.55);
  fc += vec3(0.11, 0.068, 0.036) * pow(sunAmt, 4.0) * 0.32;
@@ -707,7 +710,16 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    artSemAO=topCrevice*botCrevice;
    float baseGrime=1.-smoothstep(.04,.26,vArtUv.y);
    float patina=artField(uv*.22);
-   if(vArtRole<.5){
+   if(abs(vArtRole-.25)<.01){
+    vec2 bed=vArtWorld.xz+vec2(.73,-.56)*vArtWorld.y;
+    float fault=artField(bed*2.3);
+    float layer=vArtWorld.y*3.6+dot(vArtWorld.xz,vec2(.94,-.69))+fault*1.2+artNoise(bed*9.)*.21;
+    float fracture=smoothstep(.39,.49,abs(fract(layer*.41)-.5))*smoothstep(.28,.63,fault);
+    float moss=smoothstep(.42,.79,nWorld.y)*smoothstep(.28,.72,artNoise(uv*1.49));
+    float crystal=artNoise(bed*32.);
+    diffuseColor.rgb*=vec3(.57,.62,.68)*(.46+fault*.78+.38*crystal-.35*fracture);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.096,.041)*(.54+crystal),moss*.77);
+   }else if(vArtRole<.5){
     // Coastal metal weathers: vertical rust runoff, broad patina variation,
     // and roughness that follows the corrosion. Shared across outdoor metal —
     // containers, rails, cranes, posts — which all live in the same wet air.

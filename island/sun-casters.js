@@ -7,7 +7,7 @@ export function createViewBatches(scene,tiles){
   for(const mesh of tiles){
     const shape=mesh.userData.kitShape;
     const grass=['fern','tuft','meadow','sedge'].includes(shape);
-    if(!grass&&!['pine','trunk','crown','rock','sphere'].includes(shape))continue;
+    if(!grass&&!['pine','trunk','crown','rock','sphere','granite','headland'].includes(shape))continue;
     for(const level of shape==='pine'?['near','far']:['all']){
       const key=shape+level;
       if(!groups.has(key))groups.set(key,{level,tiles:[],total:0,grass});

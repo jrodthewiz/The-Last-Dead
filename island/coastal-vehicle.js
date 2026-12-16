@@ -1,0 +1,91 @@
+import * as T from '../vendor/three.module.js';
+import {mergeGeometries} from '../vendor/utils/BufferGeometryUtils.js';
+
+// Metres, +Z forward. One opaque surface for all trim, glass and bodywork.
+export function coastalVehicle(pickup){
+ const parts=[],paint=pickup?0x78877c:0x78433a,seal=0x10191b,steel=0x78817d,glass=0x183041;
+ function add(g,c,x,y,z,rz=0,rx=0){
+   g.rotateX(rx);g.rotateZ(rz);g.translate(x,y,z);
+   const p=g.attributes.position,col=new T.Color(c),colors=[];
+   for(let i=0;i<p.count;i++){
+     const a=.58+.42*T.MathUtils.smoothstep(p.getY(i),.2,1.12);
+     colors.push(col.r*a,col.g*a,col.b*a);
+   }
+   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+   parts.push(g);
+ }
+ const box=(x,y,z,w,h,d,c,rz,rx)=>add(new T.BoxGeometry(w,h,d),c,x,y,z,rz,rx);
+ function rod(a,b,r,c){
+   const u=new T.Vector3(...a),v=new T.Vector3(...b),d=v.clone().sub(u),m=u.lerp(v,.5);
+   const g=new T.CylinderGeometry(r,r,d.length(),5);
+   g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()));
+   add(g,c,m.x,m.y,m.z);
+ }
+ const top=pickup?1.77:1.51,base=pickup?1.09:.95,rear=pickup?-.62:-1.53,back=pickup?-.53:-.99;
+ // The glasshouse narrows towards the roof on both axes.
+ const cab=new T.BoxGeometry(2,2,2),p=cab.attributes.position;
+ for(let i=0;i<p.count;i++){
+   const high=p.getY(i)>0,front=p.getZ(i)>0;
+   p.setXYZ(i,p.getX(i)*(high?.727:.836),high?top:base,front?(high?.51:1.14):(high?back:rear));
+ }
+ cab.computeVertexNormals();add(cab,glass,0,0,0);
+ box(0,top+.02,(back+.51)/2,1.52,.069,.57-back,paint);
+ box(0,base-.22,0,1.76,.44,4.48,paint);
+ box(0,.485,0,1.6,.34,4.28,seal);
+ box(0,base+.016,1.69,1.72,.035,1.1,paint,0,.033);
+ box(0,base+.03,1.157,1.64,.036,.105,seal);
+ for(const s of [-1,1]){
+   for(const [a,b] of [[1.14,.51],[rear,back],[-.23,-.23]]){
+     rod([s*.84,base,a],[s*.732,top,b],.047,a===-.23?seal:paint);
+   }
+   box(s*.846,base+.005,(rear+1.14)/2,.046,.055,1.14-rear,seal);
+   box(s*.89,base-.33,0,.034,.046,4.4,seal);
+   box(s*.89,.61,0,.03,.22,1.93,paint);
+   for(const z of (pickup?[-.47]:[-.23,-1.17])){
+     box(s*.887,base-.207,z,.022,.39,.013,seal);
+     box(s*.91,base-.12,z+.17,.045,.04,.18,steel);
+   }
+   rod([s*.82,base+.08,.91],[s*1.02,base+.15,.88],.026,seal);
+   box(s*1.02,base+.18,.87,.19,.145,.094,seal);
+   box(s*1.02,base+.18,.819,.15,.107,.012,steel);
+   rod([s*.4,base+.049,1.14],[s*.4-.49,base+.143,1.034],.014,seal);
+   box(s*.647,base-.14,2.25,.41,.185,.07,seal);
+   box(s*.64,base-.134,2.29,.33,.13,.025,0xe4d7a0);
+   box(s*.84,base-.138,2.288,.068,.14,.031,0xc3752e);
+   box(s*.78,base-.166,-2.253,.15,.274,.067,0x9d3222);
+   box(s*.78,base-.2,-2.29,.14,.052,.012,0xe1bd80);
+   if(pickup){
+     box(s*.826,base+.065,-1.43,.11,.132,1.65,paint);
+     box(s*.826,base+.14,-1.43,.12,.03,1.67,seal);
+   }
+   for(const z of [-1.46,1.47]){
+     const r=pickup?.402:.36;
+     const disc=(radius,x,d,c,n=20)=>add(new T.CylinderGeometry(radius,radius,d,n),c,s*x,r,z,Math.PI/2);
+     disc(r,.823,.261,0x171b1d,28);disc(r*.68,.959,.022,steel);
+     disc(r*.56,.975,.017,0x384044);disc(.089,.989,.038,steel,10);
+     for(let i=0;i<6;i++){
+       const a=i*Math.PI/3;
+       add(new T.CylinderGeometry(.034,.033,.02,6),seal,s*.991,r+.15*Math.sin(a),z+.15*Math.cos(a),Math.PI/2);
+     }
+     const arch=new T.TorusGeometry(r+.026,.048,5,18,Math.PI);
+     arch.rotateY(Math.PI/2);add(arch,seal,s*.895,r,z);
+   }
+ }
+ if(pickup){
+   box(0,base+.008,-1.425,1.54,.016,1.55,0x252e30);
+   for(let i=-5;i<=5;i++)box(i*.132,base+.024,-1.44,.028,.02,1.5,0x435051);
+   box(0,base+.065,-2.18,1.6,.134,.12,paint);
+ }
+ for(const s of [-1,1]){
+   box(0,.548,s*2.264,1.84,.166,.203,seal);
+   box(0,.619,s*2.361,1.78,.026,.024,steel);
+   box(0,.53,s*2.372,.441,.109,.024,0xb5ae8a);
+ }
+ box(0,base-.168,2.257,.91,.272,.078,seal);
+ for(let j=0;j<5;j++)box(0,base-.062-j*.052,2.308,.877,.013,.023,steel);
+ box(0,base-.16,2.332,.115,.081,.022,0xa2936e);
+ const g=mergeGeometries(parts);for(const part of parts)part.dispose();
+ const scene=new T.Group(),body=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.47,metalness:.26}));
+ body.name=pickup?'Harbour pickup':'Coastal sedan';scene.add(body);
+ return {scene};
+}

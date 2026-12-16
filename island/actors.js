@@ -11,6 +11,8 @@ import {terrainHeight,groundHeight,effectFloorHeight,clamp} from './data.js';
 import {walkableLine,createPathQueue} from './navigation.js';
 import {clearShot} from './simulation.js';
 import {stylizeModel} from './retro-materials.js';
+import {boundSkin,orderSkinFaces} from './skin-cache.js';
+import {coastalVehicle} from './coastal-vehicle.js';
 import {createParkedVehicleBatches} from './parked-vehicle-batches.js';
 import {contactShadow} from './contact-shadow.js';
 
@@ -183,6 +185,11 @@ export function groundEnemyFeet(e,floorY){
 export function bakeExposedSkin(mesh,sleeveless){
   const {geometry,skeleton}=mesh;
   const {skinIndex,skinWeight}=geometry.attributes;
+  if(geometry.index&&skinIndex.count<65535&&!geometry.groups.length&&geometry.drawRange.start===0&&geometry.drawRange.count===Infinity){
+    const indices=geometry.index.array;
+    const ordered=indices.length>30000?orderSkinFaces(indices,skinIndex.count):new Uint16Array(indices);
+    geometry.setIndex(new T.BufferAttribute(ordered,1));
+  }
   if(geometry.hasAttribute('exposedSkin'))return;
   const exposed=skeleton.bones.map(({name})=>
     /^(neck|head|head_end|headfront|jaw|tongue|(?:left|right)(?:hand|grip))$/i.test(name)||
@@ -202,8 +209,8 @@ export function bakeExposedSkin(mesh,sleeveless){
 export async function loadActors(scene,data,onProgress){
   const [zombie,truck,sedan,runner,dockworker]=await Promise.all([
     loadGlb(new URL('../assets/models/afterlife-ash-witness-motion-v07.glb',import.meta.url).href),
-    loadGlb(new URL('../assets/harbor/truck-flat.glb',import.meta.url).href),
-    loadGlb(new URL('../assets/harbor/sedan.glb',import.meta.url).href),
+    coastalVehicle(true),
+    coastalVehicle(false),
     loadGlb(new URL('../assets/models/zombie-variants/fever-runner.glb',import.meta.url).href),
     loadGlb(new URL('../assets/models/zombie-variants/drowned-dockworker.glb',import.meta.url).href),
   ]);
@@ -239,7 +246,7 @@ export async function loadActors(scene,data,onProgress){
     // R63 grounding: per-foot analytic sole contact and lifted-boot projected
     // shadows in the ground shader replace the static 1.55m pelvis blob disc so
     // planted soles seal cleanly while raised boots keep daylight underneath.
-    root.add(model);sleepHiddenBranch(root);root.position.set(source.x,effectFloorHeight(source.x,source.z,groundHeight(source.x,source.z)),source.z);scene.add(root);
+    boundSkin(model);root.add(model);sleepHiddenBranch(root);root.position.set(source.x,effectFloorHeight(source.x,source.z,groundHeight(source.x,source.z)),source.z);scene.add(root);
     const mixer=new T.AnimationMixer(model),actions={};for(const clip of asset.animations)actions[clip.name]=mixer.clipAction(clip);
     const footNodes=findFootNodes(model);
     const footRig=footNodes?{...footNodes,byClip:footCal.byClip,fallback:footCal.fallback,baseModelY,baseModelZ:model.position.z}:null;
@@ -261,9 +268,8 @@ export async function loadActors(scene,data,onProgress){
 }
 const clips={idle:'AshWitness_Idle',walk:'AshWitness_Shuffle',run:'AshWitness_Run',attack:'AshWitness_AttackLunge',hit:'AshWitness_HitRecoil',dead:'AshWitness_Collapse'};
 const actorFrustum=new T.Frustum(),actorProjection=new T.Matrix4(),actorBounds=new T.Sphere(new T.Vector3(),5.5);
-// These rigs deliberately disable per-mesh frustum tests to avoid expensive
-// pose-bound reconstruction. Cull the whole rig against a generous world-space
-// envelope instead; AI and animation still advance outside the camera view.
+// First cull entire rigs against a generous world-space
+// envelope; AI and animation still advance outside the camera view.
 export function cullActorViews(enemies,camera,range=150){
  camera.updateWorldMatrix(true,false);
  actorFrustum.setFromProjectionMatrix(actorProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));

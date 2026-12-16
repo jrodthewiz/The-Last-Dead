@@ -552,6 +552,14 @@ vEntWN = normalize(mat3(modelMatrix) * objectNormal);
       // matrix. Apply it once to positions instead of weighting four more
       // bone transforms for every visible vertex.
       if(!this.flatShading&&shader.vertexShader.includes('#include <skinnormal_vertex>')){
+        // The imported weights are sparse. Avoid four texture reads for
+        // each unused influence without dropping even a small contribution.
+        shader.vertexShader=shader.vertexShader.replace('#include <skinbase_vertex>',`#ifdef USE_SKINNING
+          mat4 boneMatX=getBoneMatrix(skinIndex.x);
+          mat4 boneMatY=skinWeight.y==0.?mat4(0.):getBoneMatrix(skinIndex.y);
+          mat4 boneMatZ=skinWeight.z==0.?mat4(0.):getBoneMatrix(skinIndex.z);
+          mat4 boneMatW=skinWeight.w==0.?mat4(0.):getBoneMatrix(skinIndex.w);
+        #endif`);
         shader.vertexShader=shader.vertexShader.replace('#include <skinning_vertex>',
           '#ifdef USE_SKINNING\ntransformed=(skinMatrix*vec4(transformed,1.)).xyz;\n#endif');
       }
@@ -580,7 +588,7 @@ float eCuffDamp = eIsZombie * smoothstep(.12, .18, vEntRestY) * (1. - smoothstep
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.58, .53, .47) + vec3(.026, .022, .018) * eGrime, eTrouserMask * .74);
 diffuseColor.rgb *= 1. - eCuffDamp * .14;
 // Let the authored eyes, mouth and fabric seams fall below the old gray floor.
-diffuseColor.rgb = max(diffuseColor.rgb, mix(vec3(.078, .072, .066),vec3(.008),eIsZombie));
+diffuseColor.rgb = max(diffuseColor.rgb, mix(vec3(.004, .006, .008),vec3(.008),eIsZombie));
 // Tint in bind space so seams and the damp hem follow the coat during falls.
 float coatY=vEntRestY+.056*(eGrime-.5);
 float coat=eIsZombie*(1.-eSkin)*smoothstep(.81,.94,coatY)*(1.-smoothstep(1.47,1.57,coatY));
@@ -659,6 +667,19 @@ outgoingLight+=eIsZombie*eSkyWrap*(diffuseColor.rgb*.55+vec3(.055,.083,.107)*(.1
  outgoingLight += (warmRim / (1. + wrMax * .80)) * mix(.64, .60, uStreetlampResponse);
 }`
     );
+    if(mode==='vehicle'||mode==='wreck'){
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float pane=step(.012,diffuseColor.b-diffuseColor.r)*step(.008,diffuseColor.b-diffuseColor.g);
+        float sky=smoothstep(-.18,.56,reflect(-eVW,eWN).y);
+        vec2 sheet=vec2(vEntRestP.x,vEntRestY);
+        float drip=entNoise(sheet*vec2(86.,9.));
+        float wet=entNoise(vEntRestP.xz*7.+vEntRestP.y*3.);
+        float reflection=entNoise(reflect(-eVW,eWN).xz*6.);
+        outgoingLight=mix(outgoingLight,outgoingLight*.27+vec3(.046,.083,.12)*(.1+sky*(.35+.61*reflection)+drip*.09),pane);
+        outgoingLight*=.81+.14*wet+.11*drip;
+        outgoingLight+=vec3(.043,.028,.016)*(1.-smoothstep(.12,.74,vEntRestY))*wet;
+        #include <opaque_fragment>`);
+    }
   };
 
   const suffix = isPhysical ? '-stylized-entity-std-v5' : '-stylized-entity-lambert-v5';

@@ -35,8 +35,21 @@ const COLORS={stone:0xb3baa5,wood:0x796849,darkwood:0x4b5141,roof:0x5b7976,road:
 // colours retain the art palette; tile bounds retain useful frustum culling.
 function grainTexture(){const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d'),rng=random(817),pixels=ctx.createImageData(64,64);for(let i=0;i<pixels.data.length;i+=4){const n=222+Math.floor(rng()*30);pixels.data[i]=n;pixels.data[i+1]=n;pixels.data[i+2]=n;pixels.data[i+3]=255;}ctx.putImageData(pixels,0,0);const texture=new T.CanvasTexture(c);texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.magFilter=T.LinearFilter;texture.colorSpace=T.SRGBColorSpace;return texture;}
 const grain=grainTexture();
+// Fractured granite. The same displaced surface casts the shadow and
+// defines the skyline, including on fully fogged tiles.
+export function granite(detail=1){
+ const g=new T.IcosahedronGeometry(1,detail),p=g.attributes.position;
+ for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+   const seam=Math.sin(7*x+2*z+3*y)*Math.cos(4*z-2*y);
+   const k=1+.115*seam+.055*Math.sin(15*z-3*x);
+   const ledge=Math.min(y*.97,.69-.15*x+.075*z+.08*seam);
+   p.setXYZ(i,x*k+.13*y,ledge*k,z*k-.07*x);
+ }
+ g.computeVertexNormals();return g;
+}
 class Kit {
-  constructor(scene){this.scene=scene;this.parts=new Map();this.labels=[];this.surface=0;this.roomTag=0;this.geometries={box:new T.BoxGeometry(1,1,1),cone:new T.ConeGeometry(1,1,7),dial:new T.CylinderGeometry(1,1,1,12).rotateX(Math.PI/2),cylinder:new T.CylinderGeometry(1,1,1,7),basin:new T.LatheGeometry([[0,-.5],[.66,-.5],[.85,-.40],[1,.30],[1.02,.43],[.96,.50],[.88,.43],[.86,.27],[.65,-.22],[0,-.22]].map(([r,y])=>new T.Vector2(r,y)),10),mug:new T.LatheGeometry([[0,-.5],[.80,-.5],[.91,-.43],[1,.40],[1,.47],[.96,.50],[.82,.47],[.82,.37],[.75,-.31],[0,-.31]].map(([r,y])=>new T.Vector2(r,y)),8),rock:new T.IcosahedronGeometry(1,0),sphere:new T.IcosahedronGeometry(1,1)};for(const geometry of Object.values(this.geometries))bakeLocalAO(geometry);this.material=paintArchitecture(new T.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:1,metalness:0,envMapIntensity:1.05}));this.count=0;}
+  constructor(scene){this.scene=scene;this.parts=new Map();this.labels=[];this.surface=0;this.roomTag=0;this.geometries={box:new T.BoxGeometry(1,1,1),cone:new T.ConeGeometry(1,1,7),dial:new T.CylinderGeometry(1,1,1,12).rotateX(Math.PI/2),cylinder:new T.CylinderGeometry(1,1,1,7),basin:new T.LatheGeometry([[0,-.5],[.66,-.5],[.85,-.40],[1,.30],[1.02,.43],[.96,.50],[.88,.43],[.86,.27],[.65,-.22],[0,-.22]].map(([r,y])=>new T.Vector2(r,y)),10),mug:new T.LatheGeometry([[0,-.5],[.80,-.5],[.91,-.43],[1,.40],[1,.47],[.96,.50],[.82,.47],[.82,.37],[.75,-.31],[0,-.31]].map(([r,y])=>new T.Vector2(r,y)),8),rock:new T.IcosahedronGeometry(1,0),granite:granite(2),headland:granite(5),sphere:new T.IcosahedronGeometry(1,1)};for(const geometry of Object.values(this.geometries))bakeLocalAO(geometry);this.material=paintArchitecture(new T.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:1,metalness:0,envMapIntensity:1.05}));this.count=0;}
   add(shape,x,y,z,sx,sy,sz,color,ry=0,q=null,role=this.surface,roomTag=this.roomTag){const foliage=shape==='fern'||shape==='tuft'||shape==='meadow'||shape==='sedge',interior=!!this.interior,tile=interior?120:shape==='sedge'?52:foliage?84:shape==='pine'?128:210,distance=interior?96:shape==='sedge'?60:shape==='meadow'?48:shape==='tuft'?30:shape==='fern'?65:215,detail=interior||foliage||(shape!=='pine'&&shape!=='trunk'&&Math.max(sx,sy,sz)<2.1),key=interior?`room:${shape}:${this.interior}`:`world:${shape}:${Math.floor(x/tile)},${Math.floor(z/tile)}:${detail}`;if(!this.parts.has(key))this.parts.set(key,{shape,items:[],detail,distance,roomTile:this.interior||null});this.parts.get(key).items.push({x,y,z,sx,sy,sz,color,ry,q,role,roomTag});this.count++;}
   label(p){this.labels.push({...p,roomTile:this.interior||null});this.count++;}
   box(x,y,z,w,h,d,c,r=0,role=this.surface,roomTag=this.roomTag){this.add('box',x,y,z,w,h,d,c,r,null,role,roomTag);}
@@ -518,8 +531,19 @@ function buildBridge(scene,kit){
   for(const x of [120,320]){
     for(const z of [-10.5,10.5]){
       kit.box(x,34,z,3,84,3,0x9d9b88,0,1);
+      kit.box(x,76,z,3.64,.58,3.64,0x434944);
+      kit.box(x,76.67,z,.68,1,.68,0x372d26);
+      for(const side of [-1,1])kit.box(x+side*1.48,48,z,.28,54,2.22,0x59605a,0,1);
+      const beacon=new T.Mesh(new T.SphereGeometry(.48,8,6),new T.MeshBasicMaterial({color:0xff4c22,toneMapped:false}));
+      beacon.position.set(x,77.38,z);scene.add(beacon);
       kit.box(x,2,z,8,10,7,0x858477,0,1);
       for(const y of [43,69])kit.box(x,y,z,3.4,2.65,3.4,0x838577,0,1);
+    }
+    for(const y of [43,69]){
+      for(const side of [-1,1]){
+        kit.rod([x,y-7,side*10],[x,y,side*4.4],.54,0x59605a);
+      }
+      kit.box(x,y+1.3,0,3.36,.41,21.5,0x454b49);
     }
     kit.box(x,69,0,3,2,20.8,0xada692,0,1);
     kit.box(x,43,0,3,2,20.8,0xada692,0,1);
@@ -976,7 +1000,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   const terrainMesh=buildTerrain(scene,data.trees);const accessVertices=accessSurface(data.accessPaths,terrainHeight,TERRAIN),accessGeometry=surface(accessVertices),accessUV=[];for(let i=0;i<accessVertices.length;i+=3)accessUV.push(accessVertices[i]/2,accessVertices[i+2]/2);accessGeometry.setAttribute('uv',new T.Float32BufferAttribute(accessUV,2));const accessMesh=new T.Mesh(accessGeometry,new T.MeshStandardMaterial({color:0xb0a17a,map:grain,flatShading:true,roughness:.88,metalness:.02}));accessMesh.receiveShadow=true;scene.add(accessMesh);const wetCityGroup=buildRoads(scene,kit);for(const b of data.buildings){compileBuilding(kit,b,arrivalTreads);compilePieces(kit,cityForecourtPlan(b,groundHeight).pieces);}
   kit.geometries.trunk=coastalTrunk();kit.geometries.pine=shorePine();kit.geometries.crown=broadCrown();
   for(const t of data.trees)tree(kit,t.x,t.y,t.z,t.scale,t.kind,t.rotation);
-  for(const r of data.rocks)kit.add('rock',r.x,r.y+r.s*.35,r.z,r.s,r.s*.7,r.s*.8,0x9da68e,r.r);
+  for(const r of data.rocks)kit.add('granite',r.x,r.y+r.s*.35,r.z,r.s,r.s*.7,r.s*.8,0x75796e,r.r,null,.25);
   buildBridge(scene,kit);buildLandmarks(scene,kit);compilePieces(kit,civicCraftPlan().pieces);streetDetails(scene,kit,data,lampSpots);authoredDetails(scene,kit,data,sign);placeDetails(scene,kit,data,sign);streetCraft(kit,data);const botany=coastalBotany(kit,data);
   for(const z of [222,196,172])lampSpots.push([1171.95,19.45,z,5.4]);
   lampSpots.push([HOSPITAL_GENERATOR.x,17.85,HOSPITAL_GENERATOR.z-3,3.8]);
@@ -1027,8 +1051,8 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
     // surface as vertical stone, not submerged pancakes. One in four becomes
     // a low reef shelf instead, so the ring has rhythm rather than uniformity.
     const reef=i%4===0,sx=reef?10+rng()*14:6+rng()*8,sy=reef?4+rng()*4:14+rng()*20,sz=reef?10+rng()*14:6+rng()*9;
-    kit.add('rock',x,-3+sy*.22,z,sx,sy,sz,reef?0x74857a:0x6b7d70,rng()*6);}
-  for(let i=0;i<12;i++)kit.add('rock',-1600+i*280,-25,-1600,250+rng()*180,90+rng()*70,220,0x91afa7,rng()*6);
+    kit.add('headland',x,-3+sy*.22,z,sx,sy,sz,reef?0x74857a:0x6b7d70,rng()*6,null,.25);}
+  for(let i=0;i<12;i++)kit.add('headland',-1600+i*280,-25,-1600,250+rng()*180,90+rng()*70,220,0x91afa7,rng()*6,null,.25);
   // Grass patches and low coastal scrub share the same seed as the terrain.
   const arrivalHouse=data.buildings.find(b=>b.id==='arrival-house');
   for(let i=0;i<4600;i++){
@@ -1045,7 +1069,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
       if(arrivalHouse&&entranceHeight(arrivalHouse,x1,z1)!==null)continue;
       kit.add('tuft',x1,terrainHeight(x1,z1)-.02,z1,s,s,s,i%3?0x4d5d38:0x616b3f,rotation,null,4);
     }
-    if(i%5===0&&(!arrivalHouse||entranceHeight(arrivalHouse,x,z)===null))kit.add('rock',x,y+.22,z,.6,.38,.6,0x738657);
+    if(i%5===0&&(!arrivalHouse||entranceHeight(arrivalHouse,x,z)===null))kit.add('granite',x,y+.22,z,.6,.38,.6,0x738657,0,null,.25);
   }
   const stats=kit.finish();stats.botany=botany;stats.routes=routes;const contactShadows=addContactShadows(scene,data);const movingRoots=new Set([sky.sky,rain.mesh,sun,sun.target,settlement.boat]);for(const root of scene.children)if(!root.isCamera&&!movingRoots.has(root))freezeLocalTransforms(root);const coastalMotion=createCoastalMotion(scene),life=createSettlementLife(scene,data);
   const birds=new T.Group();const birdMat=new T.MeshBasicMaterial({color:0x3e5754});for(let i=0;i<12;i++){const geo=surface([-1,0,0,0,.25,0,0,0,.3,0,.25,0,1,0,0,0,0,.3]);const bird=new T.Mesh(geo,birdMat);bird.userData.phase=i*.52;birds.add(bird);}scene.add(birds);
