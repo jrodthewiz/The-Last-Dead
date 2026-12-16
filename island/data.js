@@ -203,6 +203,14 @@ export function createWorldData(seed=SEED) {
   for(let i=0;i<30;i++){const x=410+rng()*730,z=-430+rng()*840;if(buildings.every(b=>Math.abs(b.x-x)>b.w/2+2||Math.abs(b.z-z)>b.d/2+2))supplyAt(x,z,i%3?'ammo':'medkit');}
   const encounters=[[-810,-230],[-400,-253],[-459,120],[-718,48],[410,8],[585,8],[815,-277],[942,-287],[970,-289],[1095,260]];
   for(const [x,z] of encounters)for(let i=0;i<3;i++)enemies.push({id:`dead-${enemies.length}`,x:x>=355?392+Math.round((x-392)/76)*76:x+i*5,z:z+i*6,health:70,phase:rng()*6.28});
+  // Append patrols after the original encounter IDs. Their phase stream
+  // never moves the existing loot or changes who a saved kill refers to.
+  const patrolPhase=random(seed+4027);
+  for(const [cx,cz] of [[-674,264],[-447,156],[-749,111],[-75,8],[489,84],[1152,290]]){
+    for(const [dx,dz] of [[0,0],[4,-3],[-5,3]]){
+      enemies.push({id:'dead-'+enemies.length,x:cx+dx,z:cz+dz,health:70,phase:patrolPhase()*6.28});
+    }
+  }
   const planted=orchardTrees(buildings,accessPaths,terrainHeight,accessReserved),urbanTrees=cityStreetTreePlan(buildings,groundHeight);
   const entryClear=(x,z,r)=>buildings.every(b=>!b.enterable||Math.abs(x-b.entry.x)>b.entry.width/2+r||z<b.entry.z-r||z>b.entry.z+b.entry.length+r);
   const shoreClearing=(x,z)=>Math.hypot(x+862,z-173)<16;

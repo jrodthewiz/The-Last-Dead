@@ -1,0 +1,157 @@
+import * as T from '../vendor/three.module.js';
+import {random} from './data.js';
+import {SPRAY_RANGE} from './coastal-canopy.js';
+
+// One reusable mesh per species. Positions are local to the existing tree,
+// crown or fern, so the art layer never adds collision or placement state.
+const species={
+  pine:{map:'pine',seed:13977,count:82,range:SPRAY_RANGE},
+  crown:{map:'oak',seed:491,count:30,range:SPRAY_RANGE},
+  fern:{map:'ash',seed:108,count:7,range:42}
+};
+
+export function sprayGeometry(shape){
+  const {seed,count}=species[shape],rng=random(seed);
+  const slots=Array.from({length:count},(_,i)=>i);
+  for(let i=count-1;i>0;i--){
+    const j=Math.floor(rng()*(i+1));
+    [slots[i],slots[j]]=[slots[j],slots[i]];
+  }
+  const positions=[],uv=[],colors=[],indices=[];
+  function spray(base,tip,side,light){
+    const offset=positions.length/3;
+    for(const [x,y] of [[0,0],[1,0],[0,1],[1,1]]){
+      const v=(y?tip:base).clone().addScaledVector(side,x-.5);
+      positions.push(v.x,v.y,v.z);
+      uv.push(x,y);
+      const k=light*(y?1.2:.54);
+      colors.push(k,k,k);
+    }
+    indices.push(offset,offset+1,offset+2,offset+1,offset+3,offset+2);
+  }
+  for(let i=0;i<count;i++){
+    const t=(i+rng())/count,a=2*Math.PI*(slots[i]+rng())/count;
+    const radial=new T.Vector3(Math.cos(a),0,Math.sin(a));
+    const side=new T.Vector3(-radial.z,0,radial.x);
+    const up=new T.Vector3(0,1,0);
+    if(shape==='pine'){
+      const height=13*(.27+.69*t),length=(3.25-2.63*t)*(1+.201*(2*rng()-1));
+      const root=new T.Vector3(.34*t,height,0).addScaledVector(radial,.07);
+      const tip=root.clone().addScaledVector(radial,length*1.18).addScaledVector(up,.76*t-.93+rng()*.88);
+      const width=.73+length*.59;
+      spray(root,tip,side.clone().multiplyScalar(width),.84+t*.45);
+      spray(root,tip,up.multiplyScalar(width*.88),.74+t*.55);
+    }else if(shape==='crown'){
+      const y=2*t-1;
+      radial.multiplyScalar(Math.sqrt(1-y*y)).addScaledVector(up,y);
+      const axis=side.applyAxisAngle(radial,rng()*Math.PI);
+      const tangent=new T.Vector3().crossVectors(axis,radial);
+      const root=radial.clone().multiplyScalar(.38);
+      const tip=radial.clone().multiplyScalar(1.05+rng()*.36).addScaledVector(up,.12);
+      spray(root,tip,axis.multiplyScalar(.88),1+y*.33);
+      spray(root,tip,tangent.multiplyScalar(.76),.95+y*.32);
+    }else{
+      const tip=radial.multiplyScalar(.32+.3*rng()).addScaledVector(up,.28+.4*rng());
+      spray(new T.Vector3(),tip,side.multiplyScalar(.46),1.2);
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setIndex(indices);
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  return g;
+}
+
+export function leafLayers(scene,wind){
+  const templates=new Map(),tiles=[];
+  const previous=new T.Vector3(Infinity,Infinity,Infinity);
+  function template(shape,outer=false){
+    const {map}=species[shape],range=outer?245:species[shape].range;
+    const texture=outer?templates.get(shape).material.map:new T.TextureLoader().load(new URL('./ez-tree/'+map+'.png',import.meta.url).href);
+    texture.colorSpace=T.SRGBColorSpace;
+    const material=new T.MeshBasicMaterial({map:texture,vertexColors:true,alphaTest:.34,side:T.DoubleSide});
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.groveTime=wind;
+      shader.vertexShader='uniform float groveTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        vec3 origin=instanceMatrix[3].xyz;
+        float d=distance(cameraPosition,origin);
+        float fade=1.-smoothstep(${(range*.55).toFixed(1)},${range.toFixed(1)},d);
+        float gust=sin(groveTime*1.25+dot(origin.xz,vec2(.08,.06)));
+        float flutter=sin(groveTime*3.6+position.y*4.+origin.z);
+        vec3 transformed=position;
+        transformed.xz*=fade;
+        ${outer?'transformed.xz*=smoothstep(68.,112.,d);':''}
+        transformed.xz+=vec2(1.,.46)*uv.y*fade*(.059*gust+.018*flutter);
+        ${shape==='pine'?`
+          float bend=smoothstep(3.,14.,position.y);
+          float rake=fract(sin(dot(origin,vec3(12.9898,78.233,37.719)))*43758.5453)-.5;
+          transformed.xz+=vec2(1.65,-.68)*rake*bend*bend*fade;
+          transformed.xz+=vec2(.14*gust,.076*sin(groveTime*.9+origin.x*.09))*bend*fade;
+        `:''}
+      `);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+        vec4 leaf=texture2D(map,vMapUv);
+        float value=dot(leaf.rgb,vec3(.25,.65,.10));
+        diffuseColor.rgb*=vec3(.86,1.,.97)*(.22+value*2.25);
+        diffuseColor.a*=leaf.a;
+      `);
+    };
+    material.customProgramCacheKey=()=>'coastal-sprays-'+shape+(outer?'-outer':'');
+    const geometry=sprayGeometry(shape);
+    if(outer){
+      // Sparse cross-sprays keep an irregular silhouette beyond the full
+      // crown. Preserve the original distribution along the trunk.
+      const indices=geometry.index.array,subset=[];
+      for(let i=0;i<indices.length;i+=shape==='pine'?72:48){
+        const slot=i+(subset.length%12===0?0:6);
+        for(let j=0;j<6;j++)subset.push(indices[slot+j]);
+      }
+      geometry.setIndex(subset);
+    }
+    return {geometry,material};
+  }
+  return {
+    add(shape,source,outer=false){
+      if(!Object.hasOwn(species,shape))return false;
+      const key=outer?shape+'-outer':shape;
+      if(!templates.has(key))templates.set(key,template(shape,outer));
+      const {geometry,material}=templates.get(key);
+      const layer=new T.InstancedMesh(geometry,material,source.count);
+      // Keep the source transforms untouched for the solid crowns and shadows.
+      layer.instanceColor=new T.InstancedBufferAttribute(new Float32Array(source.count*3),3);
+      layer.name='sprays-'+key;
+
+      layer.boundingSphere=source.boundingSphere.clone();
+      layer.boundingSphere.radius+=5;
+      scene.add(layer);
+      tiles.push({layer,source,range:outer?245:species[shape].range,outer});
+      if(!outer&&shape!=='fern')return 1+this.add(shape,source,true);
+      return 1;
+    },
+    update(camera){
+      // Sprays already taper to zero at range. Exclude collapsed instances
+      // from the draw entirely, with a guard band between updates.
+      if(previous.distanceToSquared(camera)<9)return;
+      previous.copy(camera);
+      for(const {layer,range,source,outer} of tiles){
+        const b=layer.boundingSphere;
+        layer.visible=camera.distanceToSquared(b.center)<(range+4+b.radius)**2;
+        if(!layer.visible)continue;
+        const matrices=source.instanceMatrix.array,colors=source.instanceColor.array;
+        let count=0;
+        for(let i=0;i<source.count;i++){
+          const j=i*16,dx=camera.x-matrices[j+12],dy=camera.y-matrices[j+13],dz=camera.z-matrices[j+14];
+          const d2=dx*dx+dy*dy+dz*dz;
+          if(d2>(range+4)**2||(outer&&d2<64*64))continue;
+          for(let k=0;k<16;k++)layer.instanceMatrix.array[count*16+k]=matrices[j+k];
+          for(let k=0;k<3;k++)layer.instanceColor.array[count*3+k]=colors[i*3+k];
+          count++;
+        }
+        layer.count=count;
+        layer.visible=count>0;
+        layer.instanceColor.needsUpdate=layer.instanceMatrix.needsUpdate=true;
+      }
+    }
+  };
+}

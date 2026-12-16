@@ -1,4 +1,7 @@
+import {plate} from './kit-study.js';
 export function itemIcon(id){
+ const art=plate(id);
+ if(art)return art;
  const paths={
  truck:'<path d="M6 40h29V28h15l9 18v22H6z" fill="#93a27c"/><path d="M39 33h8l6 13H39zM10 43h21v10H10z" fill="#344e40"/><path d="M4 61h56v7H4z" fill="#c3b889"/><path d="M12 63h11v13H12zM43 63h11v13H43z" fill="#273d31"/><path d="M44 53h10v4H44z" fill="#dfc891"/>',
  pack:'<path d="M24 13h16l4 11h10v53H10V24h10z" fill="#8c9b78"/><path d="M25 14h14v10H25zM14 43h36v27H14z" fill="#3c5746"/><path d="M10 29h44v8H10zM17 49h30v4H17z" fill="#c5b58a"/><path d="M18 30v14m28-14v14" stroke="#384e3c" stroke-width="5"/>',

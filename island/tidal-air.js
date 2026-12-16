@@ -55,6 +55,21 @@ export async function renderIron() {
   return finish(iron);
 }
 
+// Sample only on the existing 8 Hz ambient tick. A single nearby tree
+// softens the rain, while overlapping crowns bring out the leaf rustle.
+export function canopyCover(listener, trees) {
+  if (!listener || !trees) return 0;
+  let cover=0;
+  for (const tree of trees) {
+    const dx=tree.x-listener.x, dz=tree.z-listener.z;
+    const reach=8+6*tree.scale, d2=dx*dx+dz*dz;
+    if (d2>=reach*reach) continue;
+    cover+=.74*(1-d2/(reach*reach))**2;
+    if (cover>=1) return 1;
+  }
+  return cover;
+}
+
 export async function startTidalAir(context, output) {
   function loop(samples) {
     const source = context.createBufferSource(), gain = context.createGain();
@@ -81,7 +96,7 @@ export async function startTidalAir(context, output) {
   iron.gain.connect(pan); pan.connect(cut);
   cut.connect(output);
   let next = 0;
-  function update(height, ceiling, moving, driving) {
+  function update(height, ceiling, moving, driving, listener, trees) {
     const t = context.currentTime;
     if (t < next) return;
     next = t + .125;
@@ -89,9 +104,12 @@ export async function startTidalAir(context, output) {
     const shore = unit((19 - height) / 16);
     const swell = .5 + .32 * Math.sin(t * .79) + .18 * Math.sin(t * .31);
     const duck = driving ? .36 : 1;
-    rain.gain.setTargetAtTime(duck*(.010+.005*swell)*(1-.91*cover),t,.28);
+    const canopy=canopyCover(listener,trees);
+    const rustle=canopy ? canopy*(.5+.5*Math.sin(t*1.25+.08*listener.x+.06*listener.z)) : 0;
+    showers.frequency.setTargetAtTime(3650-canopy*1670,t,.38);
+    rain.gain.setTargetAtTime(duck*(.010+.005*swell+.009*rustle)*(1-.91*cover),t,.28);
     // Keep the summed inputs below .08, before the player's volume control.
-    air.gain.gain.setTargetAtTime(duck * (.028 + .024 * swell) * (1 - .72 * cover), t, .42);
+    air.gain.gain.setTargetAtTime(duck * (.028 + .024 * swell - .010 * canopy) * (1 - .72 * cover), t, .42);
     low.frequency.setTargetAtTime((440 + 420 * shore + 210 * swell) * (1 - .56 * cover), t, .55);
     iron.gain.gain.setTargetAtTime(duck * (moving ? .64 : 1) * (.006 + .012 * cover + .005 * shore), t, .84);
     iron.source.playbackRate.setTargetAtTime(.97 - .18 * cover + .045 * swell, t, 1.6);

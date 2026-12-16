@@ -6,13 +6,16 @@ import {accessReserved} from './access-plan.js';
 
 function fernGeometry(){
  const points=[],tri=(a,b,c)=>points.push(...a,...b,...c,...c,...b,...a);
- for(let j=0;j<9;j++){
-  const a=j*2.39996,dx=Math.cos(a),dz=Math.sin(a),length=.46+(j%3)*.07;
-  // R60 fuller compact fern fronds with wider leaf silhouette so ground cover
-  // reads as lush coastal foliage instead of thin radiating spider legs.
-  const at=(t,side=0)=>[dx*t*length-dz*side,Math.sin(t*2.45)*.32*(1-t*.22),dz*t*length+dx*side];
-  for(let s=1;s<=4;s++){const t=s*.19,w=.135*(1-t*.75)+.028;for(const side of [-1,1])tri(at(t-.13),at(t+.10,side*w),at(t+.16));}
-  tri(at(.72,-.024),at(1.02),at(.72,.024));
+ // The textured tips carry the leaflets. Keep only a curved, folded
+ // spine behind each spray so dense banks stay cheap in the distance.
+ for(let j=0;j<7;j++){
+  const a=j*2.39996,dx=Math.cos(a),dz=Math.sin(a),length=.40+(j%3)*.06;
+  const at=(t,side=0)=>[dx*t*length-dz*side,Math.sin(t*2.45)*.28*(1-t*.22),dz*t*length+dx*side];
+  for(const side of [-1,1]){
+   const edge=at(.54,side*.083);
+   tri(at(0),edge,at(.58));
+   tri(at(.58),edge,at(1));
+  }
  }
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.computeVertexNormals();return g;
 }
@@ -54,6 +57,23 @@ export function meadowPatch(){
  return g;
 }
 
+// Scattered bent blades with an irregular footprint. Two faces per blade
+// share an upward light response with the existing hero meadow patches.
+export function sedgePatch(){
+ const p=[],rng=random(4738);
+ for(let i=0;i<22;i++){
+  const a=2.4*i,r=1.44*Math.sqrt(rng()),x=r*Math.cos(a),z=r*.6*Math.sin(a);
+  const h=.09+(.38-.18*r)*rng(),w=.018+rng()*.023;
+  const dx=w*Math.sin(i),dz=w*Math.cos(i);
+  const base=[x-dx,-.065,z-dz],edge=[x+dx,-.065,z+dz],tip=[x+.32*h,h,z-.22*h+.07*Math.sin(a)];
+  p.push(...base,...edge,...tip,...tip,...edge,...base);
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+ g.computeVertexNormals();
+ return g;
+}
+
 function bankRotation(x,z,yaw){
  const normal=new T.Vector3(terrainHeight(x-.5,z)-terrainHeight(x+.5,z),1,terrainHeight(x,z-.5)-terrainHeight(x,z+.5)).normalize();
  const up=new T.Vector3(0,1,0);
@@ -61,7 +81,7 @@ function bankRotation(x,z,yaw){
 }
 
 export function coastalBotany(kit,data){
- kit.geometries.meadow=meadowPatch();kit.geometries.fern=fernGeometry();kit.geometries.tuft=tuftGeometry();const rng=random(26016);let count=0,shrubs=0,saplings=0,deadfall=0,meadows=0;
+ kit.geometries.sedge=sedgePatch();kit.geometries.meadow=meadowPatch();kit.geometries.fern=fernGeometry();kit.geometries.tuft=tuftGeometry();const rng=random(26016);let count=0,shrubs=0,saplings=0,deadfall=0,meadows=0;
  const ground=(x,z,margin=.7)=>{const y=terrainHeight(x,z),r=roadAt(x,z);if(y<4||y>85||reservedPlace(x,z,margin)||settlementReserved(x,z,margin)||accessReserved(data.accessPaths||[],x,z,margin)||r.distance<r.width/2+1.6+margin)return null;
   if(Math.abs(terrainHeight(x+.5,z)-terrainHeight(x-.5,z))>.34||Math.abs(terrainHeight(x,z+.5)-terrainHeight(x,z-.5))>.34)return null;
   if(data.buildings.some(b=>Math.abs(x-b.x)<b.w/2+3+margin&&Math.abs(z-b.z)<b.d/2+4+margin))return null;
@@ -82,12 +102,12 @@ export function coastalBotany(kit,data){
    for(let j=0;j<5;j++){const a=angle+j*2.9,r=rng()*4.5;plant(mx+Math.cos(a)*r,mz+Math.sin(a)*r,.65+rng()*.7);}}
   if(i%3===0){const x=t.x+Math.cos(angle)*4.3,z=t.z+Math.sin(angle)*4.3,y=ground(x,z,1.4);if(y!==null){
    const s=.8+rng()*.5;
-   for(let j=0;j<3;j++)kit.add('rock',x+Math.cos(j*2.4)*.45,y+.42*s,z+Math.sin(j*2.4)*.45,1.05*s,.70*s,.90*s,[0x557448,0x697f49,0x7c8b50][j],angle+j,null,4);
+   for(let j=0;j<3;j++)kit.add('fern',x+Math.cos(j*2.4)*.42,y-.06,z+Math.sin(j*2.4)*.42,1.65*s,2.2*s,1.65*s,[0x617347,0x71824c,0x8a884c][j],angle+j,null,4);
    shrubs++;
   }}
   if(i%4===0){const x=t.x-Math.sin(angle)*6,z=t.z+Math.cos(angle)*6,y=ground(x,z,1.5);if(y!==null){
    const s=1.1+rng()*.9;kit.add('cylinder',x,y+1.1*s,z,.07*s,2.2*s,.07*s,0x695c42,0,null,3);
-   for(let j=0;j<3;j++)kit.add('cone',x,y+(1.5+j*.55)*s,z,(1.05-j*.22)*s,1.25*s,(.88-j*.16)*s,[0x4e6c45,0x6c814c,0x879459][j],angle+j,null,4);
+   kit.add('pine',x,y+.45*s,z,.29*s,.21*s,.27*s,0x5b784a,angle,null,4.25);
    saplings++;
   }}
   if(i%18===0){const x=t.x+Math.cos(angle)*3.8,z=t.z+Math.sin(angle)*3.8,dx=Math.cos(angle)*1.4,dz=Math.sin(angle)*1.4,ay=ground(x-dx,z-dz,1),by=ground(x+dx,z+dz,1);
@@ -99,6 +119,37 @@ export function coastalBotany(kit,data){
     kit.rod(b,[b[0]-dx*.055,b[1]-(by-ay)*.028,b[2]-dz*.055],.185,0xb4a075);
     kit.rod([x,(ay+by)/2+.18,z],[x-dz*.5,(ay+by)/2+.34,z+dx*.5],.06,0x625b42);deadfall++;
    }
+  }
+ }
+ // Smaller patches on the same sheltered forest floor as the ferns.
+ const litter=random(17362);
+ let forestPatches=0;
+ for(const t of data.trees){
+  if(t.urban)continue;
+  for(let i=0;i<4;i++){
+   const a=i*2.4+t.rotation,r=1.7+litter()*6.2;
+   const x=t.x+Math.cos(a)*r,z=t.z+Math.sin(a)*r,y=ground(x,z,1);
+   if(y===null)continue;
+   const s=.74+litter()*.72;
+   forestPatches++;
+   kit.add(i%2?'tuft':'meadow',x,y-.025,z,s,s*.86,s,[0x89934e,0x75854b,0x9c944f][i%3],a,bankRotation(x,z,a),4.02);
+  }
+ }
+ // Irregular outlying bands link the bare spaces between established
+ // colonies. Repeat the road, slope and building checks at each root.
+ for(const tree of data.trees){
+  if(tree.urban)continue;
+  const a=litter()*Math.PI*2;
+  for(let i=0;i<5;i++){
+   const r=5+litter()*8,t=a+.32*i;
+   const x=tree.x+r*Math.cos(t),z=tree.z+r*Math.sin(t),y=ground(x,z,1.65);
+   if(y===null)continue;
+   const s=.84+litter()*.64;
+   kit.add('sedge',x,y-.025,z,s,s*1.55,s,[0x697837,0x918a48,0x778247][i%3],0,bankRotation(x,z,t),4.02);
+   if(i===2){
+    kit.add('fern',x,y-.04,z,1.45*s,1.18*s,1.55*s,0x80924d,t,null,4);
+   }
+   forestPatches++;
   }
  }
  // A few coherent roadside colonies rather than an evenly filled carpet.
@@ -127,7 +178,7 @@ export function coastalBotany(kit,data){
    }
   }
  }
- return {ferns:count,shrubs,saplings,deadfall,meadows,verge:coastalVerge(kit,data)};
+ return {ferns:count,shrubs,saplings,deadfall,meadows,forestPatches,verge:coastalVerge(kit,data)};
 }
 
 export function streetCraft(kit,data){
@@ -303,7 +354,7 @@ export function coastalVerge(kit,data){
      // Three offset crowns form one low clump of salt heath.
      for(let k=-1;k<=1;k++){
       const xx=x+dx*k*.36,zz=z+dz*k*.36,h=(k?.26:.42)*s;
-      kit.add('rock',xx,terrainHeight(xx,zz)+h*.16,zz,.54*s,h,.45*s,[0x465638,0x5e713f,0x758246][k+1],angle+k);
+      kit.add('fern',xx,terrainHeight(xx,zz)-.03,zz,.88*s,h*2.1,.81*s,[0x465638,0x5e713f,0x758246][k+1],angle+k,null,4);
       stats.heath++;
      }
     }else{

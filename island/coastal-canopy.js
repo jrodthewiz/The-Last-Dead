@@ -69,3 +69,20 @@ export function broadCrown(){
  g.computeVertexNormals();
  return g;
 }
+
+// Fluted root flare narrows into a bent, tapered leader. All instances
+// share the rings and rotate their lean toward the local crown offset.
+export function coastalTrunk(){
+ const g=new T.CylinderGeometry(1,1,1,8,4,true);
+ const p=g.attributes.position;
+ const rings=[[-.42,.58],[.83,.32],[3.9,.27],[6.1,.21],[8.3,.115]];
+ for(let i=0;i<p.count;i++){
+  const [height,radius]=rings[4-Math.floor(i/9)];
+  const x=p.getX(i),z=p.getZ(i);
+  const flare=1+(.08+.3*Math.max(0,1-height))*Math.cos(3*Math.atan2(x,z));
+  const lean=.34*T.MathUtils.smoothstep(height,2,6.8);
+  p.setXYZ(i,x*radius*flare+lean,height,z*radius*flare);
+ }
+ g.computeVertexNormals();
+ return g;
+}

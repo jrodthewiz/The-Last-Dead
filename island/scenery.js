@@ -68,7 +68,7 @@ export async function loadScenery(scene,data){
    gradient.addColorStop(0,'rgba(19,31,22,.34)');gradient.addColorStop(.5,'rgba(19,31,22,.17)');gradient.addColorStop(1,'rgba(19,31,22,0)');
    ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
    const texture=new T.CanvasTexture(canvas),material=new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
-   const geometry=new T.CircleGeometry(1,10).rotateX(-Math.PI/2),shadows=new T.InstancedMesh(geometry,material,items.length),shadowDummy=new T.Object3D();
+   const geometry=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),shadows=new T.InstancedMesh(geometry,material,items.length),shadowDummy=new T.Object3D();
    for(let i=0;i<items.length;i++){const p=items[i];shadowDummy.position.set(p.x,p.y+.028,p.z);shadowDummy.scale.setScalar(Math.max(.22,p.size*.42));shadowDummy.updateMatrix();shadows.setMatrixAt(i,shadowDummy.matrix);}
    shadows.name='Prop contact shadows';shadows.instanceMatrix.needsUpdate=true;scene.add(shadows);freezeLocalTransforms(shadows);
   }

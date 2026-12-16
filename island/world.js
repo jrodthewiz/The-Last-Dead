@@ -1,5 +1,6 @@
 import {ferryQueue} from './ferry-queue.js';
-import {shorePine,broadCrown,SPRAY_RANGE} from './coastal-canopy.js';
+import {leafLayers} from './leaf-sprays.js';
+import {coastalTrunk,shorePine,broadCrown,SPRAY_RANGE} from './coastal-canopy.js';
 import {freezeLocalTransforms} from './render-lifecycle.js';
 import {TRAILS,reservedPlace} from './places.js';
 import {placeDetails} from './place-art.js';
@@ -36,16 +37,21 @@ function grainTexture(){const c=document.createElement('canvas');c.width=c.heigh
 const grain=grainTexture();
 class Kit {
   constructor(scene){this.scene=scene;this.parts=new Map();this.labels=[];this.surface=0;this.roomTag=0;this.geometries={box:new T.BoxGeometry(1,1,1),cone:new T.ConeGeometry(1,1,7),dial:new T.CylinderGeometry(1,1,1,12).rotateX(Math.PI/2),cylinder:new T.CylinderGeometry(1,1,1,7),basin:new T.LatheGeometry([[0,-.5],[.66,-.5],[.85,-.40],[1,.30],[1.02,.43],[.96,.50],[.88,.43],[.86,.27],[.65,-.22],[0,-.22]].map(([r,y])=>new T.Vector2(r,y)),10),mug:new T.LatheGeometry([[0,-.5],[.80,-.5],[.91,-.43],[1,.40],[1,.47],[.96,.50],[.82,.47],[.82,.37],[.75,-.31],[0,-.31]].map(([r,y])=>new T.Vector2(r,y)),8),rock:new T.IcosahedronGeometry(1,0),sphere:new T.IcosahedronGeometry(1,1)};for(const geometry of Object.values(this.geometries))bakeLocalAO(geometry);this.material=paintArchitecture(new T.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:1,metalness:0,envMapIntensity:1.05}));this.count=0;}
-  add(shape,x,y,z,sx,sy,sz,color,ry=0,q=null,role=this.surface,roomTag=this.roomTag){const foliage=shape==='fern'||shape==='tuft'||shape==='meadow',interior=!!this.interior,tile=interior?120:foliage?84:shape==='pine'?128:210,distance=interior?96:shape==='meadow'?48:shape==='tuft'?30:shape==='fern'?65:215,detail=interior||foliage||(shape!=='pine'&&Math.max(sx,sy,sz)<2.1),key=interior?`room:${shape}:${this.interior}`:`world:${shape}:${Math.floor(x/tile)},${Math.floor(z/tile)}:${detail}`;if(!this.parts.has(key))this.parts.set(key,{shape,items:[],detail,distance,roomTile:this.interior||null});this.parts.get(key).items.push({x,y,z,sx,sy,sz,color,ry,q,role,roomTag});this.count++;}
+  add(shape,x,y,z,sx,sy,sz,color,ry=0,q=null,role=this.surface,roomTag=this.roomTag){const foliage=shape==='fern'||shape==='tuft'||shape==='meadow'||shape==='sedge',interior=!!this.interior,tile=interior?120:foliage?84:shape==='pine'?128:210,distance=interior?96:shape==='sedge'?60:shape==='meadow'?48:shape==='tuft'?30:shape==='fern'?65:215,detail=interior||foliage||(shape!=='pine'&&shape!=='trunk'&&Math.max(sx,sy,sz)<2.1),key=interior?`room:${shape}:${this.interior}`:`world:${shape}:${Math.floor(x/tile)},${Math.floor(z/tile)}:${detail}`;if(!this.parts.has(key))this.parts.set(key,{shape,items:[],detail,distance,roomTile:this.interior||null});this.parts.get(key).items.push({x,y,z,sx,sy,sz,color,ry,q,role,roomTag});this.count++;}
   label(p){this.labels.push({...p,roomTile:this.interior||null});this.count++;}
   box(x,y,z,w,h,d,c,r=0,role=this.surface,roomTag=this.roomTag){this.add('box',x,y,z,w,h,d,c,r,null,role,roomTag);}
   rod(a,b,r,c){const av=new T.Vector3(...a),bv=new T.Vector3(...b),d=bv.clone().sub(av),m=av.add(bv).multiplyScalar(.5);this.add('cylinder',m.x,m.y,m.z,r,d.length(),r,c,0,new T.Quaternion().setFromUnitVectors(up,d.normalize()));}
   finish(){
+    const leaves=leafLayers(this.scene,this.material.userData.wind);
+    // Once every vertex is beyond fogFar, lighting cannot contribute. Retain
+    // exact silhouettes and world-space fog, including the low marine layer.
+    const skyline=[],forward=new T.Vector3(),fogOnly=new T.MeshBasicMaterial();
+    const painted=this.material;
     let calls=0;const detailMeshes=[],pineTiles=[],roomBounds=new Map();
     for(const {shape,items,detail,distance,roomTile} of this.parts.values()){
       const sourceGeo=this.geometries[shape];
       if(!sourceGeo.attributes.artAO){
-        if(shape==='fern'||shape==='tuft'||shape==='meadow')bakeFoliageAO(sourceGeo);else bakeLocalAO(sourceGeo);
+        if(shape==='fern'||shape==='tuft'||shape==='meadow'||shape==='sedge')bakeFoliageAO(sourceGeo);else bakeLocalAO(sourceGeo);
       }
       const geometry=sourceGeo.clone();
       const roles=new Float32Array(items.length),meta=new Float32Array(items.length*4);
@@ -61,10 +67,12 @@ class Kit {
       geometry.setAttribute('artMeta',new T.InstancedBufferAttribute(meta,4));
       const mesh=new T.InstancedMesh(geometry,this.material,items.length);
       for(let i=0;i<items.length;i++){const p=items[i];dummy.position.set(p.x,p.y,p.z);dummy.scale.set(p.sx,p.sy,p.sz);dummy.rotation.set(0,p.ry,0);if(p.q)dummy.quaternion.copy(p.q);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,new T.Color(p.color));}
-      mesh.computeBoundingSphere();mesh.receiveShadow=true;mesh.castShadow=shape!=='fern'&&shape!=='tuft'&&shape!=='meadow';this.scene.add(mesh);
+      mesh.computeBoundingSphere();mesh.receiveShadow=true;mesh.castShadow=shape!=='fern'&&shape!=='tuft'&&shape!=='meadow'&&shape!=='sedge';this.scene.add(mesh);
       let bounds=mesh.boundingSphere;
+      calls+=leaves.add(shape,mesh);
       if(shape==='pine')pineTiles.push({geometry,bounds});
       if(roomTile){if(!roomBounds.has(roomTile))roomBounds.set(roomTile,new T.Sphere());bounds=roomBounds.get(roomTile);bounds.union(mesh.boundingSphere);}
+      if(!detail&&shape!=='pine'&&shape!=='crown')skyline.push(mesh);
       if(detail)detailMeshes.push({mesh,distance,bounds,room:!!roomTile});calls++;
     }
     // Each building belongs to one room tile, including its offset lettering.
@@ -72,7 +80,14 @@ class Kit {
     // A plaque must never survive after its backing or partition disappears.
     for(const p of this.labels)if(p.roomTile){if(!roomBounds.has(p.roomTile))roomBounds.set(p.roomTile,new T.Sphere());roomBounds.get(p.roomTile).union(new T.Sphere(new T.Vector3(p.x,p.y,p.z),Math.hypot(p.w,p.h)/2));}
     this.parts.clear();for(const g of Object.values(this.geometries))g.dispose();const labels=compileWorldLabels(this.scene,this.labels,roomBounds);
-    return {modules:this.count,batches:calls+labels.batches,detailRoots:detailMeshes.map(d=>d.mesh),labels,update(camera,roomScale=1){labels.update(camera,roomScale);
+    return {modules:this.count,batches:calls+labels.batches,detailRoots:detailMeshes.map(d=>d.mesh),labels,update(camera,roomScale=1,view=null){labels.update(camera,roomScale);leaves.update(camera);
+      if(view)view.getWorldDirection(forward);
+      const horizon=view?.isPerspectiveCamera&&view.parent?.fog?.isFog?view.parent.fog.far:Infinity;
+      const depth=forward.dot(camera);
+      for(const mesh of skyline){
+        const b=mesh.boundingSphere;
+        mesh.material=forward.dot(b.center)-depth-b.radius>horizon?fogOnly:painted;
+      }
       for(const {geometry,bounds} of pineTiles){
         const near=camera.distanceToSquared(bounds.center)<(SPRAY_RANGE+bounds.radius+16)**2;
         geometry.setDrawRange(0,near?Infinity:geometry.userData.coreCount);
@@ -115,6 +130,19 @@ function buildTerrainGeometry(trees){
     latticeSlopes[i]=1-1/Math.sqrt(1+dx*dx+dz*dz);
     latticeLitter[i]=litterField(minX+col*s,minZ+row*s);
   }
+  // Reject whole cells only where even the outermost road blend is zero.
+  const roadCells=new Uint8Array(vertexCount);
+  for(const {points,width} of [...TRAILS,...ROADS]){
+    const pad=width*.5+7;
+    for(let n=1;n<points.length;n++){
+      const [x,z]=points[n-1],[u,v]=points[n];
+      const left=Math.max(0,Math.floor((Math.min(x,u)-pad-minX)/s));
+      const right=Math.min(columns,Math.ceil((Math.max(x,u)+pad-minX)/s));
+      if(right<=left)continue;
+      for(let row=Math.max(0,Math.floor((Math.min(z,v)-pad-minZ)/s));row<Math.min(rows,Math.ceil((Math.max(z,v)+pad-minZ)/s));row++)
+        roadCells.fill(1,(row*columns+left)*6,(row*columns+right)*6);
+    }
+  }
   let vertex=0;
   function emit(i){
     const x=minX+(i%stride-1)*s,z=minZ+(Math.floor(i/stride)-1)*s,k=vertex*3;
@@ -142,6 +170,7 @@ function buildTerrainGeometry(trees){
   geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
   geometry.setAttribute('artSlope',new T.BufferAttribute(slopes,1));
   geometry.setAttribute('artLitter',new T.BufferAttribute(litter,1));
+  geometry.setAttribute('roadCell',new T.BufferAttribute(roadCells,1));
   return geometry;
 }
 function buildTerrain(scene,trees=[]){
@@ -168,7 +197,29 @@ function buildTerrain(scene,trees=[]){
   }
   const groundAtlas=createCapeGroundAtlas();
   material.onBeforeCompile=shader=>paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas);
-  const mesh=new T.Mesh(geometry,material);mesh.receiveShadow=true;scene.add(mesh);return mesh;
+  // Share the original grid buffers. Indexed tiles preserve every triangle,
+  // seed and boundary normal while allowing per-camera frustum culling.
+  const group=new T.Group(),{minX,maxX,minZ,maxZ,step}=TERRAIN;
+  const columns=Math.ceil((maxX-minX)/step),rows=Math.ceil((maxZ-minZ)/step);
+  const point=new T.Vector3(),position=geometry.attributes.position;
+  const span=50;
+  for(let row=0;row<rows;row+=span)for(let col=0;col<columns;col+=span){
+    const strip=new T.BufferGeometry(),box=new T.Box3();
+    for(const [key,attr] of Object.entries(geometry.attributes))strip.setAttribute(key,attr);
+    const indices=[];
+    for(let r=row;r<Math.min(rows,row+span);r++){
+      const start=(r*columns+col)*6,end=(r*columns+Math.min(columns,col+span))*6;
+      for(let i=start;i<end;i++){
+        indices.push(i);
+        box.expandByPoint(point.fromBufferAttribute(position,i));
+      }
+    }
+    strip.setIndex(indices);
+    strip.boundingSphere=box.getBoundingSphere(new T.Sphere());
+    const mesh=new T.Mesh(strip,material);
+    mesh.receiveShadow=true;mesh.renderOrder=-2;group.add(mesh);
+  }
+  scene.add(group);return group;
 }
 function ribbon(scene,points,width,color,offset=.12,drape=true,finish){
   const p=[];for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],l=Math.hypot(b[0]-a[0],b[2]-a[2]),nx=-(b[2]-a[2])/l*width*.5,nz=(b[0]-a[0])/l*width*.5;for(let j=0;j<6;j++){const left=-1+j/3,right=-1+(j+1)/3;const point=(v,t)=>{const x=v[0]+nx*t,z=v[2]+nz*t;return [x,(drape?terrainHeight(x,z):v[1])+offset,z];};const al=point(a,left),ar=point(a,right),bl=point(b,left),br=point(b,right);p.push(...al,...ar,...bl,...bl,...ar,...br);}}
@@ -339,16 +390,14 @@ function tree(kit,x,y,z,s=1,kind='pine',rotation=0){
   const leanA=rotation+h1*2.1,lean=(.3+h2*.55)*s;
   const lx=Math.cos(leanA),lz=Math.sin(leanA);
   kit.surface=3;
-  // Trunk in two slightly offset segments reads as grown, not lathed.
   const bendX=lx*.35*s,bendZ=lz*.35*s;
-  kit.add('cylinder',x,y+2.1*s,z,.30*s,4.4*s,.34*s,0x554a35);
-  kit.add('cylinder',x+bendX,y+5.9*s,z+bendZ,.24*s,4.6*s,.27*s,0x5a4e39);
-  kit.add('cone',x,y+.38*s,z,.56*s,.82*s,.56*s,0x4b4030,rotation);
+  kit.add('trunk',x,y,z,s,s,s,h3>.48?0x78664e:0x675844,-leanA,null,3.25);
   if(kind==='pine'){
     const spread=(.85+h3*.35)*s;
     kit.add('pine',x,y,z,spread,s*(.90+h1*.18),spread*(.82+h2*.25),
       [0x456048,0x516945,0x50634a,0x5d714a][Math.floor(h2*4)],rotation,null,4.25);
-    for(let i=0;i<3;i++){const a=rotation+i*2.1+h2;kit.rod([x,y+3*s,z],[x+Math.cos(a)*2.2*s,y+(3.7+i*.4)*s,z+Math.sin(a)*2.2*s],.10*s,0x695c42);}
+    // The low sprays now originate inside the trunk. Separate radial
+    // stubs cut through them and made detached ends under the canopy.
   }else{
     // Broadleaf: trunk splits into angled limbs, canopy is overlapping
     // asymmetric puffs — some drooping low, one satellite drifting outboard.
@@ -360,26 +409,26 @@ function tree(kit,x,y,z,s=1,kind='pine',rotation=0){
       const topY=y+(5.6+((i*.618+h1*13)%1)*1.8)*s;
       kit.rod([x+bendX*.6,y+4.6*s,z+bendZ*.6],[x+dx,topY,z+dz],.15*s,0x6b5c43);
       const puff=(1.94+((i*.382+h2*11)%1)*1.04)*s;
-      kit.add('crown',x+dx,topY+.52*s,z+dz,puff,puff*(.78+h3*.27),puff*.89,colors[i%4],a,null,4);
+      kit.add('crown',x+dx,topY+.52*s,z+dz,puff,puff*(.78+h3*.27),puff*.89,colors[i%4],a,null,4.005);
       // Wind prunes the exposed landing crowns into staggered lateral fans.
       if(x< -645&&x> -835&&z>200&&z<350){
        for(let j=0;j<5;j++){
         const az=a+j*1.2566,r=puff*(.77+.12*Math.cos(j*4+i));
         kit.add('crown',x+dx+Math.cos(az)*r,topY+(.28+.79*Math.sin(j*4+i))*s,z+dz+Math.sin(az)*r,
-          puff*.54,puff*.42,puff*.48,colors[(i+j)%4],az,null,4);
+          puff*.54,puff*.42,puff*.48,colors[(i+j)%4],az,null,4.005);
        }
       }
       // Split a smaller, brighter spray off each limb using the same crown batch.
       if(i<2){
         const reach=1.46,tipY=topY+(i?.96:-.34)*s;
         kit.rod([x+dx*.83,topY-.3*s,z+dz*.83],[x+dx*reach,tipY,z+dz*reach],.07*s,0x594733);
-        kit.add('crown',x+dx*reach,tipY+.29*s,z+dz*reach,puff*.62,puff*.49,puff*.51,colors[(i+1)%4],a+.85,null,4);
+        kit.add('crown',x+dx*reach,tipY+.29*s,z+dz*reach,puff*.62,puff*.49,puff*.51,colors[(i+1)%4],a+.85,null,4.005);
       }
     }
     // Low droop puff and one outboard satellite break the symmetry.
     const da=rotation+h3*6.28;
-    kit.add('crown',x+Math.cos(da)*1.3*s,y+4.9*s,z+Math.sin(da)*1.3*s,1.9*s,1.6*s,1.8*s,colors[0],da,null,4);
-    kit.add('crown',x+lx*lean*2.4+Math.cos(da+2.)*2.6*s,y+(6.2+h1)*s,z+lz*lean*2.4+Math.sin(da+2.)*2.6*s,1.7*s,1.5*s,1.65*s,colors[2],da+2.,null,4);
+    kit.add('crown',x+Math.cos(da)*1.3*s,y+4.9*s,z+Math.sin(da)*1.3*s,1.9*s,1.6*s,1.8*s,colors[0],da,null,4.005);
+    kit.add('crown',x+lx*lean*2.4+Math.cos(da+2.)*2.6*s,y+(6.2+h1)*s,z+lz*lean*2.4+Math.sin(da+2.)*2.6*s,1.7*s,1.5*s,1.65*s,colors[2],da+2.,null,4.005);
   }
   if(kind==='orchard')for(let i=0;i<5;i++){const a=rotation+i*2.4;kit.add('rock',x+Math.sin(a)*1.8*s,y+(5.3+i%2)*s,z+Math.cos(a)*1.8*s,.16*s,.2*s,.16*s,0xb59a57,a,null,4);}
   kit.surface=0;
@@ -603,7 +652,7 @@ function createSky(scene){
     c+=vec3(.048,.052,.059)*slit*smoothstep(.4,.63,sheet);
     gl_FragColor=vec4(c,1.);
    }`});
-  const sky=new T.Mesh(new T.SphereGeometry(4200,24,12),material);sky.frustumCulled=false;scene.add(sky);return {sky,uniforms};
+  const sky=new T.Mesh(new T.SphereGeometry(4200,24,12),material);sky.frustumCulled=false;sky.renderOrder=10;scene.add(sky);return {sky,uniforms};
 }
 function createStormClouds(scene){
   const rng=random(991),lobes=[[-.56,.03,-.06,.74,.58,.62],[0,.30,.02,.92,.78,.74],[.54,.04,-.04,.72,.58,.60],[.14,-.05,.38,.66,.52,.56],[-.26,-.06,-.36,.62,.48,.52],[.32,.14,.32,.56,.46,.50]];
@@ -851,7 +900,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   const hemi=new T.HemisphereLight(0xacc9df,0x504843,.86);scene.add(hemi);const lighting={key:1.10,fill:1.0};
   const sun=new T.DirectionalLight(0xe1e7ef,1.5);sun.position.set(-700,850,250);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-56,right:56,top:56,bottom:-56,near:24,far:300});sun.shadow.bias=-.00025;sun.shadow.normalBias=.06;sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;scene.add(sun,sun.target);const fill=new T.DirectionalLight(0x767c84,.42);fill.position.set(620,210,-480);scene.add(fill);const sunDir=new T.Vector3(-115,135,72).normalize(),sunRot=new T.Matrix4().lookAt(new T.Vector3(),sunDir.clone().negate(),new T.Vector3(0,1,0)),sunInv=sunRot.clone().invert(),sunPoint=new T.Vector3(),sunTexel=112/1536;let shadowAt=-Infinity,shadowX=NaN,shadowZ=NaN;
   const terrainMesh=buildTerrain(scene,data.trees);const accessVertices=accessSurface(data.accessPaths,terrainHeight,TERRAIN),accessGeometry=surface(accessVertices),accessUV=[];for(let i=0;i<accessVertices.length;i+=3)accessUV.push(accessVertices[i]/2,accessVertices[i+2]/2);accessGeometry.setAttribute('uv',new T.Float32BufferAttribute(accessUV,2));const accessMesh=new T.Mesh(accessGeometry,new T.MeshStandardMaterial({color:0xb0a17a,map:grain,flatShading:true,roughness:.88,metalness:.02}));accessMesh.receiveShadow=true;scene.add(accessMesh);const wetCityGroup=buildRoads(scene,kit);for(const b of data.buildings){compileBuilding(kit,b,arrivalTreads);compilePieces(kit,cityForecourtPlan(b,groundHeight).pieces);}
-  kit.geometries.pine=shorePine();kit.geometries.crown=broadCrown();
+  kit.geometries.trunk=coastalTrunk();kit.geometries.pine=shorePine();kit.geometries.crown=broadCrown();
   for(const t of data.trees)tree(kit,t.x,t.y,t.z,t.scale,t.kind,t.rotation);
   for(const r of data.rocks)kit.add('rock',r.x,r.y+r.s*.35,r.z,r.s,r.s*.7,r.s*.8,0x9da68e,r.r);
   buildBridge(scene,kit);buildLandmarks(scene,kit);compilePieces(kit,civicCraftPlan().pieces);streetDetails(scene,kit,data,lampSpots);authoredDetails(scene,kit,data,sign);placeDetails(scene,kit,data,sign);streetCraft(kit,data);const botany=coastalBotany(kit,data);
@@ -927,7 +976,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   const stats=kit.finish();stats.botany=botany;stats.routes=routes;const contactShadows=addContactShadows(scene,data);const movingRoots=new Set([sky.sky,rain.mesh,sun,sun.target,settlement.boat]);for(const root of scene.children)if(!root.isCamera&&!movingRoots.has(root))freezeLocalTransforms(root);const coastalMotion=createCoastalMotion(scene),life=createSettlementLife(scene,data);
   const birds=new T.Group();const birdMat=new T.MeshBasicMaterial({color:0x3e5754});for(let i=0;i<12;i++){const geo=surface([-1,0,0,0,.25,0,0,0,.3,0,.25,0,1,0,0,0,0,.3]);const bird=new T.Mesh(geo,birdMat);bird.userData.phase=i*.52;birds.add(bird);}scene.add(birds);
   const reflHide=[{obj:water.water},{obj:rain.mesh},{obj:lampCones},{obj:lampPools},{obj:birds},{obj:wetCityGroup,cityOnly:true},{obj:terrainMesh,cityOnly:true},{obj:accessMesh,cityOnly:true},...contactShadows.map(obj=>({obj})),...stats.detailRoots.map(obj=>({obj}))].filter(e=>e.obj);
-  const worldObj={stats,sun,hemi,lighting,fill,water:water.uniforms,sky,reflHide,shadowUpdated:false,coastalMotion,life,settlement,update(time,player,day=.68,relays=[],fov=60){ferry.update(time,player);updateLampUniforms(null,player);const roomScale=Math.max(1,Math.min(2.4,Math.tan(Math.PI/6)/Math.tan(fov*Math.PI/360)));stats.update(player,roomScale);kit.material.userData.wind.value=time;life.update(time,player);settlement.update(time,player);water.uniforms.time.value=time;sky.uniforms.time.value=time;sky.sky.position.copy(player);rain.update(time);coastalMotion.update(time,relays);const light=.55+.45*Math.max(0,Math.sin(day*Math.PI));sun.intensity=1.62*light*lighting.key;hemi.intensity=(.78+.20*light)*lighting.fill;const sx=Math.round(player.x),sz=Math.round(player.z),sy=groundHeight(sx,sz);sunPoint.set(sx,sy,sz).applyMatrix4(sunInv);sunPoint.x=Math.round(sunPoint.x/sunTexel)*sunTexel;sunPoint.y=Math.round(sunPoint.y/sunTexel)*sunTexel;sunPoint.z=Math.round(sunPoint.z/sunTexel)*sunTexel;sunPoint.applyMatrix4(sunRot);sun.target.position.copy(sunPoint);sun.position.copy(sunPoint).addScaledVector(sunDir,220);sun.target.updateMatrixWorld();// Keep the 1536px shadow pass at 17Hz; lighting and colour still draw every frame.
+  const worldObj={stats,sun,hemi,lighting,fill,water:water.uniforms,sky,reflHide,shadowUpdated:false,coastalMotion,life,settlement,update(time,player,day=.68,relays=[],fov=60,view=null){ferry.update(time,player);updateLampUniforms(null,player);const roomScale=Math.max(1,Math.min(2.4,Math.tan(Math.PI/6)/Math.tan(fov*Math.PI/360)));stats.update(player,roomScale,view);kit.material.userData.wind.value=time;life.update(time,player);settlement.update(time,player);water.uniforms.time.value=time;sky.uniforms.time.value=time;sky.sky.position.copy(player);rain.update(time);coastalMotion.update(time,relays);const light=.55+.45*Math.max(0,Math.sin(day*Math.PI));sun.intensity=1.62*light*lighting.key;hemi.intensity=(.78+.20*light)*lighting.fill;const sx=Math.round(player.x),sz=Math.round(player.z),sy=groundHeight(sx,sz);sunPoint.set(sx,sy,sz).applyMatrix4(sunInv);sunPoint.x=Math.round(sunPoint.x/sunTexel)*sunTexel;sunPoint.y=Math.round(sunPoint.y/sunTexel)*sunTexel;sunPoint.z=Math.round(sunPoint.z/sunTexel)*sunTexel;sunPoint.applyMatrix4(sunRot);sun.target.position.copy(sunPoint);sun.position.copy(sunPoint).addScaledVector(sunDir,220);sun.target.updateMatrixWorld();// Keep the 1536px shadow pass at 17Hz; lighting and colour still draw every frame.
     // Teleports invalidate immediately; the cached map stays world anchored
     // between updates under the fixed sun direction.
     const shadowNow=performance.now();const didShadow=shadowNow-shadowAt>=59||!Number.isFinite(shadowX)||Math.hypot(sx-shadowX,sz-shadowZ)>12;if(didShadow){sun.shadow.needsUpdate=true;shadowAt=shadowNow;shadowX=sx;shadowZ=sz;}worldObj.shadowUpdated=didShadow;for(let i=0;i<birds.children.length;i++){const b=birds.children[i],a=time*.06+i*.52;b.position.set(-490+Math.cos(a)*330,95+Math.sin(a*3)*12,30+Math.sin(a)*230);b.rotation.y=-a;b.scale.y=.6+Math.sin(time*3+i)*.4;}}};

@@ -15,7 +15,15 @@ export function makeRifle(camera){
   for(const kind of ['wood','cloth','steel']){const c=document.createElement('canvas');c.width=c.height=32;const ctx=c.getContext('2d');ctx.fillStyle=kind==='wood'?'#b3a18a':kind==='cloth'?'#a8aaa0':'#b6bcb9';ctx.fillRect(0,0,32,32);
     for(let i=0;i<18;i++){ctx.strokeStyle=kind==='wood'?'rgba(47,34,20,.22)':kind==='cloth'?'rgba(36,45,37,.10)':'rgba(244,243,221,.12)';ctx.beginPath();const y=(i*13)%32;ctx.moveTo(0,y);ctx.lineTo(16,y+Math.sin(i)*2);ctx.lineTo(32,y+Math.cos(i)*2);ctx.stroke();}
     const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;m[kind].map=map;consoleMaterial(m[kind],{textureSize:32});}
-  m.wood.color.setHex(0x937352);m.cloth.color.setHex(0x82969b);m.glove.color.setHex(0x514c39);
+  m.wood.color.setHex(0xae7746);m.cloth.color.setHex(0x77939c);m.glove.color.setHex(0x60503a);
+  // Worn blue enamel with pale salt scratches, painted into the shared map.
+  const enamel=m.steel.map.image.getContext('2d');
+  for(let i=0;i<44;i++){
+    const x=i*17%32,y=i*11%31;
+    enamel.fillStyle=i%3?'rgba(255,237,194,.23)':'rgba(32,44,53,.38)';
+    enamel.fillRect(x,y,1+i%4,.65);
+  }
+  m.steel.map.needsUpdate=true;
   m.glove.userData.surfaceRole='authored-glove';
   // Gouraud cloth shading keeps the low-sided silhouette without turning
   // the long forearm into a single hard planar blade.

@@ -260,11 +260,15 @@ export function updateEnemies(enemies,primary,grid,dt,time,onDamage,companions=[
   if(e.notice>0&&e.lastKnown){tx=e.lastKnown.x;tz=e.lastKnown.z;speed=e.seesPlayer?role.speed:1.3;next=e.seesPlayer?'run':'walk';
    // Runners take a short lateral route while the slower dead hold the centre.
    if(e.role==='runner'&&e.seesPlayer&&distance>3&&distance<16){const side=e.phase>3?-1:1,dx=player.x-e.x,dz=player.z-e.z;const fx=tx+dz/distance*2.3*side,fz=tz-dx/distance*2.3*side;if(walkableLine(grid,e.x,e.z,fx,fz)){tx=fx;tz=fz;}}
-   if(e.navTimer<=0){e.navTimer=.7+e.phase*.04;const ax=e.x,az=e.z,goalX=tx,goalZ=tz;
+   if(e.navTimer<=0&&Math.hypot(tx-e.x,tz-e.z)>1){e.navTimer=.7+e.phase*.04;const ax=e.x,az=e.z,goalX=tx,goalZ=tz;
     paths.request(e,ax,az,goalX,goalZ,()=>e.alive&&!e.finisherHeld&&e.notice>0&&Math.hypot(e.x-player.x,e.z-player.z)<150&&Math.hypot(e.x-ax,e.z-az)<3&&!!e.lastKnown&&Math.hypot(e.lastKnown.x-goalX,e.lastKnown.z-goalZ)<6,path=>{if(path.length&&!walkableLine(grid,e.x,e.z,path[0].x,path[0].z)){e.navTimer=0;return;}e.path=path;});
    }
    while(e.path.length&&Math.hypot(e.x-e.path[0].x,e.z-e.path[0].z)<.7)e.path.shift();if(e.path.length){tx=e.path[0].x;tz=e.path[0].z;}
   }
+  // After reaching the last sound, stop and scan instead of walking in
+  // place. Never read a hidden player's current position to steer the scan.
+  const searching=!e.seesPlayer&&e.notice>0&&e.lastKnown&&Math.hypot(e.lastKnown.x-e.x,e.lastKnown.z-e.z)<1.1;
+  if(searching){tx=e.x;tz=e.z;e.path.length=0;}
   const oldX=e.x,oldZ=e.z,dx=tx-e.x,dz=tz-e.z,dist=Math.hypot(dx,dz),sameLevel=Math.abs(player.y-e.root.position.y)<2.1;
   if(e.attackTimer>0){e.attackTimer=Math.max(0,e.attackTimer-dt);next='attack';if(e.attackTimer===0){if(attackConnects(e,player,grid))(player===primary?onDamage:player.onDamage)(role.damage);e.cooldown=role.recovery;attackers--;}}
   else if(distance<1.8&&sameLevel&&e.seesPlayer){next='idle';if(e.cooldown===0&&e.hit===0&&attackers<2){e.attackTimer=role.windup;e.attackYaw=Math.atan2(player.x-e.x,player.z-e.z);e.root.rotation.y=e.attackYaw;next='attack';attackers++;}}
@@ -273,7 +277,7 @@ export function updateEnemies(enemies,primary,grid,dt,time,onDamage,companions=[
   if(e.attackTimer===0){const push=separate(e),y=floor(e.x,e.z);if(!grid.blocked(e.x+push.x*dt,e.z,y,.35)&&floor(e.x+push.x*dt,e.z)>1)e.x+=push.x*dt;if(!grid.blocked(e.x,e.z+push.z*dt,y,.35)&&floor(e.x,e.z+push.z*dt)>1)e.z+=push.z*dt;}
   if(e.hit>0){next='hit';if(e.attackTimer>0)attackers--;e.attackTimer=0;}
   const moved=Math.hypot(e.x-oldX,e.z-oldZ);if(['walk','run'].includes(next)&&moved<dt*.04)next='idle';setEnemyAction(e,next);e.root.position.set(e.x,visualFloor(e.x,e.z),e.z);
-  if(e.attackTimer===0){const fx=moved>.001?e.x-oldX:dx,fz=moved>.001?e.z-oldZ:dz,targetYaw=Math.atan2(fx,fz),turn=Math.atan2(Math.sin(targetYaw-e.root.rotation.y),Math.cos(targetYaw-e.root.rotation.y));e.root.rotation.y+=turn*(1-Math.exp(-9*dt));}
+  if(e.attackTimer===0){const fx=moved>.001?e.x-oldX:dx,fz=moved>.001?e.z-oldZ:dz,targetYaw=searching?e.phase+1.85*Math.sin(e.notice*1.35+e.phase):Math.atan2(fx,fz),turn=Math.atan2(Math.sin(targetYaw-e.root.rotation.y),Math.cos(targetYaw-e.root.rotation.y));e.root.rotation.y+=turn*(1-Math.exp(-9*dt));}
   const action=e.action;
   const attackClip=next==='attack'?action?.getClip():null;
   const syncAttack=attackClip?.name===clips.attack;

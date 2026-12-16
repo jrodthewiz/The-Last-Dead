@@ -188,8 +188,8 @@ export function updateContactCasters(enemies,camPos){
 }
 export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  const physical=shader.fragmentShader.includes('roughnessmap_fragment');
- shader.vertexShader='attribute float artSlope;attribute float artLitter;varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;\n'+shader.vertexShader;
- shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGround=position;vSlope=artSlope;vLitter=artLitter;vGroundWorld=(modelMatrix*vec4(position,1.)).xyz;vGroundNormal=normalize(mat3(modelMatrix)*normal);');
+ shader.vertexShader='attribute float roadCell;varying float vRoadCell;attribute float artSlope;attribute float artLitter;varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;\n'+shader.vertexShader;
+ shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRoadCell=roadCell;vGround=position;vSlope=artSlope;vLitter=artLitter;vGroundWorld=(modelMatrix*vec4(position,1.)).xyz;vGroundNormal=normalize(mat3(modelMatrix)*normal);');
  shader.uniforms.uReflTime=planarReflUniforms.uReflTime;
  shader.uniforms.artRoadSegments={value:segments};
  shader.uniforms.artRoadPaint={value:roadPaint};
@@ -208,7 +208,7 @@ export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  shader.fragmentShader=`uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
 uniform vec4 uContactCasters[8];uniform int uContactCount;
 uniform vec4 uFootPos[8];uniform vec4 uFootDir[8];uniform int uFootCount;
-varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;
+varying float vRoadCell;varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;
  uniform float uReflTime;
  uniform vec4 artRoadSegments[${segments.length}];
  uniform vec4 artRoadPaint[${segments.length}];
@@ -242,13 +242,16 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  float meadowOchre=smoothstep(.38,.78,artField(land*.024+11.3));
  soil=mix(soil,${rgb(0x635b3a)},meadowOchre*.26);
  float artAsphalt=0.,roadVerge=0.,roadNear=0.,rd=9999.,rw=0.;vec3 rc=vec3(0.);
- if(vGround.x<110.&&${roadBounds}){
+ if(vRoadCell>.5&&vGround.x<110.&&${roadBounds}){
+  float bestSquared=rd*rd;
   for(int i=0;i<artRoadCount;i++){
    vec4 segment=artRoadSegments[i];vec2 a=segment.xy,ab=segment.zw-a;
    float t=clamp(dot(land-a,ab)/dot(ab,ab),0.,1.);
-   float d=length(land-a-ab*t);
-   if(d<rd){rd=d;vec4 paint=artRoadPaint[i];rw=paint.w;rc=paint.rgb;}
+   vec2 delta=land-a-ab*t;
+   float d2=dot(delta,delta);
+   if(d2<bestSquared){bestSquared=d2;vec4 paint=artRoadPaint[i];rw=paint.w;rc=paint.rgb;}
   }
+  rd=sqrt(bestSquared);
   float edge=(artNoise(land*1.7)-.5)*.28+(artField(land*.32)-.5)*.45;
   artRoad=1.-smoothstep(rw-.08,rw+.16,rd+edge*.32);
   artAsphalt=artRoad;
@@ -306,6 +309,17 @@ varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGr
  vec3 litterCol=mix(${rgb(0x453824)},${rgb(0x5d4c2e)},artNoise(land*.83));
  litterCol*=.86+artNoise(land*2.1)*.22+artNoise(land*.21)*.12;
  diffuseColor.rgb=mix(diffuseColor.rgb,litterCol,litterMask*.82);
+ // Reuse the filtered ground samples for broken mats of straw and wet peat.
+ float matWeight=grassAtlasMask*(1.-smoothstep(66.,158.,artDist));
+ float tussock=smoothstep(.32,.71,strawField*.65+gLum*.55+tuft*.14);
+ diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.68,.72,.65),vec3(1.38,1.22,.84),tussock),matWeight);
+ // Warm dead blades matted against the cooler exposed ground.
+ float duff=smoothstep(.39,.69,.52*gNormal.x+.32*strawField+.16*heather);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.174,.063),matWeight*duff*.42);
+ // Broken flecks of peat and dry blades, filtered before subpixel shimmer.
+ float thatch=artNoise(land*vec2(3.6,2.3)+vec2(tuft,heather)*2.);
+ diffuseColor.rgb*=1.+matWeight*(1.-smoothstep(.065,.31,meadowFoot))*
+   (.55*(thatch-.5)+.28*(smoothstep(.28,.69,tuft)-.5));
  vec2 gSlope=(gNormal.rg*2.-1.)*.52;
  artWorldNormal=artApplyDetail(artWorldNormal,vec4(gSlope*.5+.5,0.,0.),atlasFade);
  float artFade=1.-smoothstep(42.,70.,artDist);
@@ -492,6 +506,17 @@ export function paintArchitecture(material){
     if(artRole>4.1){
      #ifdef USE_INSTANCING
       float treeDistance=distance(cameraPosition,(modelMatrix*instanceMatrix[3]).xyz);
+      // Keep the solid skirt inside the bark at the base, with no hanging
+      // shards where the low sprays meet the leader.
+      float collar=smoothstep(3.8,6.2,position.y);
+      transformed.xz*=mix(.055+.14*collar,1.,smoothstep(54.,120.,treeDistance));
+      // Open up the outer ring as the fine silhouette recedes.
+      float fringe=smoothstep(52.,115.,treeDistance);
+      if(uv.y>=0.){
+       float tip=smoothstep(.55,1.65,length(position.xz));
+       transformed.xz*=1.+tip*fringe*(.36+.19*sin(position.y*3.7+artHashSeed*19.));
+       transformed.y-=tip*fringe*.37;
+      }
       if(uv.y<0.)transformed.xz*=1.-smoothstep(82.,${SPRAY_RANGE.toFixed(1)},treeDistance);
      #endif
      float bend=smoothstep(3.,14.,position.y);
@@ -501,8 +526,16 @@ export function paintArchitecture(material){
      transformed.y+=.22*sin(position.y*2.1+artHashSeed*25.)*bend;
      transformed.xz+=vec2(.14*gust,.076*lift)*bend;
     }else{
+     #ifdef USE_INSTANCING
+     if(artRole>4.001 && artRole<4.01){
+      float d=distance(cameraPosition,(modelMatrix*instanceMatrix[3]).xyz);
+      float farCrown=smoothstep(54.,120.,d);
+      float lobe=sin(position.z*8.+position.x*5.+artHashSeed*16.);
+      transformed*=mix(.54,1.+.15*lobe,farCrown);
+     }
+     #endif
      float rooted=artRole>4.01?max(0.,position.y)*3.:max(0.,position.y+.6);
-     transformed.xz+=vec2(.028*gust,.016*lift)*rooted;
+     transformed.xz+=vec2(.052*gust,.031*lift)*rooted;
     }
    }`);
   shader.fragmentShader=`uniform sampler2D uPlasterD,uPlasterN,uPlasterA,uBrickD,uBrickN,uBrickA;
@@ -660,7 +693,16 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     diffuseColor.rgb*=.84+.14*artHash(floor(tile))-.14*min(1.,seam);
     artRough=.40;artMetal=.52;
    }else if(vArtRole<3.5){
-    diffuseColor.rgb*=.86+.22*artNoise(uv*vec2(3.,.18));
+    if(vArtRole>3.2){
+     vec2 bark=vec2(vArtWorld.x+vArtWorld.z*.73,vArtWorld.y);
+     bark.x+=.055*artNoise(bark*vec2(7.,1.8));
+     float grain=.65*artNoise(bark*vec2(33.,2.8))+.35*artNoise(bark*vec2(83.,8.5));
+     float ridges=smoothstep(.19,.55,grain);
+     float moss=artNoise(vArtWorld.zy*vec2(3.,7.)+vArtWorld.x);
+     float closeBark=1.-smoothstep(6.,36.,distance(cameraPosition,vArtWorld));
+     diffuseColor.rgb*=mix(.85,mix(.61,1.09,ridges),closeBark)*(.81+.29*moss);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.082,.099,.035),smoothstep(.57,.88,moss)*(1.-smoothstep(.1,.46,vArtUv.y)));
+    }else diffuseColor.rgb*=.86+.22*artNoise(uv*vec2(3.,.18));
     artRough=.86;artMetal=0.;
    }else if(vArtRole<4.5){
     vec3 hueShift=mix(vec3(.86,.93,.82),vec3(1.05,1.02,.88),vArtInstHash);

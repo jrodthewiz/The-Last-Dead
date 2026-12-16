@@ -34,12 +34,17 @@ export function createFirstPersonMotion(){let sprint=0,wall=0,lastFeet=null,step
   const eye=Math.min(feet+1.7+stepOffset,ceiling);stepOffset=eye-feet-1.7;return eye;
  },update(rifle,arsenal,{dt,yaw,pitch,sprinting,landing,aim,reload,wallDistance,motion,weapon='carbine'}){
  const offset=sway.update(yaw,pitch,dt,motion,arsenal.visible);
+ // Late shoulder follow-through. Fade to zero during precision poses
+ // and hand-authored actions, and never move the camera or aim ray.
+ const carry=motion && reload<=0 ? stride.weight*(1-aim)*(1-wall) : 0;
+ const settle=carry*(.005+.006*sprint)*Math.sin(stride.phase-.86);
+ const lean=carry*(.006+.011*sprint)*shoulderSwing(stride.phase-.58);
  const clearance=FIREARM_CLEARANCE[weapon];
  sprint=MathUtils.damp(sprint,sprinting&&aim<.1&&reload<=0?1:0,9,dt);wall=MathUtils.damp(wall,MathUtils.clamp(((clearance||.9)-wallDistance)/(clearance?Math.max(.25,clearance-.75):.65),0,1),14,dt);
  arsenal.position.set(0,0,0);arsenal.rotation.set(0,0,0);
  // Turn around the receiver, then draw it back into a low brace. Rotating
  // around the camera swings the whole rig offscreen and exposes sleeve ends.
  if(clearance){const held=arsenal.children.find(g=>g.visible);if(held){pivot.copy(held.position);clearanceTurn.set(-wall*.65,-wall*.95,-wall*.12);turnedPivot.copy(pivot).applyEuler(clearanceTurn);arsenal.position.copy(pivot).sub(turnedPivot);}}
- for(const root of [rifle,arsenal]){root.position.y-=wall*(clearance?-.02:.13)+(motion?sprint*.055+landing*.045:0);root.position.z+=wall*(clearance?(root===rifle?.12:.50):.13);root.rotation.x+=wall*(clearance?-.65:.22)+(motion?sprint*.12:0);root.rotation.y-=clearance?wall*.95:0;root.rotation.z+=(clearance?-wall*.12:0)+(motion?sprint*.035:0);if(motion){root.position.x-=stride.lateral*.018*stride.weight*(1-aim*.65);root.rotation.z-=stride.lateral*.025*stride.weight;}}
+ for(const root of [rifle,arsenal]){root.position.y-=wall*(clearance?-.02:.13)+(motion?sprint*.055+landing*.045:0);root.position.z+=wall*(clearance?(root===rifle?.12:.50):.13);root.rotation.x+=wall*(clearance?-.65:.22)+(motion?sprint*.12:0);root.rotation.y-=clearance?wall*.95:0;root.rotation.z+=(clearance?-wall*.12:0)+(motion?sprint*.035:0);if(motion){root.position.z+=settle;root.rotation.x+=settle*.54;root.rotation.y+=lean;root.rotation.z+=lean*.72;root.position.x-=stride.lateral*.018*stride.weight*(1-aim*.65);root.rotation.z-=stride.lateral*.025*stride.weight;}}
  arsenal.position.x+=offset.x*(1-aim*.9);arsenal.position.y+=offset.y*(1-aim*.9);
  },reset(keepPhase=false){if(!keepPhase)stride.phase=0;sprint=wall=stepOffset=stride.weight=stride.lateral=stride.forward=0;lastFeet=null;wasGrounded=false;sway.reset();}};}
