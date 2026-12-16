@@ -60,16 +60,19 @@ export function meadowPatch(){
 // Scattered bent blades with an irregular footprint. Two faces per blade
 // share an upward light response with the existing hero meadow patches.
 export function sedgePatch(){
- const p=[],rng=random(4738);
+ const p=[],uv=[],rng=random(4738);
  for(let i=0;i<22;i++){
   const a=2.4*i,r=1.44*Math.sqrt(rng()),x=r*Math.cos(a),z=r*.6*Math.sin(a);
-  const h=.09+(.38-.18*r)*rng(),w=.018+rng()*.023;
+  const h=.13+(.44-.17*r)*rng(),w=.022+rng()*.028;
   const dx=w*Math.sin(i),dz=w*Math.cos(i);
   const base=[x-dx,-.065,z-dz],edge=[x+dx,-.065,z+dz],tip=[x+.32*h,h,z-.22*h+.07*Math.sin(a)];
   p.push(...base,...edge,...tip,...tip,...edge,...base);
+  const head=i%5===0?1:.61;
+  uv.push(0,0,1,0,.5,head,.5,head,1,0,0,0);
  }
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  g.computeVertexNormals();
  return g;
 }
@@ -149,6 +152,42 @@ export function coastalBotany(kit,data){
    if(i===2){
     kit.add('fern',x,y-.04,z,1.45*s,1.18*s,1.55*s,0x80924d,t,null,4);
    }
+   forestPatches++;
+  }
+ }
+ // Low, wind-combed ribbons in clearings. A separate seed preserves all
+ // authored trail and landing placements. Every root uses the same exclusions.
+ const heath=random(43112);
+ for(const tree of data.trees){
+  if(tree.urban)continue;
+  const heading=heath()*Math.PI*2,radius=8+heath()*16;
+  const cx=tree.x+Math.cos(heading)*radius,cz=tree.z+Math.sin(heading)*radius;
+  const yaw=.54+.66*Math.sin(cx*.08+cz*.03);
+  for(let j=-2;j<=2;j++){
+   const x=cx+j*2.1*Math.cos(yaw),z=cz-j*2.1*Math.sin(yaw)+heath()*1.7;
+   const y=ground(x,z,2);
+   if(y===null)continue;
+   const s=(1.9-.27*Math.abs(j))*(.82+.42*heath());
+   kit.add('sedge',x,y-.03,z,s,1.15*s,s,[0x829351,0xa28b44,0x707e42][(j+2)>>1],0,bankRotation(x,z,yaw),4.02);
+   forestPatches++;
+  }
+ }
+ // Wind-scoured grassland beyond the tree line. Uneven arcs collect
+ // around shallow folds. Leave the higher ridges and walking routes open.
+ const grass=random(80764);
+ for(let z=-610;z<610;z+=17)for(let x=-1100;x<80;x+=17){
+  const u=x+17*grass(),v=z+17*grass(),h=terrainHeight(u,v);
+  if(h<4||h>46||grass()<.24)continue;
+  const angle=.58+.46*Math.sin(v*.071+u*.043);
+  const tone=grass()<.52?0x7b8e53:0x99834c;
+  for(let k=-2;k<=2;k++){
+   const along=k*(1.6+grass()),across=k*k*.46+grass()*1.35;
+   const px=u+along*Math.cos(angle)+across*Math.sin(angle);
+   const pz=v-along*Math.sin(angle)+across*Math.cos(angle);
+   const y=ground(px,pz,2.2);
+   if(y===null)continue;
+   const s=(1.75-.26*Math.abs(k))*(.8+.54*grass());
+   kit.add('sedge',px,y-.035,pz,s,s*.96,s,tone,0,bankRotation(px,pz,angle+.23*k),4.02);
    forestPatches++;
   }
  }

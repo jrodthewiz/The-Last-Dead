@@ -188,7 +188,7 @@ export function updateContactCasters(enemies,camPos){
 }
 export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  const physical=shader.fragmentShader.includes('roughnessmap_fragment');
- shader.vertexShader='attribute float roadCell;varying float vRoadCell;attribute float artSlope;attribute float artLitter;varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;\n'+shader.vertexShader;
+ shader.vertexShader='attribute vec2 roadCell;varying vec2 vRoadCell;attribute float artSlope;attribute float artLitter;varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;\n'+shader.vertexShader;
  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRoadCell=roadCell;vGround=position;vSlope=artSlope;vLitter=artLitter;vGroundWorld=(modelMatrix*vec4(position,1.)).xyz;vGroundNormal=normalize(mat3(modelMatrix)*normal);');
  shader.uniforms.uReflTime=planarReflUniforms.uReflTime;
  shader.uniforms.artRoadSegments={value:segments};
@@ -208,7 +208,7 @@ export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  shader.fragmentShader=`uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
 uniform vec4 uContactCasters[8];uniform int uContactCount;
 uniform vec4 uFootPos[8];uniform vec4 uFootDir[8];uniform int uFootCount;
-varying float vRoadCell;varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;
+varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;
  uniform float uReflTime;
  uniform vec4 artRoadSegments[${segments.length}];
  uniform vec4 artRoadPaint[${segments.length}];
@@ -242,9 +242,10 @@ varying float vRoadCell;varying float vLitter;varying float vSlope;varying vec3 
  float meadowOchre=smoothstep(.38,.78,artField(land*.024+11.3));
  soil=mix(soil,${rgb(0x635b3a)},meadowOchre*.26);
  float artAsphalt=0.,roadVerge=0.,roadNear=0.,rd=9999.,rw=0.;vec3 rc=vec3(0.);
- if(vRoadCell>.5&&vGround.x<110.&&${roadBounds}){
+ if(vRoadCell.y>.5&&vGround.x<110.&&${roadBounds}){
   float bestSquared=rd*rd;
-  for(int i=0;i<artRoadCount;i++){
+  int stop=min(artRoadCount,int(vRoadCell.y+.5));
+  for(int i=int(vRoadCell.x+.5);i<stop;i++){
    vec4 segment=artRoadSegments[i];vec2 a=segment.xy,ab=segment.zw-a;
    float t=clamp(dot(land-a,ab)/dot(ab,ab),0.,1.);
    vec2 delta=land-a-ab*t;
@@ -319,7 +320,20 @@ varying float vRoadCell;varying float vLitter;varying float vSlope;varying vec3 
  // Broken flecks of peat and dry blades, filtered before subpixel shimmer.
  float thatch=artNoise(land*vec2(3.6,2.3)+vec2(tuft,heather)*2.);
  diffuseColor.rgb*=1.+matWeight*(1.-smoothstep(.065,.31,meadowFoot))*
-   (.55*(thatch-.5)+.28*(smoothstep(.28,.69,tuft)-.5));
+   (.39*(thatch-.5)+.26*(smoothstep(.28,.69,tuft)-.5));
+ // Share high-frequency grit with the road, and add moss under the trees.
+ float mineral=artNoise(land*17.3);
+ float straw=.66*mineral+.34*thatch;
+ float tuftMask=matWeight*(1.-smoothstep(.034,.14,meadowFoot));
+ // Reuse filtered atlas relief to break up dead grass in sheltered pockets.
+ float pocket=matWeight*(1.-smoothstep(.075,.32,meadowFoot));
+ float chaff=smoothstep(.49,.78,.42*thatch+.28*tuft+.3*gNormal.g);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.185,.143,.05),chaff*pocket*.32);
+ diffuseColor.rgb*=1.-.16*pocket*(1.-smoothstep(.19,.48,.72*thatch+.28*mineral));
+ float stubble=smoothstep(.58,.82,straw)*tuftMask;
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.228,.078),stubble*.48);
+ diffuseColor.rgb*=1.-.29*tuftMask*(1.-smoothstep(.14,.43,straw));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.049,.079,.027),litterMask*smoothstep(.42,.76,thatch)*matWeight*.63);
  vec2 gSlope=(gNormal.rg*2.-1.)*.52;
  artWorldNormal=artApplyDetail(artWorldNormal,vec4(gSlope*.5+.5,0.,0.),atlasFade);
  float artFade=1.-smoothstep(42.,70.,artDist);
@@ -337,7 +351,7 @@ varying float vRoadCell;varying float vLitter;varying float vSlope;varying vec3 
  float axle=.54+.048*(tuft-.5)+.065*(heather-.5);
  float rut=1.-smoothstep(.035,.265,abs(rd/max(rw,.001)-axle));
  float roadFootprint=max(length(dFdx(land)),length(dFdy(land)));
- float aggregate=(artNoise(land*17.3)-.5)*(1.-smoothstep(.018,.074,roadFootprint));
+ float aggregate=(mineral-.5)*(1.-smoothstep(.018,.074,roadFootprint));
  float erosion=(artNoise(land*2.35)-.5)*(1.-smoothstep(.12,.48,roadFootprint));
  float pool=smoothstep(.49,.675,rPuddleN+.105*rut+.116*erosion-.10*aggregate)*smoothstep(.15,1.2,rw-rd);
  float wet=artAsphalt*(.36+.58*pool);
@@ -514,12 +528,15 @@ export function paintArchitecture(material){
       float fringe=smoothstep(52.,115.,treeDistance);
       if(uv.y>=0.){
        float tip=smoothstep(.55,1.65,length(position.xz));
-       transformed.xz*=1.+tip*fringe*(.36+.19*sin(position.y*3.7+artHashSeed*19.));
+       // The needles carry the outer edge. Keep dark, offset boughs inside.
+       float lee=sin(position.y*3.7+artHashSeed*19.);
+       transformed.xz*=1.+tip*fringe*(-.49+.19*lee+.46*smoothstep(215.,382.,treeDistance));
+       transformed.x+=fringe*.27*lee;
        transformed.y-=tip*fringe*.37;
       }
       if(uv.y<0.)transformed.xz*=1.-smoothstep(82.,${SPRAY_RANGE.toFixed(1)},treeDistance);
      #endif
-     float bend=smoothstep(3.,14.,position.y);
+     float bend=smoothstep(6.8,14.,position.y);
      // Continuous per-tree windward shear keeps shared branch seams together.
      float rake=artHashSeed-.5;
      transformed.xz+=vec2(1.65,-.68)*rake*bend*bend;
@@ -529,9 +546,9 @@ export function paintArchitecture(material){
      #ifdef USE_INSTANCING
      if(artRole>4.001 && artRole<4.01){
       float d=distance(cameraPosition,(modelMatrix*instanceMatrix[3]).xyz);
-      float farCrown=smoothstep(54.,120.,d);
+      float farCrown=smoothstep(72.,167.,d);
       float lobe=sin(position.z*8.+position.x*5.+artHashSeed*16.);
-      transformed*=mix(.54,1.+.15*lobe,farCrown);
+      transformed*=mix(.54,.72+.21*lobe+.16*smoothstep(170.,280.,d),farCrown);
      }
      #endif
      float rooted=artRole>4.01?max(0.,position.y)*3.:max(0.,position.y+.6);

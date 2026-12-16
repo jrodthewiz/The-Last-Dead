@@ -12,10 +12,31 @@ export function makeRifle(camera){
   const material=(color)=>new T.MeshLambertMaterial({color,flatShading:true});
   const m={steel:material(0x4e5c55),edge:material(0x778379),wood:material(0x8e5d36),end:material(0x423e30),skin:material(0xc59a72),glove:material(0x57604a),cloth:material(0x7a8060),seam:material(0x464f3c)};
   // Small painted maps support the large forms at console resolution.
-  for(const kind of ['wood','cloth','steel']){const c=document.createElement('canvas');c.width=c.height=32;const ctx=c.getContext('2d');ctx.fillStyle=kind==='wood'?'#b3a18a':kind==='cloth'?'#a8aaa0':'#b6bcb9';ctx.fillRect(0,0,32,32);
-    for(let i=0;i<18;i++){ctx.strokeStyle=kind==='wood'?'rgba(47,34,20,.22)':kind==='cloth'?'rgba(36,45,37,.10)':'rgba(244,243,221,.12)';ctx.beginPath();const y=(i*13)%32;ctx.moveTo(0,y);ctx.lineTo(16,y+Math.sin(i)*2);ctx.lineTo(32,y+Math.cos(i)*2);ctx.stroke();}
+  for(const kind of ['wood','steel']){const c=document.createElement('canvas');c.width=c.height=32;const ctx=c.getContext('2d');ctx.fillStyle=kind==='wood'?'#b3a18a':'#b6bcb9';ctx.fillRect(0,0,32,32);
+    for(let i=0;i<18;i++){ctx.strokeStyle=kind==='wood'?'rgba(47,34,20,.22)':'rgba(244,243,221,.12)';ctx.beginPath();const y=(i*13)%32;ctx.moveTo(0,y);ctx.lineTo(16,y+Math.sin(i)*2);ctx.lineTo(32,y+Math.cos(i)*2);ctx.stroke();}
     const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;m[kind].map=map;consoleMaterial(m[kind],{textureSize:32});}
-  m.wood.color.setHex(0xae7746);m.cloth.color.setHex(0x77939c);m.glove.color.setHex(0x60503a);
+  // The oilskin's stitched panels and rescue chevrons follow the sleeve UVs.
+  const oilskin=document.createElement('canvas');
+  oilskin.width=oilskin.height=256;
+  const cloth=oilskin.getContext('2d');
+  cloth.fillStyle='#b4b9b5';cloth.fillRect(0,0,256,256);
+  for(let x=0;x<256;x+=64){
+    cloth.fillStyle='#6a7774';cloth.fillRect(x,0,6,256);
+    cloth.fillStyle='#ece0ba';
+    for(let y=0;y<256;y+=7)cloth.fillRect(x+1,y,2,4);
+    cloth.fillStyle='#697a79';cloth.fillRect(x+10,120,50,51);
+    for(const y of [129,142]){
+      cloth.beginPath();cloth.moveTo(x+16,y+10);cloth.lineTo(x+35,y);cloth.lineTo(x+54,y+10);
+      cloth.lineWidth=6;cloth.strokeStyle='#fff1c2';cloth.stroke();
+    }
+  }
+  for(let i=0;i<256;i++){
+    cloth.fillStyle='rgba(24,36,43,.14)';
+    cloth.fillRect(i*19%256,i*i*13%251,1+i%8,1);
+  }
+  m.cloth.map=new T.CanvasTexture(oilskin);m.cloth.map.colorSpace=T.SRGBColorSpace;
+  consoleMaterial(m.cloth,{textureSize:256});
+  m.wood.color.setHex(0xbe854e);m.cloth.color.setHex(0x77939c);m.glove.color.setHex(0x60503a);
   // Worn blue enamel with pale salt scratches, painted into the shared map.
   const enamel=m.steel.map.image.getContext('2d');
   for(let i=0;i<44;i++){
@@ -23,6 +44,7 @@ export function makeRifle(camera){
     enamel.fillStyle=i%3?'rgba(255,237,194,.23)':'rgba(32,44,53,.38)';
     enamel.fillRect(x,y,1+i%4,.65);
   }
+  m.steel.color.setHex(0x39484b);m.edge.color.setHex(0x929c96);
   m.steel.map.needsUpdate=true;
   m.glove.userData.surfaceRole='authored-glove';
   // Gouraud cloth shading keeps the low-sided silhouette without turning
@@ -123,6 +145,21 @@ export function makeRifle(camera){
   loft(gun,[[.296,-.035,.086,.137],[.25,-.025,.081,.127],[.238,-.025,.079,.121]],'seam');
   loft(gun,[[.282,-.032,.088,.136],[.274,-.031,.087,.135]],'tape');
   loft(gun,[[.263,-.028,.084,.132],[.258,-.027,.083,.131]],'trim');
+  // A brass rescue-service compass on the painted rear face.
+  const seal=document.createElement('canvas');seal.width=seal.height=128;
+  const ink=seal.getContext('2d');
+  ink.translate(64,64);
+  for(const [r,c] of [[64,'#473020'],[59,'#cea265'],[51,'#153340']]){
+    ink.fillStyle=c;ink.beginPath();ink.arc(0,0,r,0,Math.PI*2);ink.fill();
+  }
+  for(let i=0;i<8;i++){
+    ink.fillStyle=i===0?'#ff7133':'#ffe0a0';
+    ink.beginPath();ink.moveTo(-10,0);ink.lineTo(0,i%2?-27:-49);ink.lineTo(10,0);ink.fill();
+    ink.rotate(Math.PI/4);
+  }
+  const decal=new T.CanvasTexture(seal);decal.colorSpace=T.SRGBColorSpace;
+  m.badge=new T.MeshLambertMaterial({map:decal,alphaTest:.5});
+  mesh(gun,new T.PlaneGeometry(.033,.033),'badge',0,.016,.1266);
   // Hand-painted enamel tally on the visible face of the game prop.
   for(let i=0;i<3;i++){
     const mark=box(gun,-.036,.049,-.12+i*.014,.003,.018,.005,'trim');

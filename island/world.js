@@ -37,7 +37,7 @@ function grainTexture(){const c=document.createElement('canvas');c.width=c.heigh
 const grain=grainTexture();
 class Kit {
   constructor(scene){this.scene=scene;this.parts=new Map();this.labels=[];this.surface=0;this.roomTag=0;this.geometries={box:new T.BoxGeometry(1,1,1),cone:new T.ConeGeometry(1,1,7),dial:new T.CylinderGeometry(1,1,1,12).rotateX(Math.PI/2),cylinder:new T.CylinderGeometry(1,1,1,7),basin:new T.LatheGeometry([[0,-.5],[.66,-.5],[.85,-.40],[1,.30],[1.02,.43],[.96,.50],[.88,.43],[.86,.27],[.65,-.22],[0,-.22]].map(([r,y])=>new T.Vector2(r,y)),10),mug:new T.LatheGeometry([[0,-.5],[.80,-.5],[.91,-.43],[1,.40],[1,.47],[.96,.50],[.82,.47],[.82,.37],[.75,-.31],[0,-.31]].map(([r,y])=>new T.Vector2(r,y)),8),rock:new T.IcosahedronGeometry(1,0),sphere:new T.IcosahedronGeometry(1,1)};for(const geometry of Object.values(this.geometries))bakeLocalAO(geometry);this.material=paintArchitecture(new T.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:1,metalness:0,envMapIntensity:1.05}));this.count=0;}
-  add(shape,x,y,z,sx,sy,sz,color,ry=0,q=null,role=this.surface,roomTag=this.roomTag){const foliage=shape==='fern'||shape==='tuft'||shape==='meadow'||shape==='sedge',interior=!!this.interior,tile=interior?120:foliage?84:shape==='pine'?128:210,distance=interior?96:shape==='sedge'?60:shape==='meadow'?48:shape==='tuft'?30:shape==='fern'?65:215,detail=interior||foliage||(shape!=='pine'&&shape!=='trunk'&&Math.max(sx,sy,sz)<2.1),key=interior?`room:${shape}:${this.interior}`:`world:${shape}:${Math.floor(x/tile)},${Math.floor(z/tile)}:${detail}`;if(!this.parts.has(key))this.parts.set(key,{shape,items:[],detail,distance,roomTile:this.interior||null});this.parts.get(key).items.push({x,y,z,sx,sy,sz,color,ry,q,role,roomTag});this.count++;}
+  add(shape,x,y,z,sx,sy,sz,color,ry=0,q=null,role=this.surface,roomTag=this.roomTag){const foliage=shape==='fern'||shape==='tuft'||shape==='meadow'||shape==='sedge',interior=!!this.interior,tile=interior?120:shape==='sedge'?52:foliage?84:shape==='pine'?128:210,distance=interior?96:shape==='sedge'?60:shape==='meadow'?48:shape==='tuft'?30:shape==='fern'?65:215,detail=interior||foliage||(shape!=='pine'&&shape!=='trunk'&&Math.max(sx,sy,sz)<2.1),key=interior?`room:${shape}:${this.interior}`:`world:${shape}:${Math.floor(x/tile)},${Math.floor(z/tile)}:${detail}`;if(!this.parts.has(key))this.parts.set(key,{shape,items:[],detail,distance,roomTile:this.interior||null});this.parts.get(key).items.push({x,y,z,sx,sy,sz,color,ry,q,role,roomTag});this.count++;}
   label(p){this.labels.push({...p,roomTile:this.interior||null});this.count++;}
   box(x,y,z,w,h,d,c,r=0,role=this.surface,roomTag=this.roomTag){this.add('box',x,y,z,w,h,d,c,r,null,role,roomTag);}
   rod(a,b,r,c){const av=new T.Vector3(...a),bv=new T.Vector3(...b),d=bv.clone().sub(av),m=av.add(bv).multiplyScalar(.5);this.add('cylinder',m.x,m.y,m.z,r,d.length(),r,c,0,new T.Quaternion().setFromUnitVectors(up,d.normalize()));}
@@ -131,16 +131,23 @@ function buildTerrainGeometry(trees){
     latticeLitter[i]=litterField(minX+col*s,minZ+row*s);
   }
   // Reject whole cells only where even the outermost road blend is zero.
-  const roadCells=new Uint8Array(vertexCount);
-  for(const {points,width} of [...TRAILS,...ROADS]){
-    const pad=width*.5+7;
-    for(let n=1;n<points.length;n++){
+  // All six vertices share a half-open range into the road uniforms.
+  // Use the widest verge even for narrow trails so nearest-road ties
+  // still resolve in authored order when widths differ.
+  const roads=[...TRAILS,...ROADS],pad=Math.max(...roads.map(r=>r.width))*.5+7;
+  const roadCells=new Uint16Array(vertexCount*2);
+  let segment=0;
+  for(const {points} of roads){
+    for(let n=1;n<points.length;n++,segment++){
       const [x,z]=points[n-1],[u,v]=points[n];
       const left=Math.max(0,Math.floor((Math.min(x,u)-pad-minX)/s));
       const right=Math.min(columns,Math.ceil((Math.max(x,u)+pad-minX)/s));
       if(right<=left)continue;
       for(let row=Math.max(0,Math.floor((Math.min(z,v)-pad-minZ)/s));row<Math.min(rows,Math.ceil((Math.max(z,v)+pad-minZ)/s));row++)
-        roadCells.fill(1,(row*columns+left)*6,(row*columns+right)*6);
+        for(let k=(row*columns+left)*12;k<(row*columns+right)*12;k+=2){
+          if(!roadCells[k+1])roadCells[k]=segment;
+          roadCells[k+1]=segment+1;
+        }
     }
   }
   let vertex=0;
@@ -170,7 +177,7 @@ function buildTerrainGeometry(trees){
   geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
   geometry.setAttribute('artSlope',new T.BufferAttribute(slopes,1));
   geometry.setAttribute('artLitter',new T.BufferAttribute(litter,1));
-  geometry.setAttribute('roadCell',new T.BufferAttribute(roadCells,1));
+  geometry.setAttribute('roadCell',new T.BufferAttribute(roadCells,2));
   return geometry;
 }
 function buildTerrain(scene,trees=[]){
@@ -391,7 +398,7 @@ function tree(kit,x,y,z,s=1,kind='pine',rotation=0){
   const lx=Math.cos(leanA),lz=Math.sin(leanA);
   kit.surface=3;
   const bendX=lx*.35*s,bendZ=lz*.35*s;
-  kit.add('trunk',x,y,z,s,s,s,h3>.48?0x78664e:0x675844,-leanA,null,3.25);
+  kit.add('trunk',x,y,z,s,s,s,h3>.48?0x78664e:0x675844,kind==='pine'?rotation:-leanA,null,3.25);
   if(kind==='pine'){
     const spread=(.85+h3*.35)*s;
     kit.add('pine',x,y,z,spread,s*(.90+h1*.18),spread*(.82+h2*.25),

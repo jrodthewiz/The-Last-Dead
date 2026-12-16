@@ -4,14 +4,18 @@ import {SPRAY_RANGE} from './coastal-canopy.js';
 
 // One reusable mesh per species. Positions are local to the existing tree,
 // crown or fern, so the art layer never adds collision or placement state.
+const outerRange={pine:392,crown:288};
 const species={
   pine:{map:'pine',seed:13977,count:82,range:SPRAY_RANGE},
   crown:{map:'oak',seed:491,count:30,range:SPRAY_RANGE},
   fern:{map:'ash',seed:108,count:7,range:42}
 };
 
-export function sprayGeometry(shape){
-  const {seed,count}=species[shape],rng=random(seed);
+export function sprayGeometry(shape,distant=false){
+  const {seed,count:fullCount}=species[shape],rng=random(seed);
+  // Stagger distant boughs around the full circumference. A regular subset
+  // of the near needles left holes when several selected sprays faced away.
+  const farPine=distant&&shape==='pine',count=farPine?32:fullCount;
   const slots=Array.from({length:count},(_,i)=>i);
   for(let i=count-1;i>0;i--){
     const j=Math.floor(rng()*(i+1));
@@ -21,7 +25,8 @@ export function sprayGeometry(shape){
   function spray(base,tip,side,light){
     const offset=positions.length/3;
     for(const [x,y] of [[0,0],[1,0],[0,1],[1,1]]){
-      const v=(y?tip:base).clone().addScaledVector(side,x-.5);
+      // Tuck the card heel into the leader instead of crossing nearby sprays.
+      const v=(y?tip:base).clone().addScaledVector(side,(x-.5)*(shape==='pine'&&!y ? .65 : 1));
       positions.push(v.x,v.y,v.z);
       uv.push(x,y);
       const k=light*(y?1.2:.54);
@@ -30,15 +35,22 @@ export function sprayGeometry(shape){
     indices.push(offset,offset+1,offset+2,offset+1,offset+3,offset+2);
   }
   for(let i=0;i<count;i++){
-    const t=(i+rng())/count,a=2*Math.PI*(slots[i]+rng())/count;
+    const t=(i+rng())/count,a=farPine?i*2.39996+rng()*.45:2*Math.PI*(slots[i]+rng())/count;
     const radial=new T.Vector3(Math.cos(a),0,Math.sin(a));
     const side=new T.Vector3(-radial.z,0,radial.x);
     const up=new T.Vector3(0,1,0);
     if(shape==='pine'){
       const height=13*(.27+.69*t),length=(3.25-2.63*t)*(1+.201*(2*rng()-1));
-      const root=new T.Vector3(.34*t,height,0).addScaledVector(radial,.07);
+      const root=new T.Vector3(.34*T.MathUtils.smoothstep(height,2,6.8),height,0);
       const tip=root.clone().addScaledVector(radial,length*1.18).addScaledVector(up,.76*t-.93+rng()*.88);
       const width=.73+length*.59;
+      if(farPine){
+        // Tilt alternating fans into view even from the valley floor.
+        side.applyAxisAngle(radial,(i%2?1:-1)*(.67+rng()*.61));
+        tip.y+=.58*(t-.46);
+        spray(root,tip,side.multiplyScalar(width*1.30),.84+t*.48);
+        continue;
+      }
       spray(root,tip,side.clone().multiplyScalar(width),.84+t*.45);
       spray(root,tip,up.multiplyScalar(width*.88),.74+t*.55);
     }else if(shape==='crown'){
@@ -66,11 +78,12 @@ export function sprayGeometry(shape){
 export function leafLayers(scene,wind){
   const templates=new Map(),tiles=[];
   const previous=new T.Vector3(Infinity,Infinity,Infinity);
+  const instance=new T.Sphere(),matrix=new T.Matrix4();
   function template(shape,outer=false){
-    const {map}=species[shape],range=outer?245:species[shape].range;
+    const {map}=species[shape],range=outer?outerRange[shape]:species[shape].range;
     const texture=outer?templates.get(shape).material.map:new T.TextureLoader().load(new URL('./ez-tree/'+map+'.png',import.meta.url).href);
     texture.colorSpace=T.SRGBColorSpace;
-    const material=new T.MeshBasicMaterial({map:texture,vertexColors:true,alphaTest:.34,side:T.DoubleSide});
+    const material=new T.MeshBasicMaterial({map:texture,vertexColors:true,alphaTest:outer ? .21 : .34,side:T.DoubleSide});
     material.onBeforeCompile=shader=>{
       shader.uniforms.groveTime=wind;
       shader.vertexShader='uniform float groveTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -80,11 +93,12 @@ export function leafLayers(scene,wind){
         float gust=sin(groveTime*1.25+dot(origin.xz,vec2(.08,.06)));
         float flutter=sin(groveTime*3.6+position.y*4.+origin.z);
         vec3 transformed=position;
-        transformed.xz*=fade;
-        ${outer?'transformed.xz*=smoothstep(68.,112.,d);':''}
+        vec2 pivot=${shape==='pine'?'vec2(.34*smoothstep(2.,6.8,position.y),0.)':'vec2(0.)'};
+        transformed.xz=pivot+(position.xz-pivot)*fade;
+        ${outer?'transformed.xz=pivot+(transformed.xz-pivot)*smoothstep(68.,108.,d)*1.13;':''}
         transformed.xz+=vec2(1.,.46)*uv.y*fade*(.059*gust+.018*flutter);
         ${shape==='pine'?`
-          float bend=smoothstep(3.,14.,position.y);
+          float bend=smoothstep(6.8,14.,position.y);
           float rake=fract(sin(dot(origin,vec3(12.9898,78.233,37.719)))*43758.5453)-.5;
           transformed.xz+=vec2(1.65,-.68)*rake*bend*bend*fade;
           transformed.xz+=vec2(.14*gust,.076*sin(groveTime*.9+origin.x*.09))*bend*fade;
@@ -98,12 +112,13 @@ export function leafLayers(scene,wind){
       `);
     };
     material.customProgramCacheKey=()=>'coastal-sprays-'+shape+(outer?'-outer':'');
-    const geometry=sprayGeometry(shape);
-    if(outer){
+    const geometry=sprayGeometry(shape,outer);
+    if(outer&&shape==='crown'){
       // Sparse cross-sprays keep an irregular silhouette beyond the full
       // crown. Preserve the original distribution along the trunk.
       const indices=geometry.index.array,subset=[];
-      for(let i=0;i<indices.length;i+=shape==='pine'?72:48){
+      const step=60;
+      for(let i=0;i<indices.length;i+=step){
         const slot=i+(subset.length%12===0?0:6);
         for(let j=0;j<6;j++)subset.push(indices[slot+j]);
       }
@@ -113,7 +128,7 @@ export function leafLayers(scene,wind){
   }
   return {
     add(shape,source,outer=false){
-      if(!Object.hasOwn(species,shape))return false;
+      if(!Object.hasOwn(species,shape))return 0;
       const key=outer?shape+'-outer':shape;
       if(!templates.has(key))templates.set(key,template(shape,outer));
       const {geometry,material}=templates.get(key);
@@ -122,10 +137,12 @@ export function leafLayers(scene,wind){
       layer.instanceColor=new T.InstancedBufferAttribute(new Float32Array(source.count*3),3);
       layer.name='sprays-'+key;
 
-      layer.boundingSphere=source.boundingSphere.clone();
-      layer.boundingSphere.radius+=5;
+      const bounds=source.boundingSphere.clone();
+      bounds.radius+=5;
+      layer.boundingSphere=bounds.clone();
+      if(!geometry.boundingSphere)geometry.computeBoundingSphere();
       scene.add(layer);
-      tiles.push({layer,source,range:outer?245:species[shape].range,outer});
+      tiles.push({layer,source,bounds,range:outer?outerRange[shape]:species[shape].range,outer});
       if(!outer&&shape!=='fern')return 1+this.add(shape,source,true);
       return 1;
     },
@@ -134,17 +151,24 @@ export function leafLayers(scene,wind){
       // from the draw entirely, with a guard band between updates.
       if(previous.distanceToSquared(camera)<9)return;
       previous.copy(camera);
-      for(const {layer,range,source,outer} of tiles){
-        const b=layer.boundingSphere;
+      for(const {layer,range,source,outer,bounds:b} of tiles){
         layer.visible=camera.distanceToSquared(b.center)<(range+4+b.radius)**2;
         if(!layer.visible)continue;
         const matrices=source.instanceMatrix.array,colors=source.instanceColor.array;
+        // The source tile may span hundreds of metres. Cull against only
+        // the live sprays, and keep the full bounds for later re-entry.
         let count=0;
+        const live=layer.boundingSphere.makeEmpty();
         for(let i=0;i<source.count;i++){
           const j=i*16,dx=camera.x-matrices[j+12],dy=camera.y-matrices[j+13],dz=camera.z-matrices[j+14];
           const d2=dx*dx+dy*dy+dz*dz;
           if(d2>(range+4)**2||(outer&&d2<64*64))continue;
-          for(let k=0;k<16;k++)layer.instanceMatrix.array[count*16+k]=matrices[j+k];
+          matrix.fromArray(matrices,j);
+          matrix.toArray(layer.instanceMatrix.array,count*16);
+          instance.copy(layer.geometry.boundingSphere);
+          instance.radius+=1.6; // maximum bend and wind in local space
+          instance.applyMatrix4(matrix);
+          live.union(instance);
           for(let k=0;k<3;k++)layer.instanceColor.array[count*3+k]=colors[i*3+k];
           count++;
         }
