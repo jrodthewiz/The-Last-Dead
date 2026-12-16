@@ -547,6 +547,11 @@ vEntWN = normalize(mat3(modelMatrix) * objectNormal);
 
     shader.fragmentShader = 'uniform vec3 uCoatTint;uniform vec4 uEntityParams;\nuniform vec3 uEntityRimColor;\nuniform float uStreetlampResponse;\nuniform vec4 uLampPosRad[12];\nuniform vec3 uLampColorInt[12];\nuniform int uLampCount;\nvarying vec3 vEntWPos;\nvarying vec3 vEntWN;\nvarying float vEntRestY;\nvarying vec3 vEntRestP;\nfloat entHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat entNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(entHash(i),entHash(i+vec2(1,0)),f.x),mix(entHash(i+vec2(0,1)),entHash(i+vec2(1,1)),f.x),f.y);}\n' + shader.fragmentShader;
 
+    if(mode==='zombie'){
+      shader.vertexShader='attribute float exposedSkin; varying float vSkinWeight;\n'+shader.vertexShader.replace(
+        'vEntRestY = position.y;', 'vEntRestY = position.y; vSkinWeight = exposedSkin;');
+      shader.fragmentShader='varying float vSkinWeight;\n'+shader.fragmentShader;
+    }
     // R63 character material readability: bind-pose-locked worn scuffed leather
     // boots and weathered dark charcoal-umber trousers with visible grime/fabric
     // variation that stays readable even on shadowed folds.
@@ -554,8 +559,9 @@ vEntWN = normalize(mat3(modelMatrix) * objectNormal);
       '#include <color_fragment>',
       `#include <color_fragment>
 float eIsZombie = step(.35, uEntityParams.x);
+float eSkin = ${mode==='zombie'?'smoothstep(.16,.76,vSkinWeight)':'0.'};
 float eBootMask = eIsZombie * (1. - smoothstep(.11, .21, vEntRestY));
-float eTrouserMask = eIsZombie * smoothstep(.13, .23, vEntRestY) * (1. - smoothstep(.86, 1.04, vEntRestY));
+float eTrouserMask = eIsZombie * (1.-eSkin) * smoothstep(.13, .23, vEntRestY) * (1. - smoothstep(.86, 1.04, vEntRestY));
 float eClothGrain = entNoise(vEntRestP.xy * 18. + vEntRestP.zy * 14.) * .58 + entNoise(vEntRestP.xz * 36. + vEntRestP.y * 28.) * .42;
 float eGrime = entNoise(vEntRestP.xy * 7.5 + vEntRestP.zy * 6.2);
 diffuseColor.rgb *= mix(1., .80 + eClothGrain * .34 + (eGrime - .5) * .16, eIsZombie * .82);
@@ -566,10 +572,11 @@ diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.24, .16, .11) 
 float eCuffDamp = eIsZombie * smoothstep(.12, .18, vEntRestY) * (1. - smoothstep(.20, .38, vEntRestY));
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.58, .53, .47) + vec3(.026, .022, .018) * eGrime, eTrouserMask * .74);
 diffuseColor.rgb *= 1. - eCuffDamp * .14;
-diffuseColor.rgb = max(diffuseColor.rgb, vec3(.078, .072, .066));
+// Let the authored eyes, mouth and fabric seams fall below the old gray floor.
+diffuseColor.rgb = max(diffuseColor.rgb, mix(vec3(.078, .072, .066),vec3(.008),eIsZombie));
 // Tint in bind space so seams and the damp hem follow the coat during falls.
 float coatY=vEntRestY+.056*(eGrime-.5);
-float coat=eIsZombie*smoothstep(.81,.94,coatY)*(1.-smoothstep(1.47,1.57,coatY));
+float coat=eIsZombie*(1.-eSkin)*smoothstep(.81,.94,coatY)*(1.-smoothstep(1.47,1.57,coatY));
 float rainMark=1.-smoothstep(.9,1.18,coatY);
 diffuseColor.rgb*=mix(vec3(1.),uCoatTint*(.84+.46*eClothGrain-.27*rainMark),coat);
 diffuseColor.rgb*=1.-eBootMask*.32-eTrouserMask*.16;`
@@ -648,7 +655,7 @@ outgoingLight+=eIsZombie*eSkyWrap*(diffuseColor.rgb*.55+vec3(.055,.083,.107)*(.1
   };
 
   const suffix = isPhysical ? '-stylized-entity-std-v5' : '-stylized-entity-lambert-v5';
-  material.customProgramCacheKey = () => previousKey() + suffix;
+  material.customProgramCacheKey = () => previousKey() + suffix + (mode==='zombie'?'-skin':'');
   material.needsUpdate = true;
   return material;
 }

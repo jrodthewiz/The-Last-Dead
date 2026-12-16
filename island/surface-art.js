@@ -107,18 +107,19 @@ vec2 evalFootGrounding(vec3 wPos,vec2 lightOffDir,float puddleMask){
   vec2 right=vec2(-fwd.y,fwd.x);
   float lift=max(fp.w,0.);
   vec2 d=wPos.xz-fp.xz;
+  if(dot(d,d)>2.25)continue;
   vec2 local=vec2(dot(d,fwd)/max(fd.z,.08),dot(d,right)/max(fd.w,.05));
   float r2=dot(local,local);
   float planted=1.-smoothstep(.010,.072,lift);
-  float soleCore=exp(-r2*1.12)*.94*planted;
-  float soleRim=exp(-r2*.38)*.32*planted;
-  float cOcc=clamp(soleCore+soleRim,0.,.95);
+  float soleCore=exp(-r2*1.38)*.67*planted;
+  float soleRim=exp(-r2*.30)*.22*planted;
+  float cOcc=clamp(soleCore+soleRim,0.,.83);
   float lifted=smoothstep(.016,.062,lift)*(1.-smoothstep(.34,.70,lift));
   vec2 pd=wPos.xz-(fp.xz+lightOffDir*(lift*.30));
   float spread=1.+lift*2.3;
   vec2 pLocal=vec2(dot(pd,fwd)/(max(fd.z,.08)*spread),dot(pd,right)/(max(fd.w,.05)*spread*1.15));
   float pr2=dot(pLocal,pLocal);
-  float projOcc=exp(-pr2*.85)*.60*lifted;
+  float projOcc=exp(-pr2*.76)*.34*lifted;
   float puddleRim=exp(-r2*.24)*.32*planted*puddleMask;
   float totalOcc=clamp(max(cOcc,projOcc),0.,.95);
   groundAO*=1.-totalOcc;
@@ -136,7 +137,7 @@ vec2 evalFootGrounding(vec3 wPos,vec2 lightOffDir,float puddleMask){
   if(cc.w<.35){
    groundAO*=1.-exp(-cr2/.85)*cc.w;
   }else{
-   float crowdOcc=clamp(exp(-cr2/.22)*.76+exp(-cr2/1.15)*.28,0.,.84)*cc.w;
+   float crowdOcc=clamp(exp(-cr2/.22)*.46+exp(-cr2/1.15)*.18,0.,.64)*cc.w;
    groundAO*=1.-crowdOcc;
    reflAO*=1.-crowdOcc*.88;
   }
@@ -160,7 +161,7 @@ export function updateContactCasters(enemies,camPos){
  let fi=0;
  for(let i=0;i<8;i++){
   const u=contactCasterUniforms.casters.value[i];
-  if(i<n){u.set(near[i].x,near[i].y,near[i].z,i<footActors?.12:.85);}
+  if(i<n){u.set(near[i].x,near[i].y,near[i].z,i<footActors?.19:.85);}
   else{u.set(0,-999,0,0);}
  }
  for(let i=0;i<footActors;i++){
@@ -433,7 +434,43 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
   float film=smoothstep(.47,.605,level+.092*erosion+.033*aggregate);
   float gloss=(.045+.955*film)*(.73+.27*pool)*(1.+.51*stone*chipMask)*(.37+.26*rut+.21*tuft)*smoothstep(.04,.96,rw-rd);
   vec3 skyReturn=mix(vec3(.135,.186,.245),vec3(.29,.225,.163),smoothstep(.42,.84,tuft));
-  outgoingLight+=skyReturn*artAsphalt*gloss*(.12+.77*artFres)*artFresFade;
+  // A sloping road cannot share the harbor mirror plane. Trace a broad,
+  // rough reflection against nearby body proxies in the local ground plane.
+  float sheen=artAsphalt*artFresFade;
+  float reflectedBody=0.;
+  if(sheen>.01&&artDist<19.&&uContactCount>0){
+   vec3 ray=reflect(normalize(vGroundWorld-cameraPosition),normalize(vGroundNormal));
+   float run=max(dot(ray.xz,ray.xz),.015);
+   for(int ci=0;ci<8;ci++){
+    if(ci>=uContactCount)break;
+    vec3 offset=uContactCasters[ci].xyz-vGroundWorld;
+    float t=dot(offset.xz,ray.xz)/run;
+    float h=t*ray.y-offset.y;
+    if(t<0.||h<0.||h>2.1)continue;
+    vec2 across=offset.xz-t*ray.xz;
+    float width=.19+.13*smoothstep(.44,1.,h)-.16*smoothstep(1.44,1.86,h);
+    float spread=.07+.09*h;
+    float profile=1.-smoothstep(width-spread,width+spread,length(across)+.11*aggregate);
+    reflectedBody=max(reflectedBody,profile*smoothstep(.29,.86,h)*(1.-smoothstep(1.68,2.,h)));
+   }
+   // Split the return below the knees, following the two moving ankles.
+   for(int fi=0;fi<8;fi++){
+    if(fi>=uFootCount)break;
+    vec4 foot=uFootPos[fi];
+    vec3 delta=foot.xyz-vGroundWorld;
+    float t=dot(delta.xz,ray.xz)/run;
+    float h=t*ray.y-delta.y-foot.w;
+    if(t<0.||h<-.04||h>.95)continue;
+    float leg=1.-smoothstep(.038,.145+.095*h,length(delta.xz-ray.xz*t)+.07*aggregate);
+    reflectedBody=max(reflectedBody,leg*smoothstep(-.04,.06,h)*(1.-smoothstep(.45,.95,h)));
+   }
+   reflectedBody*=1.-smoothstep(11.,19.,artDist);
+  }
+  float waterFilm=clamp(.11+.52*film+.39*pool+.09*rut-.14*aggregate,0.,1.);
+  vec3 reflection=mix(vec3(.24,.31,.38),skyReturn,.38);
+  float reflectionWeight=sheen*waterFilm*(.095+.56*artFres)*smoothstep(.03,.84,rw-rd);
+  outgoingLight=mix(outgoingLight,reflection*(1.-.92*reflectedBody),reflectionWeight);
+  outgoingLight+=skyReturn*sheen*gloss*.12*(1.-reflectedBody);
   // Resolve individual drops only on nearby wet asphalt.
   float rippleMask=artAsphalt*film*(1.-smoothstep(7.,17.,artDist))*(1.-smoothstep(.024,.07,roadFootprint));
   if(rippleMask>.015){
@@ -741,7 +778,8 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
      artWorldNormal=normalize(vec3(artWorldNormal.x*.56,.78+.21*abs(artWorldNormal.y),artWorldNormal.z*.56));
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.175,.072),.32);
      float heads=smoothstep(.72,1.,vArtUv.y);
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.65,.27),heads*.44);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.51,.22),heads*.32);
+     diffuseColor.rgb*=mix(vec3(.22,.31,.29),vec3(.94,1.,.96),smoothstep(.34,.85,vArtAO));
     }
     diffuseColor.rgb *= mix(vec3(.7,.76,.81),vec3(1.53,1.39,1.03),smoothstep(.22,.82,fleck));
     float leafDown=1.-clamp(artWorldNormal.y,0.,1.);

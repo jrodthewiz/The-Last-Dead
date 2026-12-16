@@ -12,7 +12,7 @@ function fernGeometry(){
   const a=j*2.39996,dx=Math.cos(a),dz=Math.sin(a),length=.40+(j%3)*.06;
   const at=(t,side=0)=>[dx*t*length-dz*side,Math.sin(t*2.45)*.28*(1-t*.22),dz*t*length+dx*side];
   for(const side of [-1,1]){
-   const edge=at(.54,side*.083);
+  const edge=at(.54,side*(.012+.004*(j%3)));
    tri(at(0),edge,at(.58));
    tri(at(.58),edge,at(1));
   }
@@ -47,7 +47,7 @@ export function meadowPatch(){
   face([x-dx,-.075,z-dz],[x+dx,-.075,z+dz],tip);
   if(i%6===0){
    const [u,v,t]=tip;
-   face([u-.013,v-.07,t],[u+.023,v-.055,t+.012],[u+.059,v+.112,t-.04]);
+   face([u-.012,v-.07,t],[u+.016,v-.055,t+.012],[u+.027+bend*.12,v+.112,t-.04]);
    if(i%18===0)face([u-.012,v-.055,t],[u+.04,v+.034,t+.019],[u-.086,v+.055,t+.03]);
   }
  }
@@ -63,9 +63,9 @@ export function sedgePatch(){
  const p=[],uv=[],rng=random(4738);
  for(let i=0;i<22;i++){
   const a=2.4*i,r=1.44*Math.sqrt(rng()),x=r*Math.cos(a),z=r*.6*Math.sin(a);
-  const h=.13+(.44-.17*r)*rng(),w=.022+rng()*.028;
+  const h=.13+(.44-.17*r)*rng(),w=.012+rng()*.018;
   const dx=w*Math.sin(i),dz=w*Math.cos(i);
-  const base=[x-dx,-.065,z-dz],edge=[x+dx,-.065,z+dz],tip=[x+.32*h,h,z-.22*h+.07*Math.sin(a)];
+  const base=[x-dx,-.065,z-dz],edge=[x+dx,-.065,z+dz],tip=[x+(.25+.37*Math.cos(i*1.7))*h,h,z-.22*h+.09*Math.sin(a)];
   p.push(...base,...edge,...tip,...tip,...edge,...base);
   const head=i%5===0?1:.61;
   uv.push(0,0,1,0,.5,head,.5,head,1,0,0,0);
@@ -206,7 +206,9 @@ export function coastalBotany(kit,data){
    if(road.distance<road.width*.5+1.45||y<4||reservedPlace(x,z,.65)||settlementReserved(x,z,1)||accessReserved(data.accessPaths||[],x,z,.9))continue;
    const s=Math.min(1.25,(1-k*.04)*(.94+bank()*.66));
    if(high&&k<3){
-    kit.add('fern',x,y-.05,z,2.2*s,(2.75-k*.51)*s,2.12*s,[0x647537,0x829243,0xb19d51][k],a,null,4);
+    kit.add('fern',x,y-.05,z,2.2*s,(2.75-k*.51)*s,2.12*s,[0x526637,0x778249,0x928548][k],a,null,4);
+    kit.add('meadow',x,y-.025,z,s,.78*s,s,[0x526333,0x606f39,0x837736][k],0,bankRotation(x,z,a+.75),4.06);
+    meadows++;
     count++;
    }else{
     // Match the root plane to the local bank so the uphill edge stays
@@ -215,6 +217,19 @@ export function coastalBotany(kit,data){
     const tilt=bankRotation(x,z,a);
     kit.add('meadow',x,y-.025,z,1.06*s,s,1.1*s,[0x849942,0xcdad65,0xb2b757,0x73883b][k%4],0,tilt,4.06);
    }
+  }
+ }
+ // Pockets of low salt heath along the drainage strip below the tall bank.
+ const ditch=random(4561);
+ for(let i=0;i<12;i++){
+  const cx=-714+i*4.9+ditch()*2.5,cz=269.78-(cx+682)*.208+ditch()*1.52;
+  for(let j=0;j<3;j++){
+   const x=cx+(ditch()-.5)*1.58,z=cz+(ditch()-.5)*1.18;
+   const road=roadAt(x,z),clearance=road.distance-road.width*.5;
+   if(clearance<.9||clearance>3.9||reservedPlace(x,z,.7)||settlementReserved(x,z,1)||accessReserved(data.accessPaths||[],x,z,.8))continue;
+   const radius=.78+ditch()*.46;
+   kit.add('fern',x,terrainHeight(x,z)-.035,z,radius,.48+ditch()*.52,radius,[0x58693c,0x828045,0x546636][j],0,bankRotation(x,z,ditch()*6.28),4);
+   count++;
   }
  }
  return {ferns:count,shrubs,saplings,deadfall,meadows,forestPatches,verge:coastalVerge(kit,data)};
@@ -398,7 +413,7 @@ export function coastalVerge(kit,data){
      }
     }else{
      const colour=straw[(hue+(j%4===0?1:0))%5],rotation=rng()*6.28;
-     if(x>-755&&x< -690&&z>242&&z<310&&gap>1.15&&slope<.55){
+     if(x>-755&&x< -660&&z>242&&z<310&&gap>1.15&&slope<.55){
       const tilt=bankRotation(x,z,rotation),radius=Math.min(gap-.15,.92*s);
       kit.add('meadow',x,y-.025,z,radius,.85*s,radius,colour,0,tilt,4.06);
      }else kit.add('tuft',x,y-.045-slope*.06,z,s*1.25,s,s*1.25,colour,rotation,null,4);
@@ -414,7 +429,7 @@ export function coastalVerge(kit,data){
        if(reservedPlace(px,pz,.55)||settlementReserved(px,pz,.8)||accessReserved(data.accessPaths,px,pz,.85))continue;
        const ph=terrainHeight(px,pz),size=.82+patch()*.89;
        const turn=yaw+patch()*.47;
-       if(px< -690&&pz>242){
+       if(px< -660&&pz>242){
         const radius=Math.min(nearest.distance-nearest.width*.5-.12,.73*size);
         kit.add('meadow',px,ph-.025,pz,radius,.64*size,radius,straw[(hue+k)%5],0,bankRotation(px,pz,turn+k),4.06);
        }else kit.add('tuft',px,ph-.075,pz,size*1.19,size,size,straw[(hue+k)%5],turn,null,4);

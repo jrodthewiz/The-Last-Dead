@@ -33,6 +33,24 @@ export function createChasePose(actor){
   function shape(p,sampled){
     const step=sampled*TAU;
     const heavy=p.style==='dockworker',fast=p.style==='runner';
+    if(p.watch){
+      // A glance leads the chest. Hands trail the shoulders on the exhale.
+      const breath=Math.sin(step),turn=Math.pow(.5+.5*Math.cos(step-2.1),4);
+      const settle=Math.pow(.5+.5*Math.cos(step-2.78),3),side=heavy?-1:1;
+      rotate(spine,right,(heavy?9:fast?12:5)-4.2*breath+3*settle);
+      rotate(spine,up,side*(6*settle-3));
+      rotate(spine,front,side*(3+3.8*Math.sin(step-.65)));
+      rotate(neck,right,(fast?-9:-4)+2*Math.sin(step-.46));
+      rotate(head,up,side*((fast?19:13)*turn-5-4*settle));
+      rotate(head,front,side*(3*Math.sin(step-.8)-4*turn));
+      rotate(left,right,(fast?-19:-6)+4*Math.sin(step-.54));
+      rotate(rightArm,right,(heavy?-16:-7)-4*Math.sin(step-.42));
+      rotate(leftElbow,right,(fast?-23:-12)+5*Math.sin(step-.92));
+      rotate(rightElbow,right,(heavy?-20:-8)-4*Math.sin(step-.53));
+      rotate(leftHand,front,6*Math.sin(step-1.3));
+      rotate(rightHand,right,5*Math.sin(step-.94));
+      return;
+    }
     const lag=Math.sin(step-(heavy?1.03:fast?.48:.74));
     const sway=Math.cos(step+.36);
     const limp=p.motionName==='Dragging Limp';
@@ -109,6 +127,25 @@ export function createChasePose(actor){
 export function bakeBrokenRush(asset,clipName,weight=1,style='witness'){
   const pose=style==='runner'?{...brokenRush,style,pitch:29,tilt:3,swing:20}:
     style==='dockworker'?{...brokenRush,style,pitch:27,tilt:-10,swing:13}:brokenRush;
+  return bakeUpperBody(asset,clipName,weight,pose);
+}
+
+export function bakeWatchIdle(asset,style){
+  const idle=T.AnimationClip.findByName(asset.animations,'AshWitness_Idle');
+  if(!idle)return asset;
+  // The imported "idle" contains a full walking stride. Start from a
+  // double-support pose for this rig and keep the mixer off the moving legs.
+  const stance={witness:.29,dockworker:.34,runner:.40}[style]??.29;
+  const tracks=idle.tracks.map(track=>{
+    const value=track.createInterpolant().evaluate(stance);
+    return new track.constructor(track.name,[0],value);
+  });
+  const still=new T.AnimationClip(idle.name,idle.duration,tracks,idle.blendMode);
+  still.userData=idle.userData;
+  return bakeUpperBody({...asset,animations:asset.animations.map(c=>c===idle?still:c)},idle.name,1,{style,watch:true});
+}
+
+function bakeUpperBody(asset,clipName,weight,pose){
   const source=T.AnimationClip.findByName(asset.animations,clipName);
   if(!source)return asset;
   const probe=clone(asset.scene);
@@ -136,7 +173,7 @@ export function bakeBrokenRush(asset,clipName,weight=1,style='witness'){
   const changed=new Set(tracks.map(t=>t.name));
   const clip=new T.AnimationClip(source.name,source.duration,
     [...source.tracks.filter(t=>!changed.has(t.name)),...tracks],source.blendMode);
-  clip.userData={...source.userData,brokenRush:weight};
+  clip.userData={...source.userData,...(pose.watch?{watch:pose.style}:{brokenRush:weight})};
   mixer.stopAllAction();
   mixer.uncacheRoot(probe);
   return {...asset,animations:asset.animations.map(c=>c===source?clip:c)};

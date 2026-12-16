@@ -5,7 +5,7 @@ import {stepEnemyImpulse} from './shove.js';
 import {ENEMY_ROLES,hearNoise,canSeePlayer,neighbourField,attackConnects} from './enemy-behavior.js';
 import * as T from '../vendor/three.module.js';
 import {clone} from '../vendor/utils/SkeletonUtils.js';
-import {bakeBrokenRush} from './chase-pose.js';
+import {bakeBrokenRush,bakeWatchIdle} from './chase-pose.js';
 import {loadGlb} from '../assets/load-glb.js';
 import {terrainHeight,groundHeight,effectFloorHeight,clamp} from './data.js';
 import {walkableLine,createPathQueue} from './navigation.js';
@@ -54,7 +54,7 @@ export function calibrateFootOffsets(asset,bounds,scale){
         const dL=(_footV.x-_footA.x)**2+(_footV.z-_footA.z)**2;
         const dR=(_footV.x-rFootP.x)**2+(_footV.z-rFootP.z)**2;
         if(dL<=dR){if(dL<.12&&_footV.y<minL)minL=_footV.y;}
-        else{if(dR<.12&&_footV.y<minR)minR=_footV.y;}
+        else if(dR<.12&&_footV.y<minR)minR=_footV.y;
       }
     }
     // Use the lower (stance) boot on each frame so mid-air ankle tilt does not bias calibration.
@@ -62,6 +62,7 @@ export function calibrateFootOffsets(asset,bounds,scale){
     const stanceR=Number.isFinite(minR)&&minR<=minL+.012;
     if(stanceL&&minL<.08){footList.push(_footA.y-minL);toeList.push(_footB.y-minL);}
     if(stanceR&&minR<.08){footList.push(rFootP.y-minR);toeList.push(rToeP.y-minR);}
+    if(Number.isFinite(minL)&&Number.isFinite(minR))return [minL,minR];
   };
   const pickOff=(arr,lo,hi,def)=>{
     if(!arr.length)return def;
@@ -82,11 +83,15 @@ export function calibrateFootOffsets(asset,bounds,scale){
     const act=mixer.clipAction(clip);
     act.reset().setEffectiveWeight(1).play();
     const fArr=[],tArr=[];
-    const steps=10;
+    // Watch poses have a fixed stance. One exact skinned sample replaces
+    // the ten generic locomotion samples for this clip.
+    const steps=clip.userData?.watch?1:10;
+    let support=null;
     for(let s=0;s<steps;s++){
       act.time=(s/steps)*clip.duration;
       mixer.update(0);
-      samplePose(fArr,tArr);
+      const soles=samplePose(fArr,tArr);
+      if(steps===1)support=soles;
     }
     // Measure the chase on the scaled template. Match the toe to the game's
     // travel per cycle, centering each correction on mid-stance.
@@ -115,7 +120,7 @@ export function calibrateFootOffsets(asset,bounds,scale){
     }
     act.stop();
     byClip[clip.name]={
-      plant,
+      plant,support,
       footOff:pickOff(fArr,.09*scale,.26*scale,baseCal.footOff),
       toeOff:pickOff(tArr,.032*scale,.18*scale,baseCal.toeOff),
     };
@@ -144,20 +149,25 @@ export function groundEnemyFeet(e,floorY){
   rig.lToe.updateWorldMatrix(true,false);
   rig.rToe.updateWorldMatrix(true,false);
   _footA.setFromMatrixPosition(rig.lFoot.matrixWorld);_footB.setFromMatrixPosition(rig.lToe.matrixWorld);
-  const lSoleRaw=Math.min(_footB.y-cal.toeOff,_footA.y-cal.footOff);
+  let lSoleRaw=Math.min(_footB.y-cal.toeOff,_footA.y-cal.footOff);
   const lx=_footA.x*.38+_footB.x*.62,lz=_footA.z*.38+_footB.z*.62;
   let ldx=_footB.x-_footA.x,ldz=_footB.z-_footA.z;
   const lLen=Math.hypot(ldx,ldz);
   if(lLen>1e-4){ldx/=lLen;ldz/=lLen;}else{ldx=Math.sin(e.root.rotation.y);ldz=Math.cos(e.root.rotation.y);}
   _footA.setFromMatrixPosition(rig.rFoot.matrixWorld);_footB.setFromMatrixPosition(rig.rToe.matrixWorld);
-  const rSoleRaw=Math.min(_footB.y-cal.toeOff,_footA.y-cal.footOff);
+  let rSoleRaw=Math.min(_footB.y-cal.toeOff,_footA.y-cal.footOff);
   const rx=_footA.x*.38+_footB.x*.62,rz=_footA.z*.38+_footB.z*.62;
   let rdx=_footB.x-_footA.x,rdz=_footB.z-_footA.z;
   const rLen=Math.hypot(rdx,rdz);
   if(rLen>1e-4){rdx/=rLen;rdz/=rLen;}else{rdx=Math.sin(e.root.rotation.y);rdz=Math.cos(e.root.rotation.y);}
+  const blend=cal.support?e.action.getEffectiveWeight():0;
+  if(blend){
+    lSoleRaw=T.MathUtils.lerp(lSoleRaw,floorY+cal.support[0],blend);
+    rSoleRaw=T.MathUtils.lerp(rSoleRaw,floorY+cal.support[1],blend);
+  }
   const stanceErr=Math.min(lSoleRaw,rSoleRaw)-floorY;
   // Pull hover gaps down cleanly to floorY while preventing upward drift or penetration.
-  const seat=grounded?clamp(stanceErr,-.006,.042):0;
+  const seat=grounded?clamp(stanceErr,-.006-.035*blend,.042+.075*blend):0;
   if(seat!==0){
     e.model.position.y=rig.baseModelY-seat;
   }
@@ -166,6 +176,26 @@ export function groundEnemyFeet(e,floorY){
   if(!e.footState)e.footState={left:{x:0,z:0,y:0,lift:0,dx:0,dz:1},right:{x:0,z:0,y:0,lift:0,dx:0,dz:1}};
   e.footState.left.x=lx;e.footState.left.z=lz;e.footState.left.y=floorY;e.footState.left.lift=leftLift;e.footState.left.dx=ldx;e.footState.left.dz=ldz;
   e.footState.right.x=rx;e.footState.right.z=rz;e.footState.right.y=floorY;e.footState.right.lift=rightLift;e.footState.right.dx=rdx;e.footState.right.dz=rdz;
+}
+
+// Bake once on each shared template. Height alone paints sleeves onto bare
+// arms and hands, especially on the dockworker's bent-arm bind pose.
+export function bakeExposedSkin(mesh,sleeveless){
+  const {geometry,skeleton}=mesh;
+  const {skinIndex,skinWeight}=geometry.attributes;
+  if(geometry.hasAttribute('exposedSkin'))return;
+  const exposed=skeleton.bones.map(({name})=>
+    /^(neck|head|head_end|headfront|jaw|tongue|(?:left|right)(?:hand|grip))$/i.test(name)||
+    (sleeveless&&/^(left|right)(fore)?arm$/i.test(name)));
+  const mask=new Uint8Array(skinIndex.count);
+  for(let i=0;i<mask.length;i++){
+    let weight=0;
+    for(let j=0;j<4;j++){
+      if(exposed[skinIndex.getComponent(i,j)])weight+=skinWeight.getComponent(i,j);
+    }
+    mask[i]=Math.round(255*Math.min(1,weight));
+  }
+  geometry.setAttribute('exposedSkin',new T.BufferAttribute(mask,1,true));
 }
 
 export async function loadActors(scene,data,onProgress){
@@ -178,15 +208,18 @@ export async function loadActors(scene,data,onProgress){
   ]);
   const enemies=[];
   const templates=[zombie,dockworker,runner].map((asset,ti)=>{
+    asset.scene.traverse(o=>{if(o.isSkinnedMesh)bakeExposedSkin(o,asset===runner);});
     const bounds=new T.Box3().setFromObject(asset.scene);
     // The pose bounds are already needed for scale. Reuse their enclosing
     // sphere on each clone instead of skinning every vertex of every infected
     // again on the first draw. These actors use distance culling, not spheres.
     asset.scene.traverse(o=>{if(o.isSkinnedMesh&&o.boundingBox)o.boundingSphere=o.boundingBox.getBoundingSphere(new T.Sphere());});
     const refScale=(ti===2?1.85:1.95)/(bounds.max.y-bounds.min.y);
-    const footCal=calibrateFootOffsets(asset,bounds,refScale);
+    const style=['witness','dockworker','runner'][ti];
+    const posed=bakeWatchIdle(asset,style);
+    const footCal=calibrateFootOffsets(posed,bounds,refScale);
     const chase=ti===2?ENEMY_ROLES.runner.runClip:ENEMY_ROLES.shambler.runClip;
-    return {asset:bakeBrokenRush(asset,chase,[1,.74,.85][ti],['witness','dockworker','runner'][ti]),bounds,footCal};
+    return {asset:bakeBrokenRush(posed,chase,[1,.74,.85][ti],style),bounds,footCal};
   });
   const coatTints=[[.44,.72,.91],[.87,.48,.30],[.58,.72,.42],[.46,.55,.65],[.93,.74,.45]];
   for(const [index,source] of data.enemies.entries()){
@@ -246,7 +279,11 @@ export function setEnemyAction(e,state){
   }
   e.state=state;
   const action=e.actions[state==='run'?ENEMY_ROLES[e.role||'shambler'].runClip:clips[state]]||e.actions[clips.idle]||Object.values(e.actions)[0];if(!action)return;
-  if(e.action)e.action.fadeOut(.18);action.reset().setEffectiveWeight(1).fadeIn(.18).play();
+  action.reset().setEffectiveWeight(1).play();
+  if(e.action&&e.action!==action){
+    const fade=state==='attack'?.12:.18;
+    e.action.fadeOut(fade);action.fadeIn(fade);
+  }
   if(state==='walk'||state==='run')action.time=(e.gaitPhase??((e.phase||0)%1<.5?0:.5))*action.getClip().duration;
   else if(state==='idle')action.time=(e.idlePhase??0)*action.getClip().duration;
   action.clampWhenFinished=['dead','attack','hit'].includes(state);action.setLoop(['dead','attack','hit'].includes(state)?T.LoopOnce:T.LoopRepeat,Infinity);e.action=action;
@@ -330,7 +367,17 @@ export class Soundscape {
     Object.assign(paths,{'melee-flesh':'sfx/cc0-splat-hit.wav','bat-contact':'baseline/impact-impactSoft_heavy_000.ogg','blade-contact':'sfx/processed/impact-metal-flesh.wav','hammer-contact':'baseline/impact-impactPunch_heavy_000.ogg','pipe-contact':'baseline/impact-impactMetal_medium_002.ogg'});
     // Decode known local samples without turning a missing optional cue into a
     // gameplay failure. The rifle report below has a synthesized fallback.
-    await Promise.all(Object.entries(paths).map(async([name,path])=>{try{const response=await fetch(new URL('../assets/audio/'+path,import.meta.url));if(response.ok)this.buffers.set(name,await this.context.decodeAudioData(await response.arrayBuffer()));}catch{}}));
+    // Bound concurrent decoding during scene startup. Prioritize combat cues.
+    const cues=Object.entries(paths).sort(([a],[b])=>Number(/^(voice|shot|reload|hit|step)$/.test(b))-Number(/^(voice|shot|reload|hit|step)$/.test(a)));
+    await Promise.all(Array.from({length:5},async()=>{
+      while(cues.length){
+        const [name,path]=cues.shift();
+        try{
+          const response=await fetch(new URL('../assets/audio/'+path,import.meta.url));
+          if(response.ok)this.buffers.set(name,await this.context.decodeAudioData(await response.arrayBuffer()));
+        }catch{/* Optional samples may be unavailable. */}
+      }
+    }));
     this.air=await startTidalAir(this.context,this.gain);
     this.wind=this.air.wind;
   }

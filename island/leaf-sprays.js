@@ -8,8 +8,39 @@ const outerRange={pine:392,crown:288};
 const species={
   pine:{map:'pine',seed:13977,count:82,range:SPRAY_RANGE},
   crown:{map:'oak',seed:491,count:30,range:SPRAY_RANGE},
-  fern:{map:'ash',seed:108,count:7,range:42}
+  fern:{seed:108,count:7,range:42}
 };
+
+// Draw once per grove. Alternating pinnae leave real gaps between the
+// fronds at eye level without increasing the seven-quad instance budget.
+function fernMap(){
+  const canvas=document.createElement('canvas');
+  canvas.width=256;canvas.height=512;
+  const ctx=canvas.getContext('2d'),rng=random(728);
+  const stem=t=>128+9*Math.sin(t*4.3);
+  ctx.lineCap='round';
+  for(let i=0;i<20;i++){
+    const t=i/20;
+    ctx.beginPath();ctx.moveTo(stem(t),512*(1-t));
+    ctx.lineTo(stem(t+.05),512*(.95-t));
+    ctx.lineWidth=6-4*t;ctx.strokeStyle='#b8b8b8';ctx.stroke();
+  }
+  for(let i=0;i<32;i++){
+    const t=.065+i*.028,side=i%2?-1:1;
+    const length=(31+82*Math.sin(Math.PI*t))*(.88+.12*rng());
+    const rise=Math.min((1-t)*482,28+length*.24);
+    ctx.save();ctx.translate(stem(t),512*(1-t));ctx.scale(side,1);
+    ctx.beginPath();ctx.moveTo(-2,2);
+    ctx.bezierCurveTo(length*.27,-rise*.11,length*.68,-rise*.25,length,-rise);
+    ctx.quadraticCurveTo(length*.35,-rise*.78,-2,-3);
+    const l=130+Math.round(54*t+22*rng());
+    ctx.fillStyle='rgb('+l+','+l+','+l+')';ctx.fill();
+    ctx.strokeStyle='rgba(236,242,201,.55)';ctx.lineWidth=1.7;
+    ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(length*.49,-rise*.43,length,-rise);ctx.stroke();
+    ctx.restore();
+  }
+  return new T.CanvasTexture(canvas);
+}
 
 export function sprayGeometry(shape,distant=false){
   const {seed,count:fullCount}=species[shape],rng=random(seed);
@@ -26,7 +57,7 @@ export function sprayGeometry(shape,distant=false){
     const offset=positions.length/3;
     for(const [x,y] of [[0,0],[1,0],[0,1],[1,1]]){
       // Tuck the card heel into the leader instead of crossing nearby sprays.
-      const v=(y?tip:base).clone().addScaledVector(side,(x-.5)*(shape==='pine'&&!y ? .65 : 1));
+      const v=(y?tip:base).clone().addScaledVector(side,(x-.5)*(y?1:shape==='pine'?.65:shape==='fern'?.38:1));
       positions.push(v.x,v.y,v.z);
       uv.push(x,y);
       const k=light*(y?1.2:.54);
@@ -63,8 +94,11 @@ export function sprayGeometry(shape,distant=false){
       spray(root,tip,axis.multiplyScalar(.88),1+y*.33);
       spray(root,tip,tangent.multiplyScalar(.76),.95+y*.32);
     }else{
-      const tip=radial.multiplyScalar(.32+.3*rng()).addScaledVector(up,.28+.4*rng());
-      spray(new T.Vector3(),tip,side.multiplyScalar(.46),1.2);
+      // Older, low, arching fronds break up the skirt under the upright shoots.
+      const low=i%2===0;
+      const tip=radial.clone().multiplyScalar(low?.47+.22*rng():.22+.24*rng()).addScaledVector(up,low?.12+.16*rng():.38+.32*rng());
+      side.applyAxisAngle(radial,(rng()-.5)*1.65);
+      spray(new T.Vector3(),tip,side.multiplyScalar(.28+.11*rng()),low?.7+.18*rng():.87+.22*rng());
     }
   }
   const g=new T.BufferGeometry();
@@ -81,7 +115,7 @@ export function leafLayers(scene,wind){
   const instance=new T.Sphere(),matrix=new T.Matrix4();
   function template(shape,outer=false){
     const {map}=species[shape],range=outer?outerRange[shape]:species[shape].range;
-    const texture=outer?templates.get(shape).material.map:new T.TextureLoader().load(new URL('./ez-tree/'+map+'.png',import.meta.url).href);
+    const texture=outer?templates.get(shape).material.map:shape==='fern'?fernMap():new T.TextureLoader().load(new URL('./ez-tree/'+map+'.png',import.meta.url).href);
     texture.colorSpace=T.SRGBColorSpace;
     const material=new T.MeshBasicMaterial({map:texture,vertexColors:true,alphaTest:outer ? .21 : .34,side:T.DoubleSide});
     material.onBeforeCompile=shader=>{
