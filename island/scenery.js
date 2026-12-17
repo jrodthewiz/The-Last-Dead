@@ -94,7 +94,7 @@ export async function loadScenery(scene,data){
   // Keep off-screen casters around the full sun footprint. Farther out,
   // upload only the clumps inside the field of view, once per change.
   function updateVerge(eye,view){
-    if(view)frustum.setFromProjectionMatrix(projection.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
+    if(view)frustum.setFromProjectionMatrix(projection.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse),view.coordinateSystem,view.reversedDepth);
     for(const {m,entries,range} of vergeBatches){
       let dirty=false;
       for(const e of entries){

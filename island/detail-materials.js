@@ -670,14 +670,30 @@ outgoingLight+=eIsZombie*eSkyWrap*(diffuseColor.rgb*.55+vec3(.055,.083,.107)*(.1
     if(mode==='vehicle'||mode==='wreck'){
       shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
         float pane=step(.012,diffuseColor.b-diffuseColor.r)*step(.008,diffuseColor.b-diffuseColor.g);
-        float sky=smoothstep(-.18,.56,reflect(-eVW,eWN).y);
-        vec2 sheet=vec2(vEntRestP.x,vEntRestY);
-        float drip=entNoise(sheet*vec2(86.,9.));
+        vec3 ray=reflect(-eVW,eWN);
+        vec2 sheet=vec2(vEntRestP.x+.37*vEntRestP.z,vEntRestY);
         float wet=entNoise(vEntRestP.xz*7.+vEntRestP.y*3.);
-        float reflection=entNoise(reflect(-eVW,eWN).xz*6.);
-        outgoingLight=mix(outgoingLight,outgoingLight*.27+vec3(.046,.083,.12)*(.1+sky*(.35+.61*reflection)+drip*.09),pane);
-        outgoingLight*=.81+.14*wet+.11*drip;
-        outgoingLight+=vec3(.043,.028,.016)*(1.-smoothstep(.12,.74,vEntRestY))*wet;
+        float runoff=entNoise(sheet*vec2(27.,3.)+wet*.35);
+        float frost=entNoise(sheet*164.);
+        float grime=(1.-smoothstep(.21,.92,vEntRestY+.17*runoff))*(.35+.65*wet);
+        outgoingLight*=.82+.19*wet+.09*runoff;
+        outgoingLight=mix(outgoingLight,vec3(.088,.057,.035)*(.55+frost),grime*.39);
+        if(pane>.5){
+          // Sky, rain and a broken horizon reflected in the wet glass.
+          float clouds=entNoise(ray.xz*4.+ray.y*6.);
+          float haze=smoothstep(-.1,.66,ray.y+.2*(clouds-.5));
+          float grazing=pow(1.-abs(dot(eVW,eWN)),3.);
+          vec3 env=mix(vec3(.013,.024,.025),vec3(.12,.19,.24),haze);
+          float edge=smoothstep(.02,.115,vEntRestY-.95);
+          outgoingLight=outgoingLight*.105+env*(.18+.69*clouds+grazing)*(.64+.36*edge);
+          outgoingLight+=vec3(.05,.067,.081)*smoothstep(.77,.95,frost)*runoff;
+        }
+        if(diffuseColor.r>.39&&diffuseColor.g>.32&&diffuseColor.b<.39){
+          float lens=.5+.5*sin(322.*vEntRestP.x);
+          float filament=pow(max(0.,cos(19.64*vEntRestP.x)),4.);
+          outgoingLight*=.66+.22*lens;
+          outgoingLight+=vec3(.38,.295,.14)*filament;
+        }
         #include <opaque_fragment>`);
     }
   };

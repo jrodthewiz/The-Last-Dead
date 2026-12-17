@@ -4,6 +4,10 @@ import * as T from '../vendor/three.module.js';
 // until this one output pass; the HUD is never blurred or colour-graded.
 export function createPresentation(renderer){
  const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:true,samples:Math.min(4,renderer.capabilities.maxSamples)});
+ if(renderer.capabilities.reversedDepthBuffer){
+   target.depthTexture=new T.DepthTexture(1,1,T.FloatType);
+   target.resolveDepthBuffer=false;
+ }
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
  const bloomA=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false});
  const bloomB=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false});

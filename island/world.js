@@ -42,14 +42,55 @@ export function granite(detail=1){
  for(let i=0;i<p.count;i++){
    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
    const seam=Math.sin(7*x+2*z+3*y)*Math.cos(4*z-2*y);
-   const k=1+.115*seam+.055*Math.sin(15*z-3*x);
+   const k=1+.08*seam+.042*Math.sin(15*z-3*x)+.032*Math.cos(19*y+7*x);
    const ledge=Math.min(y*.97,.69-.15*x+.075*z+.08*seam);
-   p.setXYZ(i,x*k+.13*y,ledge*k,z*k-.07*x);
+   p.setXYZ(i,x*k+.13*y,ledge*k+.027*Math.sin(17*x-5*z),z*k-.07*x);
  }
- g.computeVertexNormals();return g;
+ // Retain the radial normals for the weathered edges. The fragment
+ // shader blends these with each fracture plane.
+ return g;
+}
+
+// Two sloping headlands outside the playable coast. Height and aspect
+// control the light on the folds, with a bank of fog at the water line.
+function outerCoast(scene){
+ const positions=[],colors=[],indices=[],seed=random(705),steps=672;
+ const samples=Float32Array.from({length:2048},()=>seed()-.5);
+ function noise(value){
+   const n=Math.floor(value),f=value-n;
+   return T.MathUtils.lerp(samples[n&2047],samples[(n+1)&2047],f*f*(3-2*f));
+ }
+ for(let row=0;row<2;row++){
+   const start=positions.length/3;
+   for(let i=0;i<=steps;i++){
+     const z=(i-steps/2)*8,u=z+row*651;
+     const mass=84+45*Math.sin(u*.0061)+35*Math.cos(u*.0132)+19*Math.sin(u*.032)+6*Math.sin(u*.097);
+     const crest=mass*.8+row*70+noise(u*.024)*35+noise(u*.083)*14+seed()*6;
+     for(let k=0;k<=6;k++){
+       const t=k/6,fold=Math.sin(u*.054+3*t)+.7*Math.sin(u*.14-1.7*t);
+       const h=-9+t*(crest+9)+fold*18*t*(1-t)+seed()*4;
+       const x=1520+row*480+193*t+52*Math.sin(.009*u)+fold*(11+28*(1-t));
+       positions.push(x,h,z);
+       const shadow=noise(u*.014+t)*.037+noise(u*.081+2.1*t)*.026+noise(u*.31+t)*.013;
+       const bank=T.MathUtils.smoothstep(h+fold*7,8,95+row*45);
+       const light=.405+bank*(shadow-.154+row*.062);
+       colors.push(.57*light,.79*light,light);
+       if(i&&k){
+         const j=start+i*7+k;
+         indices.push(j-8,j-1,j,j-8,j,j-7);
+       }
+     }
+   }
+ }
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ geo.setIndex(indices);
+ const ridge=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:false}));
+ ridge.name='Outer Sound ridges';scene.add(ridge);
 }
 class Kit {
-  constructor(scene){this.scene=scene;this.parts=new Map();this.labels=[];this.surface=0;this.roomTag=0;this.geometries={box:new T.BoxGeometry(1,1,1),cone:new T.ConeGeometry(1,1,7),dial:new T.CylinderGeometry(1,1,1,12).rotateX(Math.PI/2),cylinder:new T.CylinderGeometry(1,1,1,7),basin:new T.LatheGeometry([[0,-.5],[.66,-.5],[.85,-.40],[1,.30],[1.02,.43],[.96,.50],[.88,.43],[.86,.27],[.65,-.22],[0,-.22]].map(([r,y])=>new T.Vector2(r,y)),10),mug:new T.LatheGeometry([[0,-.5],[.80,-.5],[.91,-.43],[1,.40],[1,.47],[.96,.50],[.82,.47],[.82,.37],[.75,-.31],[0,-.31]].map(([r,y])=>new T.Vector2(r,y)),8),rock:new T.IcosahedronGeometry(1,0),granite:granite(2),headland:granite(5),sphere:new T.IcosahedronGeometry(1,1)};for(const geometry of Object.values(this.geometries))bakeLocalAO(geometry);this.material=paintArchitecture(new T.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:1,metalness:0,envMapIntensity:1.05}));this.count=0;}
+  constructor(scene){this.scene=scene;this.parts=new Map();this.labels=[];this.surface=0;this.roomTag=0;this.geometries={box:new T.BoxGeometry(1,1,1),cone:new T.ConeGeometry(1,1,7),dial:new T.CylinderGeometry(1,1,1,12).rotateX(Math.PI/2),cylinder:new T.CylinderGeometry(1,1,1,7),basin:new T.LatheGeometry([[0,-.5],[.66,-.5],[.85,-.40],[1,.30],[1.02,.43],[.96,.50],[.88,.43],[.86,.27],[.65,-.22],[0,-.22]].map(([r,y])=>new T.Vector2(r,y)),10),mug:new T.LatheGeometry([[0,-.5],[.80,-.5],[.91,-.43],[1,.40],[1,.47],[.96,.50],[.82,.47],[.82,.37],[.75,-.31],[0,-.31]].map(([r,y])=>new T.Vector2(r,y)),8),rock:new T.IcosahedronGeometry(1,0),granite:granite(4),shingle:granite(2),headland:granite(5),sphere:new T.IcosahedronGeometry(1,1)};for(const geometry of Object.values(this.geometries))bakeLocalAO(geometry);this.material=paintArchitecture(new T.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:1,metalness:0,envMapIntensity:1.05}));this.count=0;}
   add(shape,x,y,z,sx,sy,sz,color,ry=0,q=null,role=this.surface,roomTag=this.roomTag){const foliage=shape==='fern'||shape==='tuft'||shape==='meadow'||shape==='sedge',interior=!!this.interior,tile=interior?120:shape==='sedge'?52:foliage?84:shape==='pine'?128:210,distance=interior?96:shape==='sedge'?60:shape==='meadow'?48:shape==='tuft'?30:shape==='fern'?65:215,detail=interior||foliage||(shape!=='pine'&&shape!=='trunk'&&Math.max(sx,sy,sz)<2.1),key=interior?`room:${shape}:${this.interior}`:`world:${shape}:${Math.floor(x/tile)},${Math.floor(z/tile)}:${detail}`;if(!this.parts.has(key))this.parts.set(key,{shape,items:[],detail,distance,roomTile:this.interior||null});this.parts.get(key).items.push({x,y,z,sx,sy,sz,color,ry,q,role,roomTag});this.count++;}
   label(p){this.labels.push({...p,roomTile:this.interior||null});this.count++;}
   box(x,y,z,w,h,d,c,r=0,role=this.surface,roomTag=this.roomTag){this.add('box',x,y,z,w,h,d,c,r,null,role,roomTag);}
@@ -119,7 +160,7 @@ class Kit {
       const depth=forward.dot(camera);
       if(Number.isFinite(horizon)){
         projection.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
-        frustum.setFromProjectionMatrix(projection);
+        frustum.setFromProjectionMatrix(projection,view.coordinateSystem,view.reversedDepth);
       }
       for(const {tiles,batch} of skyline.values()){
         let dirty=false;
@@ -1045,6 +1086,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   const routes=routeCraft(kit,data);
   compilePieces(kit,domesticExteriorPlan(data,terrainHeight).pieces);
   const settlement=buildSettlement(scene,kit,data,sign);
+  outerCoast(scene);
   // Broken coastline is framed by offshore rock stacks and distant silhouettes.
   const rng=random(6);for(let i=0;i<50;i++){const a=i/50*Math.PI*2,x=-490+Math.cos(a)*700,z=Math.sin(a)*600;if(x>20&&Math.abs(z)<220)continue;
     // Offshore rocks read as sea stacks: tall and narrow enough to break the
@@ -1069,7 +1111,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
       if(arrivalHouse&&entranceHeight(arrivalHouse,x1,z1)!==null)continue;
       kit.add('tuft',x1,terrainHeight(x1,z1)-.02,z1,s,s,s,i%3?0x4d5d38:0x616b3f,rotation,null,4);
     }
-    if(i%5===0&&(!arrivalHouse||entranceHeight(arrivalHouse,x,z)===null))kit.add('granite',x,y+.22,z,.6,.38,.6,0x738657,0,null,.25);
+    if(i%5===0&&(!arrivalHouse||entranceHeight(arrivalHouse,x,z)===null))kit.add('shingle',x,y+.22,z,.6,.38,.6,0x738657,0,null,.25);
   }
   const stats=kit.finish();stats.botany=botany;stats.routes=routes;const contactShadows=addContactShadows(scene,data);const movingRoots=new Set([sky.sky,rain.mesh,sun,sun.target,settlement.boat]);for(const root of scene.children)if(!root.isCamera&&!movingRoots.has(root))freezeLocalTransforms(root);const coastalMotion=createCoastalMotion(scene),life=createSettlementLife(scene,data);
   const birds=new T.Group();const birdMat=new T.MeshBasicMaterial({color:0x3e5754});for(let i=0;i<12;i++){const geo=surface([-1,0,0,0,.25,0,0,0,.3,0,.25,0,1,0,0,0,0,.3]);const bird=new T.Mesh(geo,birdMat);bird.userData.phase=i*.52;birds.add(bird);}scene.add(birds);

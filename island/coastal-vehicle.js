@@ -14,7 +14,27 @@ export function coastalVehicle(pickup){
    g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
    parts.push(g);
  }
- const box=(x,y,z,w,h,d,c,rz,rx)=>add(new T.BoxGeometry(w,h,d),c,x,y,z,rz,rx);
+ // Folded perimeter and rolled shoulder for stamped sheet metal. Each
+ // ring runs clockwise from above, so the cap and sides share one index.
+ function panel(w,h,d){
+   const v=[],indices=[],uv=[],lip=Math.min(.047,h*.31,w*.09,d*.12);
+   for(const [y,inset] of [[-h/2,lip*.48],[-h/2+lip,0],[h/2-lip,0],[h/2,lip]]){
+     const x=w*.5-inset,z=d*.5-inset,r=Math.min(.092,x*.37,z*.32);
+     for(const [a,b] of [[x-r,z],[x,z-r],[x,-z+r],[x-r,-z],[-x+r,-z],[-x,-z+r],[-x,z-r],[-x+r,z]]){
+       v.push(a,y,b);uv.push(a,b);
+     }
+   }
+   for(let j=0;j<24;j++){
+     const k=j%8===7?j-7:j+1;
+     indices.push(j,k,j+8,k,k+8,j+8);
+   }
+   for(let i=1;i<7;i++)indices.push(0,i+1,i,24,24+i,25+i);
+   const g=new T.BufferGeometry();
+   g.setAttribute('position',new T.Float32BufferAttribute(v,3));
+   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+   g.setIndex(indices);g.computeVertexNormals();return g;
+ }
+ const box=(x,y,z,w,h,d,c,rz,rx)=>add(w>1.4&&h>.03&&d>.16?panel(w,h,d):new T.BoxGeometry(w,h,d),c,x,y,z,rz,rx);
  function rod(a,b,r,c){
    const u=new T.Vector3(...a),v=new T.Vector3(...b),d=v.clone().sub(u),m=u.lerp(v,.5);
    const g=new T.CylinderGeometry(r,r,d.length(),5);
@@ -32,7 +52,7 @@ export function coastalVehicle(pickup){
  box(0,top+.02,(back+.51)/2,1.52,.069,.57-back,paint);
  box(0,base-.22,0,1.76,.44,4.48,paint);
  box(0,.485,0,1.6,.34,4.28,seal);
- box(0,base+.016,1.69,1.72,.035,1.1,paint,0,.033);
+ box(0,base+.022,1.69,1.72,.058,1.1,paint,0,.033);
  box(0,base+.03,1.157,1.64,.036,.105,seal);
  for(const s of [-1,1]){
    for(const [a,b] of [[1.14,.51],[rear,back],[-.23,-.23]]){
@@ -41,6 +61,9 @@ export function coastalVehicle(pickup){
    box(s*.846,base+.005,(rear+1.14)/2,.046,.055,1.14-rear,seal);
    box(s*.89,base-.33,0,.034,.046,4.4,seal);
    box(s*.89,.61,0,.03,.22,1.93,paint);
+   box(s*.902,.46,0,.104,.065,1.99,steel);
+   box(s*.889,base-.20,.972,.024,.37,.014,seal);
+   box(s*.882,base-.074,1.678,.025,.036,.117,0xcf823c);
    for(const z of (pickup?[-.47]:[-.23,-1.17])){
      box(s*.887,base-.207,z,.022,.39,.013,seal);
      box(s*.91,base-.12,z+.17,.045,.04,.18,steel);
@@ -49,9 +72,14 @@ export function coastalVehicle(pickup){
    box(s*1.02,base+.18,.87,.19,.145,.094,seal);
    box(s*1.02,base+.18,.819,.15,.107,.012,steel);
    rod([s*.4,base+.049,1.14],[s*.4-.49,base+.143,1.034],.014,seal);
-   box(s*.647,base-.14,2.25,.41,.185,.07,seal);
-   box(s*.64,base-.134,2.29,.33,.13,.025,0xe4d7a0);
+   // Recessed headlamp bezels and hood shut lines.
+   box(s*.652,base+.053,1.69,.012,.004,1.027,seal,0,.033);
+   box(s*.647,base-.14,2.25,.422,.207,.082,seal);
+   box(s*.651,base-.138,2.294,.358,.154,.014,steel);
+   box(s*.64,base-.134,2.303,.32,.125,.016,0xc7ba93);
    box(s*.84,base-.138,2.288,.068,.14,.031,0xc3752e);
+   box(s*.641,.548,2.365,.239,.084,.014,0x3d4544);
+   box(s*.641,.548,2.375,.183,.047,.012,0x9e9271);
    box(s*.78,base-.166,-2.253,.15,.274,.067,0x9d3222);
    box(s*.78,base-.2,-2.29,.14,.052,.012,0xe1bd80);
    if(pickup){
@@ -65,7 +93,7 @@ export function coastalVehicle(pickup){
      disc(r*.56,.975,.017,0x384044);disc(.089,.989,.038,steel,10);
      for(let i=0;i<6;i++){
        const a=i*Math.PI/3;
-       add(new T.CylinderGeometry(.034,.033,.02,6),seal,s*.991,r+.15*Math.sin(a),z+.15*Math.cos(a),Math.PI/2);
+       add(new T.CylinderGeometry(.034,.033,.02,5),seal,s*.991,r+.15*Math.sin(a),z+.15*Math.cos(a),Math.PI/2);
      }
      const arch=new T.TorusGeometry(r+.026,.048,5,18,Math.PI);
      arch.rotateY(Math.PI/2);add(arch,seal,s*.895,r,z);
@@ -75,6 +103,8 @@ export function coastalVehicle(pickup){
    box(0,base+.008,-1.425,1.54,.016,1.55,0x252e30);
    for(let i=-5;i<=5;i++)box(i*.132,base+.024,-1.44,.028,.02,1.5,0x435051);
    box(0,base+.065,-2.18,1.6,.134,.12,paint);
+   box(0,base-.063,-2.255,.31,.074,.036,seal);
+   box(0,base-.057,-2.278,.23,.019,.016,steel);
  }
  for(const s of [-1,1]){
    box(0,.548,s*2.264,1.84,.166,.203,seal);
@@ -82,7 +112,7 @@ export function coastalVehicle(pickup){
    box(0,.53,s*2.372,.441,.109,.024,0xb5ae8a);
  }
  box(0,base-.168,2.257,.91,.272,.078,seal);
- for(let j=0;j<5;j++)box(0,base-.062-j*.052,2.308,.877,.013,.023,steel);
+ for(let j=0;j<5;j++)box(0,base-.062-j*.052,2.308,.877,.014,.023,steel);
  box(0,base-.16,2.332,.115,.081,.022,0xa2936e);
  const g=mergeGeometries(parts);for(const part of parts)part.dispose();
  const scene=new T.Group(),body=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.47,metalness:.26}));

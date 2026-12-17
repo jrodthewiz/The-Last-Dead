@@ -715,10 +715,19 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     float fault=artField(bed*2.3);
     float layer=vArtWorld.y*3.6+dot(vArtWorld.xz,vec2(.94,-.69))+fault*1.2+artNoise(bed*9.)*.21;
     float fracture=smoothstep(.39,.49,abs(fract(layer*.41)-.5))*smoothstep(.28,.63,fault);
-    float moss=smoothstep(.42,.79,nWorld.y)*smoothstep(.28,.72,artNoise(uv*1.49));
-    float crystal=artNoise(bed*32.);
+    vec3 worn=normalize(vArtNormal);
+    vec3 grain=vec3(artNoise(bed*8.),artNoise(bed*9.2+4.),artNoise(bed*16.-3.))-.5;
+    artWorldNormal=normalize(mix(nWorld,worn,.54)+grain*.24);
+    float moss=smoothstep(.36,.8,artWorldNormal.y)*smoothstep(.33,.69,fault+grain.z*.22);
+    // A second projection breaks stretching on faces parallel to the bed.
+    vec2 cleavage=vArtWorld.yz+vec2(-.65,.53)*vArtWorld.x;
+    float faceBlend=smoothstep(.36,.81,abs(dot(worn,normalize(vec3(-.73,1.,.56)))));
+    float crystal=mix(artNoise(cleavage*29.),artNoise(bed*32.),faceBlend);
     diffuseColor.rgb*=vec3(.57,.62,.68)*(.46+fault*.78+.38*crystal-.35*fracture);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.096,.041)*(.54+crystal),moss*.77);
+    float quartz=smoothstep(.72,.93,mix(artNoise(cleavage*17.),artNoise(bed*13.+fault*1.2),faceBlend));
+    diffuseColor.rgb+=vec3(.093,.082,.067)*quartz;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.089,.107,.038)*(.52+crystal),moss*.83);
+    artRough=.54+.22*moss+.16*grain.y;
    }else if(vArtRole<.5){
     // Coastal metal weathers: vertical rust runoff, broad patina variation,
     // and roughness that follows the corrosion. Shared across outdoor metal —
@@ -948,7 +957,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    float artLayer=vArtRole<.5?7.:vArtRole<1.5?0.:vArtRole<2.5?4.:vArtRole<3.5?3.:vArtRole<4.5?7.:vArtRole<5.5?6.:vArtRole<6.5?6.:vArtRole<7.5?1.:vArtRole<8.5?6.:vArtRole<9.5?2.:vArtRole<10.5?5.:vArtRole<12.5?3.:vArtRole<13.5?7.:2.;
    artDist=length(cameraPosition-vArtWorld);
    float artFade=1.-smoothstep(42.,70.,artDist);
-   bool hasNormalDetail=vArtRole<3.5||(vArtRole>6.5);
+   bool hasNormalDetail=(vArtRole<3.5||vArtRole>6.5)&&abs(vArtRole-.25)>.01;
    vec4 artDetail=hasNormalDetail?artDetailTap(vArtWorld,nWorld,artLayer,artFade):vec4(.5,.5,artRough,.85);
    if(hasNormalDetail)artWorldNormal=artApplyDetail(artWorldNormal,artDetail,artFade*mix(.95,.35,pbrOn)*(1.-artCityWet*.84));
    artRough=clamp(artRough+(artDetail.b-.5)*mix(.28,.16,pbrOn),.06,.99);
@@ -1064,7 +1073,11 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    // and a muted olive-bronze palette on leaves. Only built surfaces receive it;
    // windows, glass, wet asphalt and the planar street stay on the PBR path.
    float gRole=(vArtRole>-.5&&vArtRole<7.5&&!(vArtRole>5.5&&vArtRole<6.5))?1.:0.;
-   if(gRole>.5){
+   if(abs(vArtRole-.25)<.01){
+     float bounce=.26+.34*smoothstep(-.5,.8,artWorldNormal.y);
+     outgoingLight+=diffuseColor.rgb*vec3(.94,1.,1.05)*bounce*artSemAO;
+   }
+   if(gRole>.5&&abs(vArtRole-.25)>.01){
     vec3 gL=normalize(directionalLights[0].direction);
     float gW=saturate(dot(normal,gL)*.5+.5);
     float gQ=floor(gW*3.)/3.+smoothstep(.42,.58,fract(gW*3.))*(1./3.);

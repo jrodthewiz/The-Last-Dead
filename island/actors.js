@@ -234,10 +234,12 @@ export async function loadActors(scene,data,onProgress){
     const role=index%4===2?'runner':'shambler',variant=role==='runner'?2:index%3===1?1:0,{asset,bounds,footCal}=templates[variant],scale=(role==='runner'?1.85:1.95)/(bounds.max.y-bounds.min.y);
     const root=new T.Group(),model=clone(asset.scene);model.scale.setScalar(scale);const baseModelY=-bounds.min.y*scale;model.position.set(-(bounds.min.x+bounds.max.x)*scale/2,baseModelY,-(bounds.min.z+bounds.max.z)*scale/2);model.rotation.y=0;
     stylizeModel(model,{entity:'zombie'});
+    const opaque=[];
     const tint=new T.Color(role==='runner'?0xa5aa9c:0xafb0a0);
     model.traverse(o=>{
       if(!o.isMesh)return;
       o.frustumCulled=false;
+      if(o.isSkinnedMesh&&!Array.isArray(o.material)&&!o.material.transparent&&o.material.depthWrite)opaque.push(o);
       for(const m of (Array.isArray(o.material)?o.material:[o.material])){
         m.color?.multiply(tint);
         m.userData.coatTint=coatTints[(index+variant)%coatTints.length];
@@ -252,7 +254,7 @@ export async function loadActors(scene,data,onProgress){
     const footRig=footNodes?{...footNodes,byClip:footCal.byClip,fallback:footCal.fallback,baseModelY,baseModelZ:model.position.z}:null;
     let mirrorBody=null;
     model.traverse(o=>{if(o.isSkinnedMesh&&(!mirrorBody||(o.geometry.index?.count??o.geometry.attributes.position.count)>(mirrorBody.geometry.index?.count??mirrorBody.geometry.attributes.position.count)))mirrorBody=o;});
-    const enemy={...source,role,mirrorBody,variant:['ash witness','drowned dockworker','fever runner'][variant],lastKnown:null,sightTimer:0,seesPlayer:false,attackYaw:0,root,model,mixer,actions,footRig,footState:null,state:'',cooldown:0,notice:0,alive:true,home:{x:source.x,z:source.z},hit:0,path:[],navTimer:0,attackTimer:0};setEnemyAction(enemy,'idle');enemy.action.time=(source.phase%1)*enemy.action.getClip().duration;enemies.push(enemy);
+    const enemy={...source,role,opaque,mirrorBody,variant:['ash witness','drowned dockworker','fever runner'][variant],lastKnown:null,sightTimer:0,seesPlayer:false,attackYaw:0,root,model,mixer,actions,footRig,footState:null,state:'',cooldown:0,notice:0,alive:true,home:{x:source.x,z:source.z},hit:0,path:[],navTimer:0,attackTimer:0};setEnemyAction(enemy,'idle');enemy.action.time=(source.phase%1)*enemy.action.getClip().duration;enemies.push(enemy);
   }
   function vehicle(template,x,z,angle,drive=false){
     const model=template.scene.clone(true),box=new T.Box3().setFromObject(model),s=4.8/Math.max(box.max.x-box.min.x,box.max.z-box.min.z);model.scale.setScalar(s);model.position.set(-(box.max.x+box.min.x)*s/2,-box.min.y*s,-(box.max.z+box.min.z)*s/2);
@@ -272,8 +274,18 @@ const actorFrustum=new T.Frustum(),actorProjection=new T.Matrix4(),actorBounds=n
 // envelope; AI and animation still advance outside the camera view.
 export function cullActorViews(enemies,camera,range=150){
  camera.updateWorldMatrix(true,false);
- actorFrustum.setFromProjectionMatrix(actorProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
- for(const e of enemies){actorBounds.center.copy(e.root.position);actorBounds.center.y+=1;e.root.visible=e.root.position.distanceToSquared(camera.position)<range*range&&actorFrustum.intersectsSphere(actorBounds);}
+ actorFrustum.setFromProjectionMatrix(actorProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth);
+ for(const e of enemies){
+   actorBounds.center.copy(e.root.position);actorBounds.center.y+=1;
+   const distanceSq=e.root.position.distanceToSquared(camera.position);
+   e.root.visible=distanceSq<range*range&&actorFrustum.intersectsSphere(actorBounds);
+   // Close opaque figures can cover most of the street. Populate depth
+   // nearest first so hidden scenery and overlapping rigs skip shading.
+   if(e.root.visible&&e.opaque){
+     const order=distanceSq<24*24?-4+distanceSq/576:0;
+     for(const mesh of e.opaque)mesh.renderOrder=order;
+   }
+ }
 }
 export function setEnemyAction(e,state){
   if(e.state===state)return;if(state!=='dead')clearCorpseSupport(e);

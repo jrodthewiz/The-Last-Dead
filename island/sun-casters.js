@@ -1,3 +1,4 @@
+import {actorDepthPass} from './skin-shadow.js';
 import * as T from '../vendor/three.module.js';
 
 // Only combine identical opaque Kit geometries. The main view's list is
@@ -7,7 +8,7 @@ export function createViewBatches(scene,tiles){
   for(const mesh of tiles){
     const shape=mesh.userData.kitShape;
     const grass=['fern','tuft','meadow','sedge'].includes(shape);
-    if(!grass&&!['pine','trunk','crown','rock','sphere','granite','headland'].includes(shape))continue;
+    if(!grass&&!['pine','trunk','crown','rock','sphere','granite','headland','shingle'].includes(shape))continue;
     for(const level of shape==='pine'?['near','far']:['all']){
       const key=shape+level;
       if(!groups.has(key))groups.set(key,{level,tiles:[],total:0,grass});
@@ -71,7 +72,7 @@ export function createViewBatches(scene,tiles){
   }
   return {
     prepare(camera){
-      frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth);
       for(const group of groups.values()){
         const {tiles,batch,level,attributes}=group;
         let dirty=group.overflow,count=0;
@@ -134,7 +135,8 @@ export function packSunTile(source,frustum,out){
   }
 }
 
-export function installSunCasters(renderer,scene,sun,tiles,mainCamera){
+export function installSunCasters(renderer,scene,sun,tiles,mainCamera,enemies=[]){
+  const actors=actorDepthPass(enemies);
   const view=createViewBatches(scene,tiles);
   const before=scene.onBeforeRender,after=scene.onAfterRender;
   scene.onBeforeRender=function(...args){
@@ -160,6 +162,7 @@ export function installSunCasters(renderer,scene,sun,tiles,mainCamera){
     shadow.updateMatrices(sun);
     const frustum=shadow.getFrustum();
     try{
+      actors.begin();
       for(const entry of entries){
         const s=entry.source;
         if(!s.visible||!s.castShadow||!camera.layers.test(s.layers))continue;
@@ -182,6 +185,7 @@ export function installSunCasters(renderer,scene,sun,tiles,mainCamera){
       }
       return original.call(this,lights,extra,camera);
     }finally{
+      actors.end();
       for(const entry of entries)if(entry.replaced){
         entry.source.castShadow=true;
         entry.replaced=false;

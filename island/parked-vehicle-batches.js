@@ -39,7 +39,16 @@ export function createParkedVehicleBatches(scene,template,placements,floorAt){
   const surfaces=[];
   for(const p of items){
    dummy.position.set(p.x-x*192,floorAt(p.x,p.z)-.015,p.z-z*192);dummy.rotation.set(0,p.angle+Math.PI,0);dummy.updateMatrix();
-   surfaces.push(geometry.clone().applyMatrix4(dummy.matrix));
+   const part=geometry.clone().applyMatrix4(dummy.matrix),color=part.attributes.color;
+   // Change enamel only. Glass, running lights and rubber retain their tint.
+   if(color&&sourceMaterial.vertexColors){
+    const tint=[[1,.88,.75],[.24,.8,1.19],[.55,1.25,1.06],[.88,1.84,2.09]][Math.floor(Math.abs(Math.sin(p.x*.91+p.z*2.11))*173)%4];
+    for(let i=0;i<color.count;i++){
+     const r=color.getX(i),g=color.getY(i),b=color.getZ(i);
+     if(r>.1&&r<.22&&r>g*2.9&&g>b*1.19)color.setXYZ(i,r*tint[0],g*tint[1],b*tint[2]);
+    }
+   }
+   surfaces.push(part);
   }
   const merged=mergeGeometries(surfaces);for(const g of surfaces)g.dispose();
   const mesh=new T.Mesh(merged,wreck?wreckMaterial:material);
