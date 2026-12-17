@@ -548,20 +548,25 @@ vEntWN = normalize(mat3(modelMatrix) * objectNormal);
     shader.fragmentShader = 'uniform vec3 uCoatTint;uniform vec4 uEntityParams;\nuniform vec3 uEntityRimColor;\nuniform float uStreetlampResponse;\nuniform vec4 uLampPosRad[12];\nuniform vec3 uLampColorInt[12];\nuniform int uLampCount;\nvarying vec3 vEntWPos;\nvarying vec3 vEntWN;\nvarying float vEntRestY;\nvarying vec3 vEntRestP;\nfloat entHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat entNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(entHash(i),entHash(i+vec2(1,0)),f.x),mix(entHash(i+vec2(0,1)),entHash(i+vec2(1,1)),f.x),f.y);}\n' + shader.fragmentShader;
 
     if(mode==='zombie'){
-      // The normal pass already constructed the complete bind-space skin
-      // matrix. Apply it once to positions instead of weighting four more
-      // bone transforms for every visible vertex.
+      // Blend only contributing bones. Apply the bind transforms to the
+      // two vectors instead of assembling two full matrix products.
       if(!this.flatShading&&shader.vertexShader.includes('#include <skinnormal_vertex>')){
         // The imported weights are sparse. Avoid four texture reads for
         // each unused influence without dropping even a small contribution.
         shader.vertexShader=shader.vertexShader.replace('#include <skinbase_vertex>',`#ifdef USE_SKINNING
-          mat4 boneMatX=getBoneMatrix(skinIndex.x);
-          mat4 boneMatY=skinWeight.y==0.?mat4(0.):getBoneMatrix(skinIndex.y);
-          mat4 boneMatZ=skinWeight.z==0.?mat4(0.):getBoneMatrix(skinIndex.z);
-          mat4 boneMatW=skinWeight.w==0.?mat4(0.):getBoneMatrix(skinIndex.w);
+          mat4 pose=skinWeight.x*getBoneMatrix(skinIndex.x);
+          if(skinWeight.y!=0.)pose+=skinWeight.y*getBoneMatrix(skinIndex.y);
+          if(skinWeight.z!=0.)pose+=skinWeight.z*getBoneMatrix(skinIndex.z);
+          if(skinWeight.w!=0.)pose+=skinWeight.w*getBoneMatrix(skinIndex.w);
+        #endif`);
+        shader.vertexShader=shader.vertexShader.replace('#include <skinnormal_vertex>',`#ifdef USE_SKINNING
+          objectNormal=mat3(bindMatrixInverse)*(mat3(pose)*(mat3(bindMatrix)*objectNormal));
+          #ifdef USE_TANGENT
+            objectTangent=mat3(bindMatrixInverse)*(mat3(pose)*(mat3(bindMatrix)*objectTangent));
+          #endif
         #endif`);
         shader.vertexShader=shader.vertexShader.replace('#include <skinning_vertex>',
-          '#ifdef USE_SKINNING\ntransformed=(skinMatrix*vec4(transformed,1.)).xyz;\n#endif');
+          '#ifdef USE_SKINNING\ntransformed=(bindMatrixInverse*(pose*(bindMatrix*vec4(transformed,1.)))).xyz;\n#endif');
       }
       shader.vertexShader='attribute float exposedSkin; varying float vSkinWeight;\n'+shader.vertexShader.replace(
         'vEntRestY = position.y;', 'vEntRestY = position.y; vSkinWeight = exposedSkin;');
@@ -678,15 +683,22 @@ outgoingLight+=eIsZombie*eSkyWrap*(diffuseColor.rgb*.55+vec3(.055,.083,.107)*(.1
         float grime=(1.-smoothstep(.21,.92,vEntRestY+.17*runoff))*(.35+.65*wet);
         outgoingLight*=.82+.19*wet+.09*runoff;
         outgoingLight=mix(outgoingLight,vec3(.088,.057,.035)*(.55+frost),grime*.39);
+        // Broad sky and a stepped street silhouette in the clear coat.
+        float clouds=entNoise(ray.xz*4.+ray.y*6.);
+        vec2 block=ray.xz*12.;
+        float skyline=entNoise(floor(block)+smoothstep(.42,.58,fract(block))+.23);
+        float haze=smoothstep(-.035,.04,ray.y-.33*skyline+.045);
+        float grazing=pow(clamp(1.-abs(dot(eVW,eWN)),0.,1.),3.);
+        vec3 env=mix(vec3(.008,.016,.021),vec3(.22,.29,.34)*(.31+.69*clouds),haze);
+        float bead=smoothstep(.74,.93,frost)*runoff*(1.-smoothstep(.45,1.55,length(fwidth(sheet))*164.));
         if(pane>.5){
-          // Sky, rain and a broken horizon reflected in the wet glass.
-          float clouds=entNoise(ray.xz*4.+ray.y*6.);
-          float haze=smoothstep(-.1,.66,ray.y+.2*(clouds-.5));
-          float grazing=pow(1.-abs(dot(eVW,eWN)),3.);
-          vec3 env=mix(vec3(.013,.024,.025),vec3(.12,.19,.24),haze);
           float edge=smoothstep(.02,.115,vEntRestY-.95);
-          outgoingLight=outgoingLight*.105+env*(.18+.69*clouds+grazing)*(.64+.36*edge);
-          outgoingLight+=vec3(.05,.067,.081)*smoothstep(.77,.95,frost)*runoff;
+          outgoingLight=outgoingLight*.065+env*(.35+.7*grazing)*(.45+.55*edge);
+          outgoingLight+=vec3(.042,.061,.076)*(bead+.12*smoothstep(.66,.89,runoff));
+        }else if(diffuseColor.r>.027&&diffuseColor.r<.3){
+          float lacquer=(.13+.37*grazing)*(1.-grime)*(.73+.27*wet);
+          outgoingLight+=env*lacquer+vec3(.027,.033,.036)*bead;
+          outgoingLight=mix(outgoingLight,vec3(.11,.064,.034),grime*smoothstep(.64,.88,runoff)*.52);
         }
         if(diffuseColor.r>.39&&diffuseColor.g>.32&&diffuseColor.b<.39){
           float lens=.5+.5*sin(322.*vEntRestP.x);

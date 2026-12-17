@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.js';
 import {batchFieldWeapon} from './field-weapon-batches.js';
+import {rolledBox} from './prop-finish.js';
 import {gaitLift,shoulderSwing} from './first-person-motion.js';
 import {weaponResponse,weaponDraw,reloadWeight} from './weapon-response.js';
 import {createLookSway} from './look-sway.js';
@@ -10,7 +11,7 @@ import {paintWeaponHero,paintViewmodelWeathering,bakeWeaponVertexMeta} from './d
 // the action has a separate moving bolt, and the support hand owns the magazine.
 export function makeRifle(camera){
   const root=new T.Group(),gun=new T.Group();root.add(gun);camera.add(root);
-  const material=(color)=>new T.MeshLambertMaterial({color,flatShading:true});
+  const material=(color)=>new T.MeshLambertMaterial({color,flatShading:false});
   const m={steel:material(0x4e5c55),edge:material(0x778379),wood:material(0x8e5d36),end:material(0x423e30),skin:material(0xc59a72),glove:material(0x57604a),cloth:material(0x7a8060),seam:material(0x464f3c)};
   // Small painted maps support the large forms at console resolution.
   for(const kind of ['wood','steel']){const c=document.createElement('canvas');c.width=c.height=32;const ctx=c.getContext('2d');ctx.fillStyle=kind==='wood'?'#b3a18a':'#b6bcb9';ctx.fillRect(0,0,32,32);
@@ -50,19 +51,20 @@ export function makeRifle(camera){
   m.glove.userData.surfaceRole='authored-glove';
   // Gouraud cloth shading keeps the low-sided silhouette without turning
   // the long forearm into a single hard planar blade.
+  for(const k of ["wood","steel","glove","edge","seam"])m[k].flatShading=false;
   m.cloth.flatShading=false;m.cloth.needsUpdate=true;
   paintWeaponHero(m.steel,'steel');paintWeaponHero(m.edge,'edge');paintWeaponHero(m.wood,'wood');
   paintWeaponHero(m.end,'panel');paintWeaponHero(m.cloth,'cloth');paintWeaponHero(m.glove,'glove');paintWeaponHero(m.seam,'panel');
   for(const key of ['steel','edge','wood','end','skin','glove','cloth','seam'])paintViewmodelWeathering(m[key]);
   function mesh(parent,geo,mat,x=0,y=0,z=0){const o=new T.Mesh(geo,m[mat]);o.position.set(x,y,z);parent.add(o);return o;}
-  function box(parent,x,y,z,w,h,d,mat){return mesh(parent,new T.BoxGeometry(w,h,d),mat,x,y,z);}
+  function box(parent,x,y,z,w,h,d,mat){return mesh(parent,rolledBox(w,h,d),mat,x,y,z);}
   function profile(parent,points,width,mat){
     const shape=new T.Shape();points.forEach(([z,y],i)=>i?shape.lineTo(z,y):shape.moveTo(z,y));shape.closePath();
-    const geo=new T.ExtrudeGeometry(shape,{depth:width,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.006,bevelThickness:.005});
+    const geo=new T.ExtrudeGeometry(shape,{depth:width,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.006,bevelThickness:.005});
     // Shape's X is barrel length; extrusion is weapon width.
     geo.rotateY(-Math.PI/2);geo.translate(width/2,0,0);return mesh(parent,geo,mat);
   }
-  function rod(parent,a,b,r,mat,r2=r){const start=new T.Vector3(...a),end=new T.Vector3(...b),delta=end.clone().sub(start);const o=mesh(parent,new T.CylinderGeometry(r2,r,delta.length(),8),mat);o.position.copy(start.add(end).multiplyScalar(.5));o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());return o;}
+  function rod(parent,a,b,r,mat,r2=r){const start=new T.Vector3(...a),end=new T.Vector3(...b),delta=end.clone().sub(start);const o=mesh(parent,new T.CylinderGeometry(r2,r,delta.length(),18),mat);o.position.copy(start.add(end).multiplyScalar(.5));o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());return o;}
   // Stock, slender wrist, fore-end and buttplate are distinct carved surfaces.
   function loft(parent,rings,mat){const positions=[],uv=[],corners=[[-.68,-1],[.68,-1],[1,-.65],[1,.65],[.68,1],[-.68,1],[-1,.65],[-1,-.65]];
     const point=(r,j)=>{const [z,y,w,h]=rings[r],[x,v]=corners[j%8];return [x*w/2,y+v*h/2,z];};
@@ -98,14 +100,14 @@ export function makeRifle(camera){
   mesh(gun,new T.TubeGeometry(curve,12,.007,4,false),'end');
   function hand(parent,side){
     const g=new T.Group();parent.add(g);
-    const palm=mesh(g,new T.SphereGeometry(1,8,5),'glove');palm.scale.set(.032,.038,.043);
+    const palm=mesh(g,new T.SphereGeometry(1,20,14),'glove');palm.scale.set(.032,.038,.043);
     box(g,0,.028,.003,.049,.010,.057,'seam');
     // Four separate bent fingers wrap under the furniture, with exposed tips.
     for(let i=0;i<4;i++){
       if(side===1&&i===0)continue; // The trigger index has its own contact pose.
       const z=(i-1.5)*.018,a=[side*.023,-.003,z],b=[side*.035,-.028,z],c=[side*.012,-.043,z];
       rod(g,a,b,.0095,'glove',.0085);rod(g,b,c,.0085,'glove',.0075);
-      mesh(g,new T.IcosahedronGeometry(.0095,1),'glove',...b);
+      mesh(g,new T.IcosahedronGeometry(.0095,2),'glove',...b);
     }
     rod(g,[-side*.025,.02,.015],[-side*.041,.003,-.014],.012,'glove',.009);
     rod(g,[-side*.041,.003,-.014],[-side*.020,-.01,-.030],.009,'glove',.007);
@@ -117,8 +119,8 @@ export function makeRifle(camera){
   rod(gun,[.025,-.043,.030],[.007,-.048,.024],.007,'glove',.006);
   const support=hand(gun,-1);support.position.set(-.037,-.012,-.29);support.rotation.z=-1.1;
   // Sleeves connect wrists to elbows, rather than floating rectangular cuffs.
-  function arm(){const g=new T.Group();gun.add(g);const rings=[[-.5,.059],[-.39,.066],[-.23,.063],[-.12,.056],[.04,.058],[.17,.052],[.29,.049],[.39,.041],[.44,.044],[.5,.037]].map(([y,r])=>new T.Vector2(r,y));const sleeve=mesh(g,new T.LatheGeometry(rings,10),'cloth');sleeve.scale.z=.90;
-    const cuff=mesh(g,new T.LatheGeometry([new T.Vector2(.039,-.019),new T.Vector2(.042,-.012),new T.Vector2(.039,.006),new T.Vector2(.034,.013)],8),'seam');const wrist=mesh(g,new T.CapsuleGeometry(.027,.012,2,8),'glove');gun.add(wrist);return {g,sleeve,cuff,wrist};}
+  function arm(){const g=new T.Group();gun.add(g);const rings=[[-.89,.074],[-.73,.079],[-.62,.068],[-.56,.071],[-.5,.059],[-.39,.066],[-.23,.063],[-.12,.056],[.04,.058],[.17,.052],[.29,.049],[.39,.041],[.44,.044],[.5,.037]].map(([y,r])=>new T.Vector2(r,y));const sleeve=mesh(g,new T.LatheGeometry(rings,28),'cloth');sleeve.scale.z=.90;
+    const cuff=mesh(g,new T.LatheGeometry([new T.Vector2(.039,-.019),new T.Vector2(.042,-.012),new T.Vector2(.039,.006),new T.Vector2(.034,.013)],24),'seam');const wrist=mesh(g,new T.CapsuleGeometry(.027,.012,5,18),'glove');gun.add(wrist);return {g,sleeve,cuff,wrist};}
   const right=arm(),left=arm();
   // Tarred canvas, a reflective rescue stripe and a gathered wrist.
   // Attach to the sleeve so folds stretch with each authored hand pose.
@@ -126,7 +128,7 @@ export function makeRifle(camera){
   for(const {sleeve} of [left,right]){
     const band=(y,width,radius,kind)=>{
       const profile=[[-.5,-.003],[-.36,0],[.32,-.001],[.5,-.004]];
-      const g=new T.LatheGeometry(profile.map(([h,r])=>new T.Vector2(radius+r,y+h*width)),14);
+      const g=new T.LatheGeometry(profile.map(([h,r])=>new T.Vector2(radius+r,y+h*width)),28);
       mesh(sleeve,g,kind);
     };
     band(.15,.117,.061,'seam');

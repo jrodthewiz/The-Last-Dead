@@ -8,7 +8,10 @@ export function createViewBatches(scene,tiles){
   for(const mesh of tiles){
     const shape=mesh.userData.kitShape;
     const grass=['fern','tuft','meadow','sedge'].includes(shape);
-    if(!grass&&!['pine','trunk','crown','rock','sphere','granite','headland','shingle'].includes(shape))continue;
+    // Keep large city blocks on their own buffers. Only small batches
+    // of trim, fixtures and interiors benefit from a combined draw.
+    const trim=(shape==='box'||shape==='cylinder'||shape==='cone')&&mesh.count<=512;
+    if(!grass&&!trim&&!['pine','trunk','crown','rock','sphere','granite','headland','shingle'].includes(shape))continue;
     for(const level of shape==='pine'?['near','far']:['all']){
       const key=shape+level;
       if(!groups.has(key))groups.set(key,{level,tiles:[],total:0,grass});
@@ -118,19 +121,42 @@ export function createViewBatches(scene,tiles){
 // The main camera sees entire forest tiles. The 112 m sun camera only
 // needs the instances intersecting its six planes. Keep the original
 // geometry and draw range (including the pine detail transition).
-export function packSunTile(source,frustum,out){
+export function packSunTile(source,frustum,out,tile=null){
   const sphere=new T.Sphere(),matrix=new T.Matrix4(),g=source.geometry;
   if(!g.boundingSphere)g.computeBoundingSphere();
-  let n=0;
+  // The Kit never moves. Moving the light changes membership, not the
+  // transforms. Keep the GPU buffer intact if the same instances survive.
+  if(tile&&!tile.bounds){
+    tile.bounds=new Float64Array(source.count*4);
+    tile.indices=new Int32Array(source.count).fill(-1);
+    for(let i=0;i<source.count;i++){
+      source.getMatrixAt(i,matrix);
+      sphere.copy(g.boundingSphere).applyMatrix4(matrix);
+      sphere.center.toArray(tile.bounds,4*i);
+      tile.bounds[4*i+3]=sphere.radius;
+    }
+  }
+  let n=0,first=source.count;
   for(let i=0;i<source.count;i++){
-    source.getMatrixAt(i,matrix);
-    sphere.copy(g.boundingSphere).applyMatrix4(matrix);
-    if(frustum.intersectsSphere(sphere))out.setMatrixAt(n++,matrix);
+    if(tile){
+      sphere.center.fromArray(tile.bounds,4*i);
+      sphere.radius=tile.bounds[4*i+3];
+    }else{
+      source.getMatrixAt(i,matrix);
+      sphere.copy(g.boundingSphere).applyMatrix4(matrix);
+    }
+    if(!frustum.intersectsSphere(sphere))continue;
+    if(!tile||tile.indices[n]!==i){
+      if(tile){tile.indices[n]=i;source.getMatrixAt(i,matrix);}
+      first=Math.min(first,n);
+      out.setMatrixAt(n,matrix);
+    }
+    n++;
   }
   out.count=n;
-  out.instanceMatrix.clearUpdateRanges();
-  if(n){
-    out.instanceMatrix.addUpdateRange(0,n*16);
+  if(n>first){
+    out.instanceMatrix.clearUpdateRanges();
+    out.instanceMatrix.addUpdateRange(first*16,(n-first)*16);
     out.instanceMatrix.needsUpdate=true;
   }
 }
@@ -147,7 +173,24 @@ export function installSunCasters(renderer,scene,sun,tiles,mainCamera,enemies=[]
   const pass=renderer.shadowMap,original=pass.render;
   const bounds=new T.Sphere(),extra=new T.Group(),entries=[];
   // A transient shadow draw list. No scene nodes are reparented.
-  extra.children.push(scene);
+  const centre=new T.Vector3(Infinity,0,0),saved=[],casters=[];
+  let cache=null,valid=false,anchor=null,previousHook,stillFrames=0;
+  renderer.domElement?.addEventListener('webglcontextrestored',()=>{valid=false;});
+  // The final static draw is the boundary between the immutable tiles
+  // and every moving caster. Snapshot depth just before that draw so
+  // the same callback can restore it on subsequent stationary frames.
+  function transferDepth(){
+    const map=sun.shadow.map;
+    if(!cache){
+      cache=new T.WebGLRenderTarget(map.width,map.height);
+      cache.depthTexture=new T.DepthTexture(map.width,map.height,map.depthTexture.type);
+      renderer.initRenderTarget(cache);
+    }
+    const a=map.depthTexture,b=cache.depthTexture;
+    renderer.copyTextureToTexture(valid?b:a,valid?a:b);
+    renderer.setRenderTarget(map);
+    valid=true;
+  }
   for(const source of tiles){
     if(!source.castShadow||source.count<12)continue;
     entries.push({source,proxy:null,centre:new T.Vector3(Infinity,0,0)});
@@ -162,6 +205,7 @@ export function installSunCasters(renderer,scene,sun,tiles,mainCamera,enemies=[]
     shadow.updateMatrices(sun);
     const frustum=shadow.getFrustum();
     try{
+      casters.length=0;
       actors.begin();
       for(const entry of entries){
         const s=entry.source;
@@ -176,21 +220,61 @@ export function installSunCasters(renderer,scene,sun,tiles,mainCamera,enemies=[]
         }
         const proxy=entry.proxy;
         if(!entry.centre.equals(sun.position)){
-          packSunTile(s,frustum,proxy);
+          packSunTile(s,frustum,proxy,entry);
           entry.centre.copy(sun.position);
         }
         s.castShadow=false;
         entry.replaced=true;
-        if(proxy.count)extra.children.push(proxy);
+        if(proxy.count)casters.push(proxy);
       }
+      stillFrames=centre.equals(sun.position)?stillFrames+1:0;
+      centre.copy(sun.position);
+      const map=shadow.map;
+      if(cache&&(!map||cache.width!==map.width||cache.height!==map.height||
+          cache.depthTexture.type!==map.depthTexture?.type)){
+        cache.dispose();cache=null;valid=false;
+      }
+      const reuse=stillFrames>=3&&casters.length>8&&map?.depthTexture&&
+        shadow.map.width===shadow.mapSize.x&&shadow.map.height===shadow.mapSize.y;
+      if(!reuse||saved.length!==casters.length||casters.some((m,i)=>
+        m!==saved[i].mesh||m.geometry.drawRange.count!==saved[i].count))valid=false;
+      if(reuse){
+        if(!valid){
+          saved.length=0;
+          for(const mesh of casters)saved.push({mesh,count:mesh.geometry.drawRange.count});
+        }
+        anchor=casters.at(-1);
+        previousHook=anchor.onBeforeShadow;
+        anchor.onBeforeShadow=transferDepth;
+      }
+      if(!reuse)extra.children.push(scene);
+      if(valid)extra.children.push(anchor);
+      else for(const m of casters)extra.children.push(m);
+      if(reuse)extra.children.push(scene);
       return original.call(this,lights,extra,camera);
     }finally{
+      if(anchor){anchor.onBeforeShadow=previousHook;anchor=null;}
       actors.end();
       for(const entry of entries)if(entry.replaced){
         entry.source.castShadow=true;
         entry.replaced=false;
       }
-      extra.children.length=1;
+      extra.children.length=0;
     }
   };
+}
+
+// Fully fogged draws have no UV or normal seams. Share coincident
+// corners while preserving every triangle and its winding.
+export function horizonGeometry(source){
+  const g=new T.BufferGeometry(),p=source.attributes.position,points=[],keys=new Map(),index=[];
+  for(let i=0;i<(source.index?.count??p.count);i++){
+    const v=source.index?source.index.getX(i):i;
+    const x=p.getX(v),y=p.getY(v),z=p.getZ(v),key=x+','+y+','+z;
+    if(!keys.has(key)){keys.set(key,points.length/3);points.push(x,y,z);}
+    index.push(keys.get(key));
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  g.setIndex(index);
+  return g;
 }

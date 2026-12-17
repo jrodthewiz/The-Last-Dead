@@ -378,7 +378,16 @@ function frame(now,draw=true){
   for(const flame of campVisuals){flame.scale.y=1+Math.sin(elapsed*8)*.15;flame.rotation.y=elapsed;}
   if(draw){
     if(mode!=='inspection'){if(actors){cullActorViews(actors.enemies,camera,mode==='flight'?180:150);updateContactCasters(actors.enemies,camera.position);}updateWeaponFinds(cacheVisuals,state,camera.position);world?.update(fixedTime??elapsed,camera.position,.62,state.relays,camera.fov,camera);scenery?.update(camera.position,camera);lootVisuals?.update(mode==='playing'?dt:0,state,camera.position,searchAction);exploration?.update(mode==='playing'?dt:0,state,camera.position);if(planarRefl&&world&&!reviewScene){planarRefl.update(camera,fixedTime??elapsed,collectReflectionHide,forceRefl,!world.shadowUpdated,clamp((frameCost-18)/16,0,1),actors?.enemies);forceRefl=false;}}
-    presentation.render(reviewScene?.scene||(mode==='inspection'?inspection.scene:scene),reviewScene?.camera||(mode==='inspection'?inspection.camera:camera));
+    // Keep the projected grip and FOV fixed. Pull the whole posed rig
+    // closer to the eye as it swings over the world-space knees.
+    const held=rifle.root.visible?rifle.root:armoryModels.rig;
+    const depth=localBody.actor.visible&&held.visible?1-.56*T.MathUtils.smoothstep(-state.pitch,.82,1.38):1;
+    if(depth!==1){held.position.multiplyScalar(depth);held.scale.multiplyScalar(depth);}
+    try{
+      presentation.render(reviewScene?.scene||(mode==='inspection'?inspection.scene:scene),reviewScene?.camera||(mode==='inspection'?inspection.camera:camera));
+    }finally{
+      if(depth!==1){held.position.multiplyScalar(1/depth);held.scale.multiplyScalar(1/depth);held.updateMatrixWorld(true);}
+    }
   }
   if(!lightingReviewMode)requestAnimationFrame(frame);
 }
@@ -516,7 +525,7 @@ function bindControls(){
     if(e.code==='Space'&&!vehicle)input.jump=true;if(e.code==='KeyE')interact();if(e.code==='KeyR')doReload();if(e.code==='KeyF')shoot(true);if(e.code==='KeyV')startCrimson();if(e.code==='KeyQ')beginShove();if(e.code==='KeyH')heal();
   });window.addEventListener('keyup',e=>keys.delete(e.code));
   pointerControls=installGameplayInput({canvas,look:$('touch-look'),joystick:$('joystick'),buttons:document.querySelectorAll('[data-touch]'),getMode:()=>mode,getVehicle:()=>vehicle,getSensitivity:()=>settings.sensitivity,canFire:canFireInput,isTouch:touch,lock,stick,fire:value=>firing=value,aim:value=>aiming=value&&canAim(),shoot,
-    lookBy(delta){if(mode==='flight'){flight.look(delta.yaw/.002,delta.pitch/.002);return;}const p=mode==='photo'?photo:mode==='playing'?state:null;if(!p||vehicle)return;p.yaw=wrapHeading(p.yaw+delta.yaw);p.pitch=clamp(p.pitch-delta.pitch,-1.35,1.35);},
+    lookBy(delta){if(mode==='flight'){flight.look(delta.yaw/.002,delta.pitch/.002);return;}const p=mode==='photo'?photo:mode==='playing'?state:null;if(!p||vehicle)return;p.yaw=wrapHeading(p.yaw+delta.yaw);p.pitch=clamp(p.pitch-delta.pitch,p===state?-1.55:-1.35,1.35);},
     action(name){if(name==='jump'&&!vehicle)input.jump=true;if(name==='interact')interact();if(name==='reload')doReload();if(name==='heal')heal();if(name==='melee')shoot(true);if(name==='shove')beginShove();}
   });
   $('mobile-pause').onclick=()=>showOverlay('pause');

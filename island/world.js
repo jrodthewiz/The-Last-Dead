@@ -1,3 +1,4 @@
+import {horizonGeometry} from './sun-casters.js';
 import {ferryQueue} from './ferry-queue.js';
 import {leafLayers} from './leaf-sprays.js';
 import {coastalTrunk,shorePine,broadCrown,SPRAY_RANGE} from './coastal-canopy.js';
@@ -145,7 +146,8 @@ class Kit {
     // Far tiles use exactly the same transforms but no surface lighting.
     // Pack only visible tiles, and reuse the upload until membership changes.
     for(const [shape,group] of skyline){
-      const batch=group.batch=new T.InstancedMesh(this.geometries[shape].clone(),fogOnly,group.capacity);
+      const g=this.geometries[shape];
+      const batch=group.batch=new T.InstancedMesh(shape==='box'||shape==='cylinder'?horizonGeometry(g):g.clone(),fogOnly,group.capacity);
       batch.name='Marine horizon '+shape;
       batch.frustumCulled=false;batch.visible=false;batch.count=0;
       batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -359,6 +361,47 @@ function gable(kit,b,y){const angle=Math.atan2(3.4,b.w*.5+1),length=Math.hypot(b
   for(let i=0;i<6;i++)caps.colors.push(tint.r,tint.g,tint.b);
   kit.box(b.x+b.w*.28,y+2,b.z-2,.9,3,1.2,0x8d8168);
 }
+// The ferry approach sees mostly west elevations. Carry the roof's
+// structural rhythm down the long sides, between the existing window bays.
+function towerCrown(kit,b,y,tier){
+  const {w,d,h}=tier,style=b.seed%5,side=b.seed%2?1:-1;
+  const stone=style===2?0x986d58:style===3?0x647477:0xb2ac94;
+  const bays=Math.floor(d/3.4);
+  for(const s of [-1,1]){
+    const x=b.x+s*(w/2+.14);
+    if(style===0||style===2){
+      for(let i=0;i<=bays;i+=2){
+        kit.box(x,y-h/2,b.z+d*(i/bays-.5),.6,h+1.6,.7,stone,0,1);
+      }
+    }else{
+      for(let j=0;j<tier.floors;j+=style===3?2:3)
+        kit.box(x,y-j*3.4,b.z,.77,.54,d+.6,stone,0,1);
+    }
+  }
+  const x=b.x+(style===1?side*w*.21:0),z=b.z+(style===3?side*d*.27:0);
+  const width=w*(style===1?.38:.66),depth=d*(style===3?.32:.58);
+  const height=[5,11,7,4,3][style];
+  kit.box(x,y+height/2,z,width,height,depth,stone,0,1);
+  kit.box(x,y+height-1.2,z,width+.12,1.45,depth+.12,0x304247,0,5);
+  kit.box(x,y+height,z,width+.9,.42,depth+.9,COLORS.cream,0,1);
+  if(style===0||style===2){
+    kit.box(x,y+height+1.8,z,width*.64,3.6,depth*.65,b.color);
+    kit.box(x,y+height+3.7,z,width*.69,.36,depth*.7,stone);
+  }
+  if(style===1||style===2){
+    kit.rod([x,y+height,z],[x,y+height+12,z],.21,COLORS.metal);
+    for(const s of [-1,1])kit.rod([x+s*2.6,y+height,z],[x,y+height+8,z],.1,COLORS.metal);
+  }
+  if(style===4){
+    const r=Math.min(width,depth)*.22;
+    for(const s of [-1,1])for(const t of [-1,1])
+      kit.box(x+s*r*.62,y+height+1.5,z+t*r*.62,.28,3,.28,COLORS.metal);
+    kit.add('cylinder',x,y+height+5,z,r,4.4,r,0x815743);
+    for(const dy of [3,6.8])kit.add('cylinder',x,y+height+dy,z,r+.1,.28,r+.1,COLORS.metal);
+    kit.add('cone',x,y+height+7.92,z,r+.3,1.5,r+.3,0x4a5550);
+  }
+}
+
 function compileBuilding(kit,b,arrivalTreads){
   const y=b.baseY,rng=random(b.seed),roomHeight=b.interiorHeight||3.4;kit.surface=1;
   kit.box(b.x,(y+b.foundationBottom)/2,b.z,b.w+.5,y-b.foundationBottom,b.d+.5,0x858d78,0,7);
@@ -448,7 +491,7 @@ function compileBuilding(kit,b,arrivalTreads){
     if(b.seed%3===1&&tw>14&&td>14){
       kit.add('cylinder',b.x+tw*.24,topY+1.4,b.z+td*.20,1.05,2.2,1.05,0x5c6f68,0,null,0);
     }
-    if(b.roof==='crown'){kit.box(b.x,topY+3,b.z,tw*.5,5,td*.5,b.color);kit.rod([b.x,topY+5,b.z],[b.x,topY+13,b.z],.16,COLORS.metal);}
+    if(b.roof==='crown')towerCrown(kit,b,topY,top);
   }
   if(FRONTAGES[b.id]||b.id==='building-79'){kit.surface=0;return;}
   if(b.enterable){kit.box(b.x,y+2.85,b.z+b.d/2+.85,b.cityInterior?5.4:4.3,b.cityInterior?.18:.25,2.2,b.accent);for(const sign of [-1,1])kit.box(b.x+sign*(b.cityInterior?2.45:2),y+1.3,b.z+b.d/2+1.5,b.cityInterior?.22:.16,2.6,b.cityInterior?.22:.16,b.cityInterior?COLORS.metal:COLORS.wood);}

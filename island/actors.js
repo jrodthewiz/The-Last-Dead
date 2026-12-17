@@ -206,6 +206,38 @@ export function bakeExposedSkin(mesh,sleeveless){
 }
 
 
+// The dockworker scan joins the fingertips to the trousers in the rest
+// pose. Separate the two weight islands before generating any pose,
+// damage, reflection or shadow geometry.
+export function separateDockworkerHands(mesh){
+  const g=mesh.geometry,{position,skinIndex,skinWeight}=g.attributes;
+  const limb=mesh.skeleton.bones.map(b=>/(Arm|Hand|Grip)$/.test(b.name));
+  const arm=new Uint8Array(position.count);
+  for(let i=0;i<position.count;i++){
+    if(position.getY(i)>1.39)continue;
+    let total=0;
+    for(let j=0;j<4;j++)if(limb[skinIndex.getComponent(i,j)])total+=skinWeight.getComponent(i,j);
+    if(total===0)continue;
+    arm[i]=Number(total>=.5);
+    const weight=arm[i]?total:1-total;
+    const shoulder=T.MathUtils.smoothstep(position.getY(i),1.21,1.39);
+    for(let j=0;j<4;j++){
+      const keep=limb[skinIndex.getComponent(i,j)]===!!arm[i];
+      const original=skinWeight.getComponent(i,j);
+      skinWeight.setComponent(i,j,T.MathUtils.lerp(keep?original/weight:0,original,shoulder));
+    }
+  }
+  const faces=[],a=g.index.array;
+  for(let i=0;i<a.length;i+=3){
+    const x=a[i],y=a[i+1],z=a[i+2];
+    if((arm[x]!==arm[y]||arm[x]!==arm[z])&&
+       Math.max(position.getY(x),position.getY(y),position.getY(z))<=1.30)continue;
+    faces.push(x,y,z);
+  }
+  g.setIndex(faces);
+  skinWeight.needsUpdate=true;
+}
+
 export async function loadActors(scene,data,onProgress){
   const [zombie,truck,sedan,runner,dockworker]=await Promise.all([
     loadGlb(new URL('../assets/models/afterlife-ash-witness-motion-v07.glb',import.meta.url).href),
@@ -216,6 +248,9 @@ export async function loadActors(scene,data,onProgress){
   ]);
   const enemies=[];
   const templates=[zombie,dockworker,runner].map((asset,ti)=>{
+    if(asset===dockworker)asset.scene.traverse(o=>{
+      if(o.isSkinnedMesh&&o.geometry.index?.count>30000)separateDockworkerHands(o);
+    });
     asset.scene.traverse(o=>{if(o.isSkinnedMesh)bakeExposedSkin(o,asset===runner);});
     const bounds=new T.Box3().setFromObject(asset.scene);
     // The pose bounds are already needed for scale. Reuse their enclosing

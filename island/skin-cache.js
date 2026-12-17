@@ -57,8 +57,16 @@ function regions(mesh){
 // Three tests it independently against the main and sun cameras.
 export function boundSkin(model){
  const entries=[],matrix=new T.Matrix4(),sphere=new T.Sphere();
+ const palettes=[];
  model.traverse(mesh=>{
    if(!mesh.isSkinnedMesh||!mesh.geometry.index||mesh.morphTargetInfluences?.length)return;
+   // SkeletonUtils clones once per primitive. The body, gums and teeth
+   // animate the very same bones. Let Three upload their palette once.
+   const skin=mesh.skeleton;
+   const match=palettes.find(p=>p.bones.length===skin.bones.length&&
+     p.bones.every((bone,i)=>bone===skin.bones[i]&&p.boneInverses[i].equals(skin.boneInverses[i])));
+   if(match)mesh.skeleton=match;
+   else palettes.push(skin);
    entries.push({mesh,regions:regions(mesh)});
    mesh.boundingSphere=new T.Sphere();
    mesh.frustumCulled=true;

@@ -27,6 +27,7 @@ import {loadGlb} from '../assets/load-glb.js';
 import {consoleMaterial} from './retro-materials.js';
 import {paintWeaponHero} from './detail-materials.js';
 import {batchStaticWeaponMeshes} from '../weapon-batching.js';
+import {finishProp} from './prop-finish.js';
 
 export async function createArmoryModels(camera,source=loadGlb(new URL('../assets/survivor/fps-arms-v5.glb',import.meta.url).href)){
  const rig=new T.Group();rig.name='Blackwater expedition armory';camera.add(rig);
@@ -40,6 +41,7 @@ export async function createArmoryModels(camera,source=loadGlb(new URL('../asset
  finishExpeditionSteel(models);
  const arcCraft=craftArc(models[2]),expeditionCraft=craftExpeditionWeapons(models);
  installAimingReferences(models);
+ for(const model of models.slice(0,6))finishProp(model);
  const groups=models.map((model,i)=>{const group=new T.Group(),hold=holds[i];group.add(model);group.userData.model=model;group.name=hold.name;group.position.fromArray(hold.position);group.rotation.fromArray(hold.rotation);group.scale.setScalar(hold.scale);if(i>=6)model.rotation.set(i===7?.32:.92,i===7?.58:-.32,i===7?-.10:-.22);
    if(i<6){const parts=model.userData.sculptRuntime?.parts||model.userData.rifle?.parts;for(const side of ['right','left']){const part=parts?.[side==='right'?'grip':'support-grip'];if(part){part.scale.set(side==='right'?.30:.46,.65,side==='right'?.30:.46);const socket=new T.Object3D();socket.position.set(0,side==='right'?(i===1?-.05:-.07):-.12,0);part.add(socket);model.userData[side==='right'?'grip':'supportGrip']=socket;}}}
    group.visible=false;rig.add(group);return group;});
@@ -65,7 +67,9 @@ export async function createArmoryModels(camera,source=loadGlb(new URL('../asset
  await resourcesReady;
  const roleFor=key=>/^(steel|frame|iron|barrel|receiver|metal)$/.test(key)?'steel':/edge|blade/i.test(key)?'edge':key==='brass'?'brass':/wood|bone|horn/i.test(key)?'wood':/panel|black|dark|soot|rubber|accent|danger|red|ceramic|rust|leather/i.test(key)?'panel':null;
  for(const model of models){const dict=model.userData.ossuary?.materials||model.userData.breach?.materials||model.userData.arc?.materials||model.userData.reliquary?.materials||model.userData.rifle?.materials||model.userData.melee?.materials;if(dict)for(const [k,m]of Object.entries(dict)){const r=roleFor(k);if(r&&m&&!m.userData.heroRole)m.userData.heroRole=r;}}
- const materials=new Set();rig.traverse(o=>{o.layers.set(0);if(o.isMesh){o.castShadow=o.receiveShadow=false;for(const m of(Array.isArray(o.material)?o.material:[o.material]))materials.add(m);}});for(const m of materials){if(m.userData.surfaceRole==='authored-canvas')m.color.setHex(0x91aeb4);if(m.userData.surfaceRole==='authored-glove')m.color.setHex(0xa29674);consoleMaterial(m);const heroRole=m.userData.surfaceRole==='authored-canvas'?'cloth':m.userData.surfaceRole==='authored-glove'?'glove':m.userData.heroRole||(m.userData.weaponMicroDetail?(m.metalness>.5?'steel':'panel'):null);if(heroRole)paintWeaponHero(m,heroRole);}for(const group of groups)batchStaticWeaponMeshes(group);
+ const materials=new Set();rig.traverse(o=>{o.layers.set(0);if(o.isMesh){o.castShadow=o.receiveShadow=false;for(const m of(Array.isArray(o.material)?o.material:[o.material]))materials.add(m);}});for(const m of materials){if(m.userData.surfaceRole==='authored-canvas')m.color.setHex(0x91aeb4);if(m.userData.surfaceRole==='authored-glove')m.color.setHex(0xa29674);consoleMaterial(m,{textureSize:512});
+ if(m.userData.surfaceRole||m.userData.heroRole||m.userData.weaponMicroDetail)m.flatShading=false;
+ const heroRole=m.userData.surfaceRole==='authored-canvas'?'cloth':m.userData.surfaceRole==='authored-glove'?'glove':m.userData.heroRole||(m.userData.weaponMicroDetail?(m.metalness>.5?'steel':'panel'):null);if(heroRole)paintWeaponHero(m,heroRole);}for(const group of groups)batchStaticWeaponMeshes(group);
  // Preserve the original skinned hands while giving the two magazine-fed
  // rifles a physical withdraw/insert/charge action in this runtime.
  const reloads=groups.map((group,i)=>i===4||i===5?createRifleReload(group,models[i],i):null);
