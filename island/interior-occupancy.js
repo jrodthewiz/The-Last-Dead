@@ -8,7 +8,7 @@ export function businessOccupancy(k,b,id,{back,front,left,right,spaces}){
  const {box,cylinder,disc,desk,chair,shelves,palette}=k,{wood,edge,paper,metal,cloth}=palette;
  const outer=b.w/2-.6;
  const tie=(role,x,z,bottom)=>{
-  const top=(b.interiorHeight||3.4)-.34;
+  const top=(b.interiorHeight||3.4)-.36;
   if(top>bottom)box(role,x,(top+bottom)/2,z,.065,top-bottom,.065,metal);
  };
  const bay=(role,x0,x1,z0,z1,{solid=false,color=paper,y=3.14,spacing=4,hung=true}={})=>{

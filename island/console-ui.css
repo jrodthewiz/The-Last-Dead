@@ -220,3 +220,13 @@
  #pickup-feed .pickup-receipt.is-discovery{min-height:58px}#pickup-feed .pickup-receipt.is-discovery>i,#pickup-feed .pickup-receipt.is-discovery svg{width:32px;height:44px}
  #interaction{left:50%;transform:translateX(-50%);bottom:var(--hud-prompt-bottom);max-width:42vw;padding:10px 12px 10px 60px;min-width:0}.inventory,.inventory.held-melee{display:block;min-width:240px;max-width:260px;min-height:82px;padding:7px 10px 7px 48px}.inventory>#weapon-emblem{width:30px;height:48px;top:7px;left:7px}.inventory>div{display:flex;margin:0 0 3px}.inventory.held-melee>div{display:none}.inventory.held-melee>#weapon-status{padding-top:8px}.inventory>#weapon-status{max-width:160px}.inventory strong{font-size:27px}.inventory>#weapon-name{margin-bottom:3px}#pickup-feed{top:94px;width:280px}
 }
+
+/* Workbench receipt stays beside the selected ingredients. */
+#backpack .bench-result{display:flex;align-items:center;gap:10px;border-block:1px solid #86715062;margin:12px 0;padding:9px 0;color:#423625;font:700 15px var(--console)}
+#backpack .bench-result svg{width:40px;height:38px;flex:none}
+#backpack .bench-result span{margin-left:auto;font:700 13px var(--console);color:#66512e;text-align:right}
+#backpack.at-bench .pack-recipe .ready{color:#2e583d}
+@media(max-height:630px),(max-width:760px){
+ #backpack .bench-result{grid-column:1/-1;margin:3px 0;padding:3px 0;font-size:13px}
+ #backpack .bench-result svg{height:25px;width:28px}
+}

@@ -10,6 +10,36 @@ export function createFeedback(scene,floorAt=groundHeight){
   mesh.frustumCulled=false;scene.add(mesh);const dummy=new T.Object3D(),particles=Array.from({length:count},()=>({life:0,p:new T.Vector3(),v:new T.Vector3()}));let next=0;
   const groundBlood=createGroundBlood(scene,floorAt),stain=(point,size,limit)=>groundBlood.mark(point,size,limit);
   const colour=new T.Color(),velocity=new T.Vector3(),origin=new T.Vector3();
+  const dustCount=12,dustCenters=new Float32Array(dustCount*3),dustPhases=new Float32Array(dustCount).fill(1);
+  const dustGeometry=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(2,2));
+  // A single instanced plume pass replaces rigid debris as the only surface cue.
+  dustGeometry.instanceCount=dustCount;
+  const dustPosition=new T.InstancedBufferAttribute(dustCenters,3).setUsage(T.DynamicDrawUsage);
+  const dustPhase=new T.InstancedBufferAttribute(dustPhases,1).setUsage(T.DynamicDrawUsage);
+  dustGeometry.setAttribute('dustPosition',dustPosition);dustGeometry.setAttribute('dustPhase',dustPhase);
+  const dust=new T.Mesh(dustGeometry,new T.ShaderMaterial({transparent:true,depthWrite:false,
+   vertexShader:`attribute vec3 dustPosition; attribute float dustPhase;
+    varying vec2 puffUV; varying float puffAge;
+    void main(){
+      puffUV=uv*2.-1.;puffAge=dustPhase;
+      vec4 p=viewMatrix*vec4(dustPosition,1.);
+      p.xy+=position.xy*(.025+dustPhase*.21)*step(.001,dustPhase);
+      gl_Position=projectionMatrix*p;
+    }`,
+   fragmentShader:`varying vec2 puffUV; varying float puffAge;
+    void main(){
+      vec2 p=puffUV;
+      float r=length(p),a=atan(p.y,p.x);
+      float ragged=r+.08*sin(a*6.+r*11.-puffAge*5.)+.05*sin(a*9.-r*12.);
+      float alpha=(1.-smoothstep(.13,.88,ragged))*(1.-smoothstep(.12,1.,puffAge))*.29;
+      gl_FragColor=vec4(vec3(.40,.37,.31),alpha);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+  }));
+  dust.name='Surface impact dust';dust.frustumCulled=false;dust.visible=false;scene.add(dust);
+  const puffs=Array.from({length:dustCount},()=>({age:1,p:new T.Vector3(),v:new T.Vector3()}));let nextDust=0;
+  function puff(hit){const slot=nextDust++%dustCount,p=puffs[slot];p.age=.015;p.p.fromArray(hit.point).addScaledVector(surfaceNormal,.035);p.v.copy(surfaceNormal).multiplyScalar(.23);p.v.y+=.17;p.p.toArray(dustCenters,slot*3);dustPhases[slot]=p.age;dustPosition.needsUpdate=dustPhase.needsUpdate=dust.visible=true;}
   // Brief, opaque facets retain the cartridge-era palette without a screen-red
   // overlay. Geometry, colours and tangent vectors are prepared before combat.
   const fanShape=new T.Shape(),lobes=[.92,.90,.48,.55,.82,1,.62,.40,.76,.81,.57,.45,.85,.92,.61,.35,.72,.65];for(let i=0;i<lobes.length;i++){const a=i/lobes.length*Math.PI*2,x=Math.cos(a)*lobes[i],y=Math.sin(a)*lobes[i];if(i===0)fanShape.moveTo(x,y);else fanShape.lineTo(x,y);}fanShape.closePath();
@@ -39,8 +69,9 @@ export function createFeedback(scene,floorAt=groundHeight){
       for(let j=0;j<total;j++){const i=nextSurface++%surfaceCount,s=surfaceMarks[i];surfaceNormal.fromArray(hit.normal);s.p.fromArray(hit.point).addScaledVector(surfaceNormal,.012);s.q.setFromUnitVectors(zAxis,surfaceNormal).multiply(spin.setFromAxisAngle(zAxis,blade?-.65:pipe?.35:i*2.4));s.size=Math.min(hit.radius/(pipe?1.8:1),organic?(heavy?.28:.16):blade?.13:pipe?.045:heavy?.085:.035);s.aspect=blade?.12:pipe?.40:1;s.life=organic?30:20;
        if(pipe)s.p.add(scarOffset.set((j?1:-1)*s.size*.65,0,0).applyQuaternion(s.q));surfaces.setColorAt(i,colour.setHex(organic?(i%2?0x682820:0x873b2d):0x394038));writeSurface(i,s);
       }surfaces.instanceColor.needsUpdate=true;surfaces.instanceMatrix.needsUpdate=true;
+      if(!organic&&!blade)puff(hit);
     },
-    clear(){particles.forEach(p=>p.life=0);shells.forEach(p=>p.life=0);groundBlood.clear();surfaceMarks.forEach(p=>p.life=0);fans.forEach(p=>p.life=0);trailLife.fill(0);api.update(0);},
+    clear(){particles.forEach(p=>p.life=0);shells.forEach(p=>p.life=0);groundBlood.clear();surfaceMarks.forEach(p=>p.life=0);fans.forEach(p=>p.life=0);puffs.forEach(p=>p.age=1);dustPhases.fill(1);dust.visible=false;trailLife.fill(0);api.update(0);},
     get bursts(){return fans.filter(p=>p.life>0).length;},
     get active(){return {particles:particles.filter(p=>p.life>0).length,stains:groundBlood.active,surfaces:surfaceMarks.filter(p=>p.life>0).length,cases:shells.filter(p=>p.life>0).length};},
     trail(from,to,arc=false){const index=nextTrail++%12,color=new T.Color(arc?0x9bc8c2:0xc2b991);from.toArray(trailPositions,index*6);to.toArray(trailPositions,index*6+3);color.toArray(trailColors,index*6);color.toArray(trailColors,index*6+3);trailLife[index]=arc?.13:.045;trailGeometry.attributes.position.needsUpdate=trailGeometry.attributes.color.needsUpdate=true;},
@@ -49,6 +80,7 @@ export function createFeedback(scene,floorAt=groundHeight){
     update(dt){for(let i=0;i<12;i++){trailLife[i]-=dt;if(trailLife[i]<=0)trailPositions.fill(0,i*6,i*6+6);}trailGeometry.attributes.position.needsUpdate=true;for(let i=0;i<count;i++){const p=particles[i];if(p.life>0){p.life-=dt;p.age+=dt;p.v.y-=7*dt;p.p.addScaledVector(p.v,dt);if(p.blood&&p.p.y<floorAt(p.p.x,p.p.z)+.02){stain(p.p,p.size*(p.pooling?3.4:2.3),p.pooling?.38:.22);p.life=0;}}writeParticle(i,p);}mesh.instanceMatrix.needsUpdate=true;
      for(let i=0;i<caseCount;i++){const p=shells[i];if(p.life>0){p.life-=dt;p.v.y-=9*dt;p.p.addScaledVector(p.v,dt);const floor=floorAt(p.p.x,p.p.z)+p.size;if(p.p.y<floor){p.p.y=floor;p.v.y=p.bounced?0:Math.abs(p.v.y)*.24;p.v.x*=.6;p.v.z*=.6;p.bounced=true;}if(!p.bounced||p.v.y>.1){p.rotation.x+=dt*9;p.rotation.z+=dt*6;}}writeCase(i,p);}cases.instanceMatrix.needsUpdate=caps.instanceMatrix.needsUpdate=true;
      groundBlood.update(dt);
+     if(dust.visible){let active=false;for(let i=0;i<dustCount;i++){const p=puffs[i];if(p.age<1){p.age=Math.min(1,p.age+dt*2.4);p.p.addScaledVector(p.v,dt);p.p.toArray(dustCenters,i*3);active ||=p.age<1;}dustPhases[i]=p.age;}dustPosition.needsUpdate=dustPhase.needsUpdate=true;dust.visible=active;}
      for(let i=0;i<surfaceCount;i++){const p=surfaceMarks[i];p.life=Math.max(0,p.life-dt);writeSurface(i,p);}surfaces.instanceMatrix.needsUpdate=true;
      for(let i=0;i<burstCount;i++){const p=fans[i];p.life=Math.max(0,p.life-dt);writeFan(i,p);}bursts.instanceMatrix.needsUpdate=true;
     }

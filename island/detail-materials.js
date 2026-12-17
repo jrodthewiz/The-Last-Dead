@@ -160,6 +160,12 @@ function weaponSample(kind, u, v) {
     const h = .50 + (brush - .5) * .09 + (edge - .5) * .04;
     return { h, roughDelta: (brush - .5) * .11 + (edge - .5) * .06, wear: .82 + (edge - .5) * .24 };
   }
+  if (kind === 'ceramic' || kind === 'iron') {
+    const broad = noise(u * 7, v * 7, 7, 243);
+    const grit = noise(u * 47, v * 47, 47, 251);
+    const cavity = Math.max(0, .38 - grit) * (kind === 'iron' ? .52 : .24);
+    return { h: .52 + (broad - .5) * .08 - cavity, roughDelta: .19 * (broad - .5) + cavity, wear: .54 + broad * .42 - cavity };
+  }
   // brass / leather grip micro-detail
   const weave = Math.sin(u * Math.PI * 34) * Math.sin(v * Math.PI * 34) * .5 + .5;
   const pat = noise(u * 17, v * 17, 17, 239);
@@ -173,6 +179,8 @@ export const weaponDetailArray = buildNormalArray(
     { kind: 'walnut', rough: .44, wear: .80 },
     { kind: 'steel', rough: .28, wear: .86 },
     { kind: 'grip', rough: .46, wear: .78 },
+    { kind: 'ceramic', rough: .65, wear: .64 },
+    { kind: 'iron', rough: .72, wear: .59 },
   ],
   weaponSample,
   2.2
@@ -243,6 +251,8 @@ const WEAPON_PRESETS = {
   edge:  { layer: 1, metal: .88, rough: .22, norm: .20, tint: [.95, .96, .92], uv: 16.0 },
   brass: { layer: 2, metal: .85, rough: .30, norm: .24, tint: [1.00, .85, .52], uv: 14.0 },
   wood:  { layer: 0, metal: .04, rough: .44, norm: .30, tint: [.86, .72, .54], uv: 11.0 },
+  ceramic:{ layer: 3, metal: .02, rough: .63, norm: .21, tint: [.94, .88, .76], uv: 9.0 },
+  iron:  { layer: 4, metal: .58, rough: .66, norm: .39, tint: [.71, .74, .72], uv: 12.0 },
   panel: { layer: 2, metal: .25, rough: .50, norm: .22, tint: [.68, .74, .72], uv: 13.0 },
   cloth: { layer: 2, metal: .00, rough: .88, norm: .06, tint: [.75, .82, .84], uv: 16.0 },
   glove: { layer: 2, metal: .00, rough: .80, norm: .12, tint: [.78, .74, .65], uv: 18.0 },
@@ -313,6 +323,11 @@ vec4 wTap = texture(uWeaponDetailArray, vec3(wUv * uWeaponUvScale, uWeaponParams
 // Object-space finish stays fixed to the prop throughout the animation.
 float wFabric=step(.76,uWeaponParams.z);
 float wTimber=1.-step(.5,uWeaponParams.x);
+float wCeramic=1.-step(.5,abs(uWeaponParams.x-3.));
+float wIron=step(3.5,uWeaponParams.x);
+float wMottle=smoothstep(.53,.80,wTap.a+.16*(wTap.b-.5));
+diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.68,.56,.44),vec3(1.12,1.08,1.02),wMottle),wCeramic);
+diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.81,.55,.38),vec3(1.06,1.09,1.07),wMottle),wIron);
 vec2 wThread=wUv*vec2(360.,405.);
 vec2 wFilter=1.-smoothstep(vec2(.18),vec2(.5),fwidth(wThread));
 float wWeave=dot(sin(wThread*6.2831853),wFilter)*.048;
@@ -368,6 +383,13 @@ vec3 wEnvColor = mix(vec3(.14, .18, .21), vec3(.74, .84, .90), wSkyMix);
 // Broken reflection of the overcast horizon on polished planes.
 float wHorizon=1.-smoothstep(.035,.26,abs(wSkyMix-.53));
 float wPolish=wMetal*wMetal*(1.-wRough)*(.55+.45*wTap.a);
+// Catch the rolled edges without outlining the flat panels. Filter fine
+// machining lines before they approach a pixel in the distance.
+float wBevel=1.-max(wAbs.x,max(wAbs.y,wAbs.z));
+float wBrushing=wUv.y*735.+2.5*wTap.g;
+float wLine=sin(wBrushing)*(1.-smoothstep(.6,2.8,fwidth(wBrushing)));
+outgoingLight*=1.+wMetal*(wLine*.075+.13*(wTap.a-.5));
+outgoingLight+=smoothstep(.018,.24,wBevel)*wMetal*(.38+.62*wRub)*vec3(.076,.084,.09);
 outgoingLight+=wPolish*(wHorizon*vec3(.073,.085,.097)+wFres*vec3(.04,.043,.048));
 // Narrow cool skylight and a warmer ground bounce track the camera.
 float wSkyEdge = smoothstep(-.18,.02,wRefl.y)*(1.-smoothstep(.04,.32,wRefl.y));

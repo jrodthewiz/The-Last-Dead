@@ -1,6 +1,7 @@
 import {furnishCottage} from './home-details.js';
 import {domesticProfile} from './domestic-profile.js';
 import {cityInteriorPlan} from './city-interiors.js';
+import {interiorContacts} from './interior-contact.js';
 
 function authoredInterior(k,b,y){
  const x=b.x,z=b.z,wood=0x6b5a43,cream=0xd7d1aa,metal=0x425c56;
@@ -117,9 +118,9 @@ export function interiorPlan(b){
   box(x+.22,.71,z+.50,.045,.05,.10,wood);
   for(const dz of [-.18,.18])box(x-.30,.69+dz,z+.49,.07,.10,.055,dark);
   box(x,.30,z+.45,.47,.075,.04,metal);
-  // Seat the flue through the ceiling rather than stopping beneath it.
-  box(x,2.06,z-.18,.22,2.04,.22,dark);k.lastRole('stove-flue');
-  box(x,3.015,z-.18,.38,.08,.38,metal);k.lastRole('stove-ceiling-collar');
+  // Finish the flue inside its collar, flush with the ceiling underside.
+  box(x,2.02,z-.18,.22,1.96,.22,dark);k.lastRole('stove-flue');
+  box(x,3.00,z-.18,.38,.08,.38,metal);k.lastRole('stove-ceiling-collar');
   k.add('cylinder',b.x+x,floor+1.25,b.z+z+.18,.24,.18,.24,clay);
   k.add('cylinder',b.x+x,floor+1.352,b.z+z+.18,.25,.035,.25,metal);k.lastRole('stove-kettle-lid');
   k.add('cylinder',b.x+x,floor+1.39,b.z+z+.18,.055,.055,.055,wood);
@@ -202,5 +203,9 @@ export function interiorPlan(b){
 }
 
 export function compilePieces(kit,pieces){for(const p of pieces){if(p.shape==='label')kit.label(p);else if(p.shape==='rod')kit.rod(p.a,p.c,p.r,p.color);else kit.add(p.shape,p.x,p.y,p.z,p.w,p.h,p.d,p.color,p.rotation||0);}}
-export function buildInterior(kit,b){compilePieces(kit,interiorPlan(b).pieces);}
+export function buildInterior(kit,b){
+ const plan=interiorPlan(b);
+ compilePieces(kit,plan.pieces);
+ compilePieces(kit,interiorContacts(b,plan));
+}
 

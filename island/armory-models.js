@@ -27,7 +27,8 @@ import {loadGlb} from '../assets/load-glb.js';
 import {consoleMaterial} from './retro-materials.js';
 import {paintWeaponHero} from './detail-materials.js';
 import {batchStaticWeaponMeshes} from '../weapon-batching.js';
-import {finishProp} from './prop-finish.js';
+import {finishProp,tailorSleeves} from './prop-finish.js';
+import {createMuzzleFlare} from './muzzle-flare.js';
 
 export async function createArmoryModels(camera,source=loadGlb(new URL('../assets/survivor/fps-arms-v5.glb',import.meta.url).href)){
  const rig=new T.Group();rig.name='Blackwater expedition armory';camera.add(rig);
@@ -65,11 +66,17 @@ export async function createArmoryModels(camera,source=loadGlb(new URL('../asset
  // rifle/bat map would treat it as missing and permanently remove it. Resolve
  // the models' existing resource promises before conversion and shader warmup.
  await resourcesReady;
- const roleFor=key=>/^(steel|frame|iron|barrel|receiver|metal)$/.test(key)?'steel':/edge|blade/i.test(key)?'edge':key==='brass'?'brass':/wood|bone|horn/i.test(key)?'wood':/panel|black|dark|soot|rubber|accent|danger|red|ceramic|rust|leather/i.test(key)?'panel':null;
+ const roleFor=key=>/^(steel|frame|barrel|receiver|metal)$/.test(key)?'steel':/edge|blade/i.test(key)?'edge':key==='brass'?'brass':/wood/i.test(key)?'wood':/bone|horn|ceramic/i.test(key)?'ceramic':/^(cloth|fabric|tape)$/.test(key)?'cloth':/iron|rust/i.test(key)?'iron':/rubber|leather/i.test(key)?'glove':/panel|black|dark|soot|accent|danger|red/i.test(key)?'panel':null;
  for(const model of models){const dict=model.userData.ossuary?.materials||model.userData.breach?.materials||model.userData.arc?.materials||model.userData.reliquary?.materials||model.userData.rifle?.materials||model.userData.melee?.materials;if(dict)for(const [k,m]of Object.entries(dict)){const r=roleFor(k);if(r&&m&&!m.userData.heroRole)m.userData.heroRole=r;}}
  const materials=new Set();rig.traverse(o=>{o.layers.set(0);if(o.isMesh){o.castShadow=o.receiveShadow=false;for(const m of(Array.isArray(o.material)?o.material:[o.material]))materials.add(m);}});for(const m of materials){if(m.userData.surfaceRole==='authored-canvas')m.color.setHex(0x91aeb4);if(m.userData.surfaceRole==='authored-glove')m.color.setHex(0xa29674);consoleMaterial(m,{textureSize:512});
  if(m.userData.surfaceRole||m.userData.heroRole||m.userData.weaponMicroDetail)m.flatShading=false;
  const heroRole=m.userData.surfaceRole==='authored-canvas'?'cloth':m.userData.surfaceRole==='authored-glove'?'glove':m.userData.heroRole||(m.userData.weaponMicroDetail?(m.metalness>.5?'steel':'panel'):null);if(heroRole)paintWeaponHero(m,heroRole);}for(const group of groups)batchStaticWeaponMeshes(group);
+ for(const group of [...groups,reloadArm])tailorSleeves(group);
+ const muzzleFlares=models.slice(0,6).map((model,index)=>{
+   const mechanism=model.userData[groups[index].name]||model.userData.rifle;
+   for(const child of mechanism.shotFx?.muzzleFlash?.children||[])child.visible=false;
+   return createMuzzleFlare(mechanism.sockets.muzzle,[.13,.26,.16,.29,.14,.21][index],index===2);
+ });
  // Preserve the original skinned hands while giving the two magazine-fed
  // rifles a physical withdraw/insert/charge action in this runtime.
  const reloads=groups.map((group,i)=>i===4||i===5?createRifleReload(group,models[i],i):null);
@@ -92,6 +99,7 @@ export async function createArmoryModels(camera,source=loadGlb(new URL('../asset
    group.rotation.x+=drawPose.pitch;group.rotation.z+=drawPose.roll;
    if(index===7){group.position.z-=sawLoad*.024;group.rotation.x-=sawLoad*.025;}applySightPose(group,id,group.scale.x,aim,response?firePose.sight:recoil);
    if(index===0)animateOssuary(model,visualShot,time,dt);if(index===1)animateBreach(model,time,visualShot,dt);if(index===2){animateArc(model,time,visualShot,dt);arcCraft.update(charge,visualShot,dt);}if(index===3)animateReliquary(model,visualShot,time,dt);if(index===4||index===5)animateRifle(model,visualShot,time,dt,{heat,charge,shotSequence});
+   muzzleFlares[index]?.update(shotAge,shotSequence);
    if(index===3){group.rotation.y+=tilt*.5;group.rotation.z+=tilt*.18;expeditionCraft.update(reloading);}
    if(index===1)shotgunReload.update(reloading,reloadCount);if(index===0||index===2){group.rotation.y+=tilt*.30;group.rotation.z+=tilt*.15;}
    if(salvage){animateSalvageMelee(model,{id,age:shotAge,contact:profile.contact,duration:profile.interval,active:shotAge<profile.interval,group,aspect:camera.aspect,hit:salvageHit,impactFrame:salvageImpactFrame,target:hasStrikeTarget?strikeTarget:null});salvageImpactFrame=false;}

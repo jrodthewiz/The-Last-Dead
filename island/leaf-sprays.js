@@ -173,6 +173,7 @@ export function leafLayers(scene,wind){
       // Keep the source transforms untouched for the solid crowns and shadows.
       layer.instanceColor=new T.InstancedBufferAttribute(new Float32Array(source.count*3),3);
       layer.name='sprays-'+key;
+      layer.userData.sprayLayer=true;
 
       const bounds=source.boundingSphere.clone();
       bounds.radius+=5;

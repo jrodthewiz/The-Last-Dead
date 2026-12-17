@@ -25,6 +25,11 @@ export function createFieldUI({touch=false,getWeapon=()=>null}={}){
   for(const [meter,value]of [[healthMeter,s.health],[staminaMeter,s.stamina]])if(meter){const rounded=String(Math.ceil(value));if(meter.getAttribute('aria-valuenow')!==rounded)meter.setAttribute('aria-valuenow',rounded);}
   const busy=search||healing||restore;root.hidden=!i&&!busy;if(root.hidden)return;
   let title=i?.label||'',verb='INTERACT',note='',fraction=0,blocked=false;
+  if(i?.kind==='bench'){
+   title='Workbench';verb=reloading?'RELOADING':'CRAFT';blocked=reloading;
+   const {cloth,antiseptic}=s.backpack.items;
+   note=cloth>=2&&antiseptic?'2 bandages ready':['Cloth '+Math.min(2,cloth)+'/2','Antiseptic '+Math.min(1,antiseptic)+'/1'].join(' · ');
+  }
   if(i?.kind==='stash'){title=i.item.name;const searched=s.backpack.searched.includes(i.item.id),remaining=Object.entries(s.backpack.remaining[i.item.id]||{}).filter(([,n])=>n>0),empty=searched&&!remaining.length;verb=empty?'PICKED CLEAN':searched?'OPEN':'SEARCH';note=empty?'':searched?remaining.slice(0,2).map(([id,n])=>n+' × '+(itemLabel(id)||'supplies')).join(' · ')+(remaining.length>2?' · more':''):'';blocked=!canPickup(i,s);}
   if(i?.kind==='supply'){const medical=i.item.type==='medkit';title=medical?'Field dressing':'Ammo cache';blocked=!canPickup(i,s);verb=blocked?(medical?'BELT FULL':'RESERVES FULL'):'TAKE';note=medical?(blocked?`${s.medkits} / 20 dressings`:'+45 health'):blocked?'':'Shared resupply';}
   if(i?.kind==='weapon'){const w=WEAPONS.find(w=>w.id===i.item.weapon),owned=s.armory[w?.id]?.owned,reserve=w?.id===s.weapon?s.reserve:s.armory[w?.id]?.reserve,melee=w?.kind==='melee';title=w?.name||'Expedition weapon';blocked=!canPickup(i,s);verb=owned&&melee?'ALREADY CARRIED':blocked?'RESERVE FULL':owned?(w.kind==='saw'?'TAKE FUEL':'TAKE AMMO'):'TAKE & EQUIP';note=owned&&melee?'In your weapon rack':owned?weaponSupplyLabel(w,Math.min(w.capacity,999-reserve)):'';if(blocked&&!melee)note='';}
@@ -36,7 +41,7 @@ export function createFieldUI({touch=false,getWeapon=()=>null}={}){
   if(healing){title=itemLabel(healing.id);verb=healing.id==='beer'?'DRINKING':'APPLYING TREATMENT';note='Damage interrupts';fraction=Math.min(1,healing.time/healing.duration);}
   const find=!busy&&i?.kind==='weapon'&&!s.armory[i.item.weapon]?.owned?WEAPONS.find(w=>w.id===i.item.weapon):null;
   facts.hidden=!find;if(find){const multiplier=s.backpack.fittings[find.id]?1.2:1;text(facts,find.kind==='melee'?`${Math.round(find.damage*multiplier)} IMPACT · ${find.range} m REACH`:find.kind==='saw'?`${find.capacity} FUEL · HOLD FIRE TO CUT`:`${find.capacity} ${find.kind==='pellet'?'SHELLS':find.kind==='arc'?'CHARGES':find.kind==='rocket'?'ROCKET':'ROUNDS'} · ${find.range} m RANGE`);}
-  const nextIcon=healing?healing.id:search||i?.kind==='stash'?'pack':i?.kind==='weapon'?'weapon-'+i.item.weapon:i?.kind==='supply'?(i.item.type==='medkit'?'dressing':'ammo'):i?.kind==='fuse'?'keeper-fuse':'';icon.hidden=!nextIcon;if(nextIcon!==iconId){iconId=nextIcon;icon.innerHTML=nextIcon?itemIcon(nextIcon):'';}
+  const nextIcon=healing?healing.id:i?.kind==='bench'?'bandage':search||i?.kind==='stash'?'pack':i?.kind==='weapon'?'weapon-'+i.item.weapon:i?.kind==='supply'?(i.item.type==='medkit'?'dressing':'ammo'):i?.kind==='fuse'?'keeper-fuse':'';icon.hidden=!nextIcon;if(nextIcon!==iconId){iconId=nextIcon;icon.innerHTML=nextIcon?itemIcon(nextIcon):'';}
   root.classList.toggle('no-icon',!nextIcon);
   key.hidden=blocked&&!busy;
   text(key,busy?Math.round(fraction*100)+'%':touch?'USE':'E');text(name,title);text(action,verb);text(detail,note);detail.hidden=!note;bar.style.width=fraction*100+'%';root.classList.toggle('is-working',!!busy);root.classList.toggle('is-full',blocked);root.classList.toggle('is-weapon',i?.kind==='weapon'&&!busy);const accessible=verb+' · '+title+(note?' · '+note:'');

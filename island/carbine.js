@@ -6,6 +6,7 @@ import {weaponResponse,weaponDraw,reloadWeight} from './weapon-response.js';
 import {createLookSway} from './look-sway.js';
 import {consoleMaterial} from './retro-materials.js';
 import {paintWeaponHero,paintViewmodelWeathering,bakeWeaponVertexMeta} from './detail-materials.js';
+import {createMuzzleFlare} from './muzzle-flare.js';
 
 // A small authored viewmodel: the wooden furniture has a continuous profile,
 // the action has a separate moving bolt, and the support hand owns the magazine.
@@ -66,11 +67,18 @@ export function makeRifle(camera){
   }
   function rod(parent,a,b,r,mat,r2=r){const start=new T.Vector3(...a),end=new T.Vector3(...b),delta=end.clone().sub(start);const o=mesh(parent,new T.CylinderGeometry(r2,r,delta.length(),18),mat);o.position.copy(start.add(end).multiplyScalar(.5));o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());return o;}
   // Stock, slender wrist, fore-end and buttplate are distinct carved surfaces.
-  function loft(parent,rings,mat){const positions=[],uv=[],corners=[[-.68,-1],[.68,-1],[1,-.65],[1,.65],[.68,1],[-.68,1],[-1,.65],[-1,-.65]];
-    const point=(r,j)=>{const [z,y,w,h]=rings[r],[x,v]=corners[j%8];return [x*w/2,y+v*h/2,z];};
+  function loft(parent,rings,mat){const positions=[],uv=[],corners=[];
+    for(let quadrant=0;quadrant<4;quadrant++){
+      const x=quadrant===0||quadrant===3?1:-1,y=quadrant<2?1:-1;
+      for(let j=0;j<=5;j++){
+        const theta=(quadrant+j/5)*Math.PI/2;
+        corners.push([.61*x+.39*Math.cos(theta),.70*y+.30*Math.sin(theta)]);
+      }
+    }
+    const point=(r,j)=>{const [z,y,w,h]=rings[r],[x,v]=corners[j%corners.length];return [x*w/2,y+v*h/2,z];};
     const tri=(a,b,c)=>{positions.push(...a,...b,...c);for(const p of [a,b,c])uv.push(p[2]*3,p[1]*9);};
-    for(let r=0;r<rings.length-1;r++)for(let j=0;j<8;j++){const a=point(r,j),b=point(r,j+1),c=point(r+1,j),d=point(r+1,j+1);tri(a,c,b);tri(b,c,d);}
-    for(const r of [0,rings.length-1])for(let j=1;j<7;j++)r===0?tri(point(r,0),point(r,j),point(r,j+1)):tri(point(r,0),point(r,j+1),point(r,j));
+    for(let r=0;r<rings.length-1;r++)for(let j=0;j<corners.length;j++){const a=point(r,j),b=point(r,j+1),c=point(r+1,j),d=point(r+1,j+1);tri(a,c,b);tri(b,c,d);}
+    for(const r of [0,rings.length-1])for(let j=1;j<corners.length-1;j++)r===0?tri(point(r,0),point(r,j),point(r,j+1)):tri(point(r,0),point(r,j+1),point(r,j));
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();return mesh(parent,g,mat);}
   loft(gun,[[.385,-.055,.087,.155],[.34,-.045,.086,.145],[.245,-.024,.075,.118],[.18,-.035,.051,.073],[.105,-.036,.045,.068],[.07,-.025,.058,.065]],'wood');
   loft(gun,[[.395,-.055,.090,.159],[.382,-.055,.090,.159]],'end');
@@ -81,6 +89,21 @@ export function makeRifle(camera){
   rod(gun,[0,.069,-.77],[0,.069,-.782],.018,'edge');
   rod(gun,[0,.069,-.783],[0,.069,-.785],.009,'end');
   for(const z of [-.38,-.26]){box(gun,0,.025,z,.088,.07,.018,'steel');box(gun,.046,.025,z,.009,.026,.014,'edge');}
+  // Separate the magazine well and receiver cover with inset lines and worn
+  // hardware. Both details remain readable below the turning action.
+  box(gun,0,-.006,-.073,.064,.023,.122,'end');
+  box(gun,0,-.014,-.073,.070,.009,.127,'steel');
+  for(const side of [-1,1]){
+    for(const z of [.041,-.202]){
+      rod(gun,[side*.031,.050,z],[side*.041,.050,z],.0072,'steel');
+      const slot=box(gun,side*.0415,.050,z,.0015,.002,.009,'end');
+      slot.rotation.x=(z>0?.55:-.72)*side;
+    }
+    for(let i=0;i<5;i++){
+      const inlet=box(gun,side*.037,.028,-.325+i*.026,.003,.005,.017,'end');
+      inlet.rotation.x=-.16;
+    }
+  }
   // Recessed ejection port with an independent charging handle.
   box(gun,.038,.075,-.075,.004,.035,.11,'end');
   const bolt=new T.Group();gun.add(bolt);box(bolt,.041,.078,-.07,.011,.025,.075,'edge');rod(bolt,[.045,.073,-.04],[.087,.052,-.04],.009,'steel');mesh(bolt,new T.IcosahedronGeometry(.015,1),'end',.088,.052,-.04);
@@ -89,6 +112,7 @@ export function makeRifle(camera){
   rod(gun,[-.018,-.025,.07],[-.018,-.073,.052],.006,'steel');rod(gun,[-.018,-.073,.052],[-.018,-.073,-.015],.006,'steel');rod(gun,[-.018,-.073,-.015],[-.018,-.025,-.035],.006,'steel');rod(gun,[0,-.026,.027],[0,-.055,.018],.004,'edge');
   const magazine=new T.Group();gun.add(magazine);
   profile(magazine,[[-.025,-.015],[-.12,-.015],[-.13,-.12],[-.115,-.14],[-.028,-.13]],.047,'steel');
+  const baseplate=box(magazine,0,-.128,-.075,.055,.009,.092,'end');baseplate.rotation.x=-.10;
   for(const x of [-.026,.026])for(const z of [-.095,-.055])box(magazine,x,-.075,z,.003,.085,.007,'edge');
   // Aperture and front blade share the barrel axis.
   for(const x of [-.018,.018])box(gun,x,.116,.015,.008,.027,.018,'steel');
@@ -148,6 +172,14 @@ export function makeRifle(camera){
   loft(gun,[[.296,-.035,.086,.137],[.25,-.025,.081,.127],[.238,-.025,.079,.121]],'seam');
   loft(gun,[[.282,-.032,.088,.136],[.274,-.031,.087,.135]],'tape');
   loft(gun,[[.263,-.028,.084,.132],[.258,-.027,.083,.131]],'trim');
+  // Raised piping and inset stitching along the wrapped canvas.
+  for(const side of [-1,1]){
+    for(let i=0;i<7;i++){
+      const z=.244+.007*i;
+      const stitch=box(gun,side*(.034+(z-.244)*.05),.031-(z-.244)*.09,z,.002,.003,.004,'trim');
+      stitch.rotation.z=side*-.42;
+    }
+  }
   // A brass rescue-service compass on the painted rear face.
   const seal=document.createElement('canvas');seal.width=seal.height=128;
   const ink=seal.getContext('2d');
@@ -171,7 +203,8 @@ export function makeRifle(camera){
   const armStart=new T.Vector3(),armEnd=new T.Vector3(),armDelta=new T.Vector3(),wristStart=new T.Vector3(),palmSeat=new T.Vector3(),armUp=new T.Vector3(0,1,0);
   function setArm(arm,elbow,hand){hand.updateMatrix();palmSeat.set(0,-.012,.030).applyMatrix4(hand.matrix);armEnd.set(0,-.014,.058).applyMatrix4(hand.matrix);armStart.fromArray(elbow);armDelta.copy(armEnd).sub(armStart);const length=armDelta.length();arm.g.position.copy(armStart).add(armEnd).multiplyScalar(.5);arm.g.quaternion.setFromUnitVectors(armUp,armDelta.normalize());arm.sleeve.scale.y=length-.025;arm.cuff.position.y=length/2-.017;wristStart.copy(armEnd).addScaledVector(armDelta,-.018);arm.wrist.position.copy(wristStart).add(palmSeat).multiplyScalar(.5);armDelta.copy(palmSeat).sub(wristStart);arm.wrist.quaternion.setFromUnitVectors(armUp,armDelta.clone().normalize());arm.wrist.scale.set(1,Math.max(.65,armDelta.length()/.066),.9);}
   setArm(right,[.25,-.32,.36],trigger);
-  const flash=new T.Mesh(new T.ConeGeometry(.065,.17,5),new T.MeshBasicMaterial({color:0xffd68c}));flash.rotation.x=-Math.PI/2;flash.position.set(0,.069,-.85);gun.add(flash);flash.visible=false;
+  const flash=new T.Object3D();flash.position.set(0,.069,-.786);gun.add(flash);
+  const muzzleFlare=createMuzzleFlare(flash,.096);
   const smooth=(a,b,t)=>T.MathUtils.smoothstep(t,a,b);
   let wasVisible=false,equipAge=1,shotAge=9,lastShot=0;const firePose={},drawPose={};const sway=createLookSway({response:9,xGain:-.3/60,yGain:-.3/60,maxRate:4.8});
   const ejectionSocket=new T.Object3D();ejectionSocket.position.set(.055,.065,-.01);gun.add(ejectionSocket);
@@ -206,7 +239,8 @@ export function makeRifle(camera){
       }
       setArm(left,[-.27,-.27,.21],support);
       bolt.position.z=reloading?charge:(shotSequence===null?recoil:firePose.pulse)*.04;
-      flash.visible=shotSequence===null?recoil>.78:shotAge<.035;
+      const flareAge=shotSequence===null?(recoil>.78?0:1):shotAge;
+      flash.visible=flareAge<.23;muzzleFlare.update(flareAge,shotSequence??0);
     }
   };
   // Bake cavity and edge values in the original pieces. Merge only rigid

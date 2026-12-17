@@ -62,13 +62,13 @@ export function cityInteriorPlan(b){
   const height=roomHeight>3.4?4.25:2.96;
   box('ceiling-light-frame',0,height,z,1.4,.10,.65,palette.edge);
   box('ceiling-light-diffuser',0,height-.06,z,1.23,.035,.49,palette.paper);
-  box('ceiling-cross-member',0,roomHeight-.41,z+2,b.w-.45,.15,.12,0xa9ad93);
+  box('ceiling-cross-member',0,roomHeight-.435,z+2,b.w-.45,.15,.12,0xa9ad93);
   if(roomHeight>3.4)box('pendant-suspension',0,(height+roomHeight-.42)/2,z,.055,roomHeight-.42-height,.055,palette.edge);
  }
  if(roomHeight>3.4){
   for(const side of [-1,1]){
    box('clerestory-band',side*(b.w/2-.28),3.19,0,.12,.24,b.d-.5,palette.cream);
-   for(const z of [-b.d/4,b.d/4])box('lobby-pilaster',side*(b.w/2-.43),roomHeight/2-.1,z,.42,roomHeight-.2,.55,0xb6b69a,true);
+   for(const z of [-b.d/4,b.d/4])box('lobby-pilaster',side*(b.w/2-.43),(roomHeight-.36)/2,z,.42,roomHeight-.36,.55,0xb6b69a,true);
   }
   const brandX=(['bank','shipping'].includes(identity.id)?1:-1)*b.w/4;
   box('business-name-board',brandX,3.76,back+.26,6.1,.90,.10,palette.edge);
@@ -112,6 +112,9 @@ export function cityInteriorPlan(b){
    box('bed-frame',cx,.35,bedZ,2.0,.6,3.2,palette.wood,true);
    box('bed-mattress',cx,.72,bedZ,1.92,.20,3.1,palette.paper);
    box('bed-blanket',cx,.86,bedZ+.35,1.94,.12,2.3,b.accent);
+   box('bed-turned-cover',cx,.938,bedZ-.79,1.97,.055,.30,life.cloth);
+   box('bed-cover-edge',cx,.949,bedZ-.952,1.89,.025,.034,palette.paper);
+   for(const dx of [-.86,.86])box('bed-cover-binding',cx+dx,.925,bedZ+.51,.034,.018,1.91,life.cloth);
    box('bed-pillow',cx,.90,bedZ-1.05,1.4,.22,.55,palette.paper);
    shelves(side*(b.w/2-.9),back+9,1.0);
    box('bedside-cabinet',cx+side*1.6,.40,bedZ+.3,.65,.80,.70,palette.wood,true);

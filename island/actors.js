@@ -235,7 +235,58 @@ export function separateDockworkerHands(mesh){
     faces.push(x,y,z);
   }
   g.setIndex(faces);
+  smoothCoatShoulders(g,mesh.skeleton.bones.length);
   skinWeight.needsUpdate=true;
+}
+
+// Soften the abrupt armpit crease along the coat surface. Follow only
+// connected faces, so a nearby sleeve never inherits weights from a hip.
+function smoothCoatShoulders(g,joints){
+  const {position:p,skinIndex:ids,skinWeight:w}=g.attributes;
+  const lookup=new Map(),nodes=[],index=new Int32Array(p.count).fill(-1);
+  for(const i of g.index.array){
+    if(index[i]>=0||p.getY(i)<1.14||p.getY(i)>1.64)continue;
+    const key=p.getX(i)+','+p.getY(i)+','+p.getZ(i);
+    if(!lookup.has(key)){
+      lookup.set(key,nodes.length);
+      const weights=new Float32Array(joints);
+      for(let j=0;j<4;j++)weights[ids.getComponent(i,j)]+=w.getComponent(i,j);
+      const y=p.getY(i),x=Math.abs(p.getX(i));
+      const blend=T.MathUtils.smoothstep(y,1.15,1.28)*(1-T.MathUtils.smoothstep(y,1.48,1.62))*T.MathUtils.smoothstep(x,.055,.145);
+      nodes.push({weights,next:new Float32Array(joints),near:new Set(),blend});
+    }
+    index[i]=lookup.get(key);
+  }
+  const a=g.index.array;
+  for(let i=0;i<a.length;i++){
+    const u=index[a[i]],v=index[a[i%3===2?i-2:i+1]];
+    if(u>=0&&v>=0&&u!==v){nodes[u].near.add(v);nodes[v].near.add(u);}
+  }
+  for(let pass=0;pass<5;pass++){
+    for(const n of nodes){
+      n.next.set(n.weights);
+      if(!n.blend||!n.near.size)continue;
+      const t=.67*n.blend/n.near.size;
+      for(const k of n.near){
+        const adj=nodes[k].weights;
+        for(let j=0;j<joints;j++)n.next[j]+=t*(adj[j]-n.weights[j]);
+      }
+    }
+    for(const n of nodes){const temp=n.weights;n.weights=n.next;n.next=temp;}
+  }
+  for(let i=0;i<p.count;i++){
+    const n=nodes[index[i]];
+    if(!n?.blend)continue;
+    if(!n.best){
+      n.best=Array.from(n.weights.keys()).sort((a,b)=>n.weights[b]-n.weights[a]).slice(0,4);
+      n.sum=n.best.reduce((s,j)=>s+n.weights[j],0);
+    }
+    for(let j=0;j<4;j++){
+      ids.setComponent(i,j,n.best[j]);
+      w.setComponent(i,j,n.weights[n.best[j]]/n.sum);
+    }
+  }
+  ids.needsUpdate=true;
 }
 
 export async function loadActors(scene,data,onProgress){

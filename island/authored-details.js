@@ -3,6 +3,7 @@ import * as T from '../vendor/three.module.js';
 import {FRONTAGES} from './settlement-plan.js';
 import {boardingCases,caseShell} from './ferry-queue.js';
 import {accessReserved} from './access-plan.js';
+import {hedgeGeometry} from './hedge-geometry.js';
 
 function berthFreightCrate(kit,x,z){
   // Wet timber skids leave a visible fork gap. The original upper load
@@ -48,9 +49,16 @@ function coastMarkers(scene,kit,sign){
   const y=1.42+Math.max(...[-mount,mount].map(d=>groundHeight(x+Math.cos(yaw)*d,z-Math.sin(yaw)*d)));
   sign(scene,'MARINER’S REST',x,y,z,4.85,yaw,true,true);
   kit.box(x,y+.52,z,5.03,.085,.28,0x293e39,yaw,0);
+  // Low scrub favours the far side of the sign where the shoulder runs out.
+  for(const [along,offset,height] of [[-3.4,1.0,.42],[-2.6,1.5,.56],[2.9,.85,.67],[3.8,1.36,.48]]){
+    const sx=x+dx*along+dz*offset,sz=z+dz*along-dx*offset;
+    const gy=terrainHeight(sx,sz);
+    kit.add('hedge',sx,gy-.065,sz,.67,height,.56,0x63835a,yaw+along,null,4);
+  }
 }
 
 export function authoredDetails(scene,kit,data,sign){
+  kit.geometries.hedge=hedgeGeometry();
   coastMarkers(scene,kit,sign);
   // The crossing has a refuge, an abandoned queue, an exposed span, and a
   // mainland checkpoint. All debris sits outside the shared drivable corridor.
@@ -73,11 +81,29 @@ export function authoredDetails(scene,kit,data,sign){
     for(const side of [-1,1])for(let j=0;j<5;j++){
       const x=b.x+side*(b.w/2+3),z=b.z-b.d/2+j*b.d/4;
       if(roadAt(x,z).distance<7||accessReserved(data.accessPaths,x,z,1))continue;
-      kit.add('rock',x,terrainHeight(x,z)+.35,z,.75,.65,1.8,0x959c7a,j*.3);
+      const gy=terrainHeight(x,z),turn=Math.sin(b.seed+j*1.9+side);
+      const grey=[0x8c8d79,0x727970,0x9a9886][j%3];
+      kit.add('shingle',x,gy+.19,z,.58+turn*.10,.44,1.27+turn*.16,grey,turn*.38,null,.25);
+      const chipX=x+side*(.43+.08*turn),chipZ=z+.55;
+      kit.add('shingle',chipX,terrainHeight(chipX,chipZ)+.07,chipZ,.27,.17,.38,0x747a65,turn+.5,null,.25);
     }
     if(b.id==='lightkeeper')continue;
     const z=b.z+b.d/2+2.5;
-    for(const side of [-1,1]){const x=b.x+side*3.5,gy=terrainHeight(x,z);kit.box(x,gy-.05,z,1.4,.96,1.2,0x544b36);kit.add('sphere',x,gy+.72,z,1,.65,.8,0x7e8e49);}
+    for(const side of [-1,1]){
+      const x=b.x+side*3.5,gy=terrainHeight(x,z),rim=gy+.43;
+      kit.box(x,gy-.05,z,1.42,.88,1.22,0x453e30,0,3);
+      kit.box(x,rim-.08,z,1.34,.08,1.13,0x484739);
+      for(const sign of [-1,1]){
+        for(const h of [rim-.28,rim-.09]){
+          kit.box(x,h,z+sign*.615,1.45,.17,.064,0x70614b,0,3);
+          kit.box(x+sign*.725,h,z,.064,.17,1.20,0x665741,0,3);
+        }
+        kit.box(x,rim,z+sign*.61,1.51,.08,.13,0x796b52,0,3);
+        kit.box(x+sign*.71,rim,z,.13,.08,1.12,0x74654c,0,3);
+      }
+      kit.add('hedge',x-.19,rim-.14,z,.83,1.12,.78,0x66875a,side*1.41,null,4);
+      kit.add('hedge',x+.24,rim-.14,z+.15,.67,.89,.69,0x82975c,side*.47+2.8,null,4);
+    }
   }
   // Survey platform: thirty physical treads, posts and rails, with the same
   // heights used by movement. It gives the signal a visible journey of its own.

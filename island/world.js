@@ -1,3 +1,4 @@
+import {createRoomLight,roomLight} from './room-light.js';
 import {horizonGeometry} from './sun-casters.js';
 import {ferryQueue} from './ferry-queue.js';
 import {leafLayers} from './leaf-sprays.js';
@@ -6,6 +7,7 @@ import {freezeLocalTransforms} from './render-lifecycle.js';
 import {TRAILS,reservedPlace} from './places.js';
 import {placeDetails} from './place-art.js';
 import {buildInterior,compilePieces} from './interior-plan.js';
+import {createInteriorContactMaterial} from './interior-contact.js';
 import {cityIdentity} from './city-identity.js';
 import {cityForecourtPlan} from './city-forecourts.js';
 import {civicCraftPlan} from './civic-craft.js';
@@ -106,8 +108,10 @@ class Kit {
     // exact silhouettes and world-space fog, including the low marine layer.
     const skyline=new Map(),forward=new T.Vector3(),fogOnly=new T.MeshBasicMaterial();
     const frustum=new T.Frustum(),projection=new T.Matrix4();
-    let calls=0;const detailMeshes=[],pineTiles=[],sunTiles=[],roomBounds=new Map();
+    let calls=0,roomContactMaterial=null;const detailMeshes=[],pineTiles=[],sunTiles=[],roomBounds=new Map();
+    this.geometries['room-contact']=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
     for(const {shape,items,detail,distance,roomTile} of this.parts.values()){
+      const contact=shape==='room-contact';
       const sourceGeo=this.geometries[shape];
       if(!sourceGeo.attributes.artAO){
         if(shape==='fern'||shape==='tuft'||shape==='meadow'||shape==='sedge')bakeFoliageAO(sourceGeo);else bakeLocalAO(sourceGeo);
@@ -124,11 +128,12 @@ class Kit {
       }
       geometry.setAttribute('artRole',new T.InstancedBufferAttribute(roles,1));
       geometry.setAttribute('artMeta',new T.InstancedBufferAttribute(meta,4));
-      const mesh=new T.InstancedMesh(geometry,this.material,items.length);
+      if(contact)roomContactMaterial??=createInteriorContactMaterial(T);
+      const mesh=new T.InstancedMesh(geometry,contact?roomContactMaterial:this.material,items.length);
       for(let i=0;i<items.length;i++){const p=items[i];dummy.position.set(p.x,p.y,p.z);dummy.scale.set(p.sx,p.sy,p.sz);dummy.rotation.set(0,p.ry,0);if(p.q)dummy.quaternion.copy(p.q);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,new T.Color(p.color));}
-      mesh.computeBoundingSphere();mesh.receiveShadow=true;mesh.castShadow=shape!=='fern'&&shape!=='tuft'&&shape!=='meadow'&&shape!=='sedge';this.scene.add(mesh);
+      mesh.computeBoundingSphere();mesh.receiveShadow=!contact;mesh.castShadow=!contact&&shape!=='fern'&&shape!=='tuft'&&shape!=='meadow'&&shape!=='sedge';this.scene.add(mesh);
       let bounds=mesh.boundingSphere;
-      mesh.userData.kitShape=shape;sunTiles.push(mesh);
+      mesh.userData.kitShape=shape;if(!contact)sunTiles.push(mesh);
       calls+=leaves.add(shape,mesh);
       if(shape==='pine')pineTiles.push({geometry,bounds});
       if(roomTile){if(!roomBounds.has(roomTile))roomBounds.set(roomTile,new T.Sphere());bounds=roomBounds.get(roomTile);bounds.union(mesh.boundingSphere);}
@@ -360,6 +365,26 @@ function gable(kit,b,y){const angle=Math.atan2(3.4,b.w*.5+1),length=Math.hypot(b
   const tint=new T.Color(b.color);
   for(let i=0;i<6;i++)caps.colors.push(tint.r,tint.g,tint.b);
   kit.box(b.x+b.w*.28,y+2,b.z-2,.9,3,1.2,0x8d8168);
+  const flue=b.x+b.w*.28;
+  kit.box(flue,y+3.46,b.z-2,1.08,.17,1.36,0x504e44);
+  for(const offset of [-.27,.27]){
+    kit.add('cylinder',flue,y+3.82,b.z-2+offset,.19,.62,.19,0x874c38);
+    kit.add('cylinder',flue,y+4.1,b.z-2+offset,.23,.1,.23,COLORS.darkwood);
+  }
+  for(const s of [-1,1]){
+    const verge=b.z+s*(b.d*.5+1.015);
+    for(const side of [-1,1]){
+      const q=new T.Quaternion().setFromEuler(new T.Euler(0,0,-side*angle));
+      kit.add('box',b.x+side*(b.w*.25+.5),y+1.58,verge,length,.32,.15,0xd5c7a2,0,q,1);
+    }
+    const wall=b.z+s*(b.d*.5+.06);
+    kit.box(b.x,y+1.45,wall,1.44,1.12,.14,0x303737);
+    for(let j=0;j<5;j++)
+      kit.box(b.x,y+1+j*.22,wall+s*.10,1.54,.102,.21,j===4?COLORS.cream:b.accent);
+    kit.box(b.x,y+.86,wall+s*.09,1.68,.13,.32,COLORS.cream);
+    const edge=b.x+s*(b.w*.5+.96);
+    kit.box(edge,y-.08,b.z,.22,.29,b.d+2,0x455252);
+  }
 }
 // The ferry approach sees mostly west elevations. Carry the roof's
 // structural rhythm down the long sides, between the existing window bays.
@@ -407,6 +432,25 @@ function compileBuilding(kit,b,arrivalTreads){
   kit.box(b.x,(y+b.foundationBottom)/2,b.z,b.w+.5,y-b.foundationBottom,b.d+.5,0x858d78,0,7);
   if(b.enterable){
     const stepDepth=b.entry.length/b.entry.steps;
+    if(b.district==='village'&&b.entry.steps>6){
+      // Posts follow actual tread heights, including landings on the hill.
+      const bays=Math.ceil(b.entry.length/2);
+      for(const side of [-1,1]){
+        const x=b.entry.x+side*(b.entry.width/2+.055);
+        let last;
+        for(let j=0;j<=bays;j++){
+          const z=b.entry.z+.24+(b.entry.length-.48)*j/bays;
+          const h=entranceHeight(b,b.entry.x,z);
+          kit.box(x,h+.38,z,.13,1.11,.13,COLORS.darkwood);
+          kit.box(x,h+.96,z,.18,.08,.18,0xbab099);
+          if(last){
+            kit.rod(last,[x,h+.89,z],.073,0x806248);
+            kit.rod([x,last[1]-.53,last[2]],[x,h+.36,z],.039,COLORS.metal);
+          }
+          last=[x,h+.89,z];
+        }
+      }
+    }
     const treadRole=arrivalTreads&&b.id==='arrival-house'?10:kit.surface;
     for(let i=0;i<b.entry.steps;i++){
       const z=b.entry.z+(i+.5)*b.entry.length/b.entry.steps;
@@ -771,7 +815,12 @@ function streetDetails(scene,kit,data,lampSpots){
     if(rng()>.6){kit.box(x+3,14.6,z+17,1.6,1,1.3,0xad9b73);kit.box(x+4.5,14.4,z+18,1,.7,1,0x9c8a65);}
   }
   const names=['ALDER GENERAL STORE','THE MARINER','POST OFFICE','FIELD SUPPLIES'];let i=0;
-  for(const b of data.buildings.filter(b=>b.district==='village').slice(0,8)){sign(scene,names[i++%names.length],b.x,b.baseY+3.1,b.z+b.d/2+1.03,b.w*.73);}
+  for(const b of data.buildings.filter(b=>b.district==='village').slice(0,8)){
+    for(const side of [-1,1]){
+      kit.box(b.x+side*1.9,b.baseY+3.51,b.z+b.d/2+.5,.13,.18,1,0x4f473c);
+    }
+    sign(scene,names[i++%names.length],b.x,b.baseY+3.68,b.z+b.d/2+1.03,Math.min(5.4,b.w*.43));
+  }
   const shops=['ORIN PROVISIONS','THE RECORD ROOM','NORTH STAR PHARMACY','MORROW & SONS','ALDER BOOKSHOP','COASTAL HARDWARE','LAST LIGHT CAFÉ','SAINT ORIN POST'];i=0;
   // Repeated shop fronts share one full-resolution lettering texture per name.
   const fronts=new Map(),boards=[];
@@ -873,13 +922,18 @@ function createCoastalRain(scene){
   geo.setAttribute('aOff',new T.InstancedBufferAttribute(off,3));
   geo.setAttribute('aSeed',new T.InstancedBufferAttribute(seed,1));
   geo.instanceCount=count;
-  const uniforms={uTime:{value:0},uBox:{value:new T.Vector3(44,28,44)}};
+  const uniforms={...roomLight,uTime:{value:0},uBox:{value:new T.Vector3(44,28,44)}};
   const mat=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
-   vertexShader:`attribute vec3 aOff;attribute float aSeed;uniform float uTime;uniform vec3 uBox;varying float vA;varying float vT;
+   vertexShader:`attribute vec3 aOff;attribute float aSeed;uniform float uTime;uniform vec3 uBox;uniform vec4 uRoomBox,uRoomHeight;varying float vA;varying float vT;
     void main(){
      float sp=18.+aSeed*8.;
      vec3 p=vec3(aOff.x+uTime*1.8,aOff.y-uTime*sp,aOff.z+uTime*.7);
      p=mod(p-cameraPosition,uBox)-uBox*.5+cameraPosition;
+     // Reject the whole drop below a roof, leaving rain outside the windows.
+     if(uRoomHeight.y>0. && p.y<uRoomHeight.x+uRoomHeight.y+.32 &&
+        all(lessThan(abs(p.xz-uRoomBox.xy),uRoomBox.zw+.16))){
+       gl_Position=vec4(2.,2.,2.,1.);vA=0.;vT=0.;return;
+     }
      vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
      vec3 dir=normalize(vec3(.14,-1.,.17));
      float len=.14+.22*aSeed;
@@ -1079,8 +1133,8 @@ function createWater(scene){
 export function createWorld(scene,data,{arrivalTreads=false}={}){
   scene.background=new T.Color(0x486684);scene.fog=new T.Fog(0x486684,95,820);
   const sky=createSky(scene),rain=createCoastalRain(scene),water=createWater(scene),kit=new Kit(scene),lampSpots=[];
-  const hemi=new T.HemisphereLight(0xacc9df,0x504843,.86);scene.add(hemi);const lighting={key:1.10,fill:1.0};
-  const sun=new T.DirectionalLight(0xe1e7ef,1.5);sun.position.set(-700,850,250);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-56,right:56,top:56,bottom:-56,near:24,far:300});sun.shadow.bias=-.00025;sun.shadow.normalBias=.06;sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;scene.add(sun,sun.target);const fill=new T.DirectionalLight(0x767c84,.42);fill.position.set(620,210,-480);scene.add(fill);const sunDir=new T.Vector3(-115,135,72).normalize(),sunRot=new T.Matrix4().lookAt(new T.Vector3(),sunDir.clone().negate(),new T.Vector3(0,1,0)),sunInv=sunRot.clone().invert(),sunPoint=new T.Vector3(),sunTexel=112/1536;let shadowAt=-Infinity,shadowX=NaN,shadowZ=NaN;
+  const hemi=new T.HemisphereLight(0xa8c6e2,0x645244,.86);scene.add(hemi);const lighting={key:1.10,fill:1.0};
+  const sun=new T.DirectionalLight(0xffecd1,1.5);sun.position.set(-700,850,250);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-56,right:56,top:56,bottom:-56,near:24,far:300});sun.shadow.bias=-.00025;sun.shadow.normalBias=.06;sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;scene.add(sun,sun.target);const fill=new T.DirectionalLight(0x849bb5,.34);fill.position.set(620,210,-480);scene.add(fill);const sunDir=new T.Vector3(-115,135,72).normalize(),sunRot=new T.Matrix4().lookAt(new T.Vector3(),sunDir.clone().negate(),new T.Vector3(0,1,0)),sunInv=sunRot.clone().invert(),sunPoint=new T.Vector3(),sunTexel=112/1536;let shadowAt=-Infinity,shadowX=NaN,shadowZ=NaN;
   const terrainMesh=buildTerrain(scene,data.trees);const accessVertices=accessSurface(data.accessPaths,terrainHeight,TERRAIN),accessGeometry=surface(accessVertices),accessUV=[];for(let i=0;i<accessVertices.length;i+=3)accessUV.push(accessVertices[i]/2,accessVertices[i+2]/2);accessGeometry.setAttribute('uv',new T.Float32BufferAttribute(accessUV,2));const accessMesh=new T.Mesh(accessGeometry,new T.MeshStandardMaterial({color:0xb0a17a,map:grain,flatShading:true,roughness:.88,metalness:.02}));accessMesh.receiveShadow=true;scene.add(accessMesh);const wetCityGroup=buildRoads(scene,kit);for(const b of data.buildings){compileBuilding(kit,b,arrivalTreads);compilePieces(kit,cityForecourtPlan(b,groundHeight).pieces);}
   kit.geometries.trunk=coastalTrunk();kit.geometries.pine=shorePine();kit.geometries.crown=broadCrown();
   for(const t of data.trees)tree(kit,t.x,t.y,t.z,t.scale,t.kind,t.rotation);
@@ -1159,7 +1213,8 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   const stats=kit.finish();stats.botany=botany;stats.routes=routes;const contactShadows=addContactShadows(scene,data);const movingRoots=new Set([sky.sky,rain.mesh,sun,sun.target,settlement.boat]);for(const root of scene.children)if(!root.isCamera&&!movingRoots.has(root))freezeLocalTransforms(root);const coastalMotion=createCoastalMotion(scene),life=createSettlementLife(scene,data);
   const birds=new T.Group();const birdMat=new T.MeshBasicMaterial({color:0x3e5754});for(let i=0;i<12;i++){const geo=surface([-1,0,0,0,.25,0,0,0,.3,0,.25,0,1,0,0,0,0,.3]);const bird=new T.Mesh(geo,birdMat);bird.userData.phase=i*.52;birds.add(bird);}scene.add(birds);
   const reflHide=[{obj:water.water},{obj:rain.mesh},{obj:lampCones},{obj:lampPools},{obj:birds},{obj:wetCityGroup,cityOnly:true},{obj:terrainMesh,cityOnly:true},{obj:accessMesh,cityOnly:true},...contactShadows.map(obj=>({obj})),...stats.detailRoots.map(obj=>({obj}))].filter(e=>e.obj);
-  const worldObj={stats,sun,hemi,lighting,fill,water:water.uniforms,sky,reflHide,shadowUpdated:false,coastalMotion,life,settlement,update(time,player,day=.68,relays=[],fov=60,view=null){ferry.update(time,player);updateLampUniforms(null,player);const roomScale=Math.max(1,Math.min(2.4,Math.tan(Math.PI/6)/Math.tan(fov*Math.PI/360)));stats.update(player,roomScale,view);kit.material.userData.wind.value=time;life.update(time,player);settlement.update(time,player);water.uniforms.time.value=time;sky.uniforms.time.value=time;sky.sky.position.copy(player);rain.update(time);coastalMotion.update(time,relays);const light=.55+.45*Math.max(0,Math.sin(day*Math.PI));sun.intensity=1.62*light*lighting.key;hemi.intensity=(.78+.20*light)*lighting.fill;const sx=Math.round(player.x),sz=Math.round(player.z),sy=groundHeight(sx,sz);sunPoint.set(sx,sy,sz).applyMatrix4(sunInv);sunPoint.x=Math.round(sunPoint.x/sunTexel)*sunTexel;sunPoint.y=Math.round(sunPoint.y/sunTexel)*sunTexel;sunPoint.z=Math.round(sunPoint.z/sunTexel)*sunTexel;sunPoint.applyMatrix4(sunRot);sun.target.position.copy(sunPoint);sun.position.copy(sunPoint).addScaledVector(sunDir,220);sun.target.updateMatrixWorld();// Keep the 1536px shadow pass at 17Hz; lighting and colour still draw every frame.
+  const updateRoomLight=createRoomLight(data.buildings);
+  const worldObj={stats,sun,hemi,lighting,fill,water:water.uniforms,sky,reflHide,shadowUpdated:false,coastalMotion,life,settlement,update(time,player,day=.68,relays=[],fov=60,view=null){ferry.update(time,player);updateRoomLight(player);updateLampUniforms(null,player);const roomScale=Math.max(1,Math.min(2.4,Math.tan(Math.PI/6)/Math.tan(fov*Math.PI/360)));stats.update(player,roomScale,view);kit.material.userData.wind.value=time;life.update(time,player);settlement.update(time,player);water.uniforms.time.value=time;sky.uniforms.time.value=time;sky.sky.position.copy(player);rain.update(time);coastalMotion.update(time,relays);const light=.55+.45*Math.max(0,Math.sin(day*Math.PI));sun.intensity=1.51*light*lighting.key;hemi.intensity=(.78+.20*light)*lighting.fill;const sx=Math.round(player.x),sz=Math.round(player.z),sy=groundHeight(sx,sz);sunPoint.set(sx,sy,sz).applyMatrix4(sunInv);sunPoint.x=Math.round(sunPoint.x/sunTexel)*sunTexel;sunPoint.y=Math.round(sunPoint.y/sunTexel)*sunTexel;sunPoint.z=Math.round(sunPoint.z/sunTexel)*sunTexel;sunPoint.applyMatrix4(sunRot);sun.target.position.copy(sunPoint);sun.position.copy(sunPoint).addScaledVector(sunDir,220);sun.target.updateMatrixWorld();// Keep the 1536px shadow pass at 17Hz; lighting and colour still draw every frame.
     // Teleports invalidate immediately; the cached map stays world anchored
     // between updates under the fixed sun direction.
     const shadowNow=performance.now();const didShadow=shadowNow-shadowAt>=59||!Number.isFinite(shadowX)||Math.hypot(sx-shadowX,sz-shadowZ)>12;if(didShadow){sun.shadow.needsUpdate=true;shadowAt=shadowNow;shadowX=sx;shadowZ=sz;}worldObj.shadowUpdated=didShadow;for(let i=0;i<birds.children.length;i++){const b=birds.children[i],a=time*.06+i*.52;b.position.set(-490+Math.cos(a)*330,95+Math.sin(a*3)*12,30+Math.sin(a)*230);b.rotation.y=-a;b.scale.y=.6+Math.sin(time*3+i)*.4;}}};

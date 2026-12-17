@@ -11,16 +11,24 @@ export function furnishCottage(k,b,floor,solid,{side,workX,special=false}){
  // Ceiling members sit into a continuous wall plate. Their overhead volumes
  // also constrain the camera on a jump; no posts intrude on the room's aisles.
  for(const s of [-1,1]){
-  box('ceiling-wall-plate',s*(b.w/2-.32),2.96,0,.17,.17,b.d-.46,edge);
-  box('ceiling-wall-plate',0,2.96,s*(b.d/2-.32),b.w-.46,.17,.17,edge);
+  box('ceiling-wall-plate',s*(b.w/2-.32),2.955,0,.17,.17,b.d-.46,edge);
+  box('ceiling-wall-plate',0,2.955,s*(b.d/2-.32),b.w-.46,.17,.17,edge);
  }
  for(const z of [-b.d*.25,0,b.d*.25]){
   box('ceiling-cross-joist',0,2.93,z,b.w-.50,.22,.20,wood);
   solid('ceiling-joist-'+z,0,z,b.w-.50,.20,.22,2.82);
  }
- box('living-timber-floor',0,.009,b.d/4,b.w-.5,.014,b.d/2-.25,0x938366);
- const boardCount=Math.floor((b.w-.5)/.7),boardWidth=(b.w-.5)/boardCount;
- for(let i=1;i<boardCount;i++)box('floorboard-joint',-(b.w-.5)/2+i*boardWidth,.019,b.d/4,.018,.005,b.d/2-.25,0x766e55);
+ const floorWidth=b.w-.5,floorLength=b.d/2-.25,floorStart=.125;
+ box('living-timber-floor',0,.013,b.d/4,floorWidth,.018,floorLength,0x776b54);
+ const boardCount=Math.floor(floorWidth/.64),boardWidth=floorWidth/boardCount;
+ const boards=[0x9d8d71,0x948467,0xa29578,0x897c63,0xa29372];
+ for(let i=0;i<boardCount;i++){
+  const x=-floorWidth/2+(i+.5)*boardWidth;
+  const joint=floorLength*(.27+((i*7+b.seed%9)%9)*.051);
+  const first=boards[(i*3+(b.seed>>>7))%boards.length],second=boards[(i*7+(b.seed>>>13))%boards.length];
+  box('living-floorboard',x,.021,floorStart+joint/2,boardWidth-.012,.008,joint-.012,first);
+  box('living-floorboard',x,.021,floorStart+(floorLength+joint)/2,boardWidth-.012,.008,floorLength-joint-.012,second);
+ }
  if(!special){
   const px=side*(b.w/2-4.45),pz=back+2.1;
   box('sleeping-nook-screen',px,1.14,pz,.12,2.28,3.7,0xa6ac91);
@@ -134,9 +142,14 @@ export function furnishCottage(k,b,floor,solid,{side,workX,special=false}){
   const window=windows.sort((a,c)=>Math.abs(a.u-bedZ)-Math.abs(c.u-bedZ))[0];
   if(!window)continue;
   const wx=s*(b.w/2-.31),shade=profile?.colour||(b.seed%2?0x8b9e8b:0xa78e72);
+  box('interior-window-stool',s*(b.w/2-.235),.874,window.u,.25,.085,1.49,wood);
+  box('interior-window-apron',s*(b.w/2-.225),.784,window.u,.10,.11,1.36,edge);
   for(const end of [-1,1]){
-   box('gathered-window-curtain',wx,1.72,window.u+end*.55,.12,1.57,.20,shade);
-   box('curtain-tie',wx-s*.075,1.40,window.u+end*.55,.035,.10,.22,cream);
+   const z=window.u+end*.55;
+   box('gathered-window-curtain',wx,1.72,z,.115,1.57,.20,shade);
+   for(const pleat of [-1,1])box('curtain-pleat',wx-s*.057,1.77,z+pleat*.045,.045,1.44,.038,shade);
+   box('curtain-hem',wx-s*.032,.975,z,.06,.038,.196,shade);
+   box('curtain-tie',wx-s*.081,1.40,z,.035,.10,.22,cream);
   }
   k.rod([b.x+wx,floor+2.56,b.z+window.u-.78],[b.x+wx,floor+2.56,b.z+window.u+.78],.025,edge);
  }

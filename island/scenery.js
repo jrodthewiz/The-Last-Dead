@@ -1,4 +1,5 @@
 import {vergeModel} from './verge-model.js';
+import {campTable} from './workbench.js';
 import {freezeLocalTransforms} from './render-lifecycle.js';
 import {reservedPlace} from './places.js';
 import {settlementReserved} from './settlement-plan.js';
@@ -45,7 +46,7 @@ export async function loadScenery(scene,data){
    const p=geometry.attributes.position,centre=bounds.getCenter(new T.Vector3()),height=bounds.max.y-bounds.min.y;
    for(const sx of [-1,1])for(const sz of [-1,1]){const points=[];for(let i=0;i<p.count;i++)if(p.getY(i)<bounds.min.y+height*.015&&(p.getX(i)-centre.x)*sx>0&&(p.getZ(i)-centre.z)*sz>0)points.push(new T.Vector3().fromBufferAttribute(p,i));if(points.length){const foot=new T.Box3().setFromPoints(points);feet.push({centre:foot.getCenter(new T.Vector3()),width:foot.max.x-foot.min.x,depth:foot.max.z-foot.min.z});}}
   }
-  const verge=vergeModel(name,bounds);
+  const verge=name==='workbench'?campTable(bounds,feet):vergeModel(name,bounds);
   if(verge)geometry.dispose();
   assets.set(name,{geometry:verge||geometry,bounds,feet,verge:!!verge});}));
   for(const p of items){const a=assets.get(p.name),dimensions=a.bounds.getSize(new T.Vector3()),s=p.size/Math.max(dimensions.x,dimensions.y,dimensions.z),centre=a.bounds.getCenter(new T.Vector3());
@@ -80,7 +81,8 @@ export async function loadScenery(scene,data){
   const vergeBatches=[],frustum=new T.Frustum(),projection=new T.Matrix4();
   for(const [name,a] of assets){
     if(!a.instances){a.geometry.dispose();continue;}
-    const m=new T.InstancedMesh(a.geometry,bark,a.instances.length);
+    const finish=name==='workbench'?new T.MeshStandardMaterial({vertexColors:true,roughness:.72,emissive:0x100d09}):bark;
+    const m=new T.InstancedMesh(a.geometry,finish,a.instances.length);
     m.name='Headland '+name;m.receiveShadow=m.castShadow=true;
     m.instanceMatrix.setUsage(T.DynamicDrawUsage);
     scene.add(m);freezeLocalTransforms(m);
@@ -115,5 +117,6 @@ export async function loadScenery(scene,data){
   }
   assets.clear();tiles.clear();
   const lastPosition=new T.Vector3(Infinity,Infinity,Infinity);
-  return {items,colliders,footingPoints,meshes:meshes.concat(vergeBatches.map(b=>b.m)),stats:{assets:SCENERY_ASSETS.length,props:items.length,batches:meshes.length+vergeBatches.length+(footings.length?1:0),footings:footings.length},update(camera,view){updateVerge(camera,view);if(lastPosition.distanceToSquared(camera)<.0001)return;lastPosition.copy(camera);for(const m of meshes){const b=m.geometry.boundingSphere;m.visible=camera.distanceToSquared(b.center)<(m.userData.distance+b.radius)**2;}}};
+  const benches=colliders.filter(b=>b.id.startsWith("scenery-workbench"));
+  return {items,benches,colliders,footingPoints,meshes:meshes.concat(vergeBatches.map(b=>b.m)),stats:{assets:SCENERY_ASSETS.length,props:items.length,batches:meshes.length+vergeBatches.length+(footings.length?1:0),footings:footings.length},update(camera,view){updateVerge(camera,view);if(lastPosition.distanceToSquared(camera)<.0001)return;lastPosition.copy(camera);for(const m of meshes){const b=m.geometry.boundingSphere;m.visible=camera.distanceToSquared(b.center)<(m.userData.distance+b.radius)**2;}}};
 }

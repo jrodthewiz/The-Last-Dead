@@ -14,7 +14,7 @@ import {CRIMSON,crimsonCandidate,inCrimsonReach,advanceCrimson} from './close-co
 import {createBackpackUI} from './backpack-ui.js';
 import {createFieldUI} from './field-ui.js';
 import {canPickup} from './item-ui.js';
-import {canReachPickup} from './interaction-target.js';
+import {canReachPickup,canReachBench} from './interaction-target.js';
 import {searchFocused,SEARCH_DURATION} from './search-motion.js';
 import {itemDefinition,consumeRemedy,openStash,weaponDamageMultiplier} from './backpack.js';
 import {createLootPlan} from './loot-plan.js';
@@ -77,7 +77,7 @@ function resetInput(){weaponWasVisible=false;pointerControls?.reset();cancelActi
 function handsFree(){return !healing&&!crimson&&!shove&&!locomotion(state).vault&&!punch;}
 function canUseWeapon(){return mode==='playing'&&!vehicle&&reload<=0&&handsFree();}
 function canFireInput(){return canUseWeapon()&&!searchAction&&(['melee','saw'].includes(weaponProfile(state).kind)||!firstPersonMotion.obstructed);}
-function canInteract(target){return mode==='playing'&&handsFree()&&!pendingStrike&&!searchAction&&!restore&&!!target&&canPickup(target,state)&&(!['weapon','stash'].includes(target.kind)||reload<=0);}
+function canInteract(target){return mode==='playing'&&handsFree()&&!pendingStrike&&!searchAction&&!restore&&!!target&&canPickup(target,state)&&(!['weapon','stash','bench'].includes(target.kind)||reload<=0);}
 function canAim(){return canFireInput()&&!firstPersonMotion.obstructed&&!['melee','saw'].includes(weaponProfile(state).kind);}
 function releaseCombat(){meleeFollowup=null;firing=aiming=false;charge=0;pointerControls?.releaseCombat();}
 function resetTravel(){input.jump=false;state.vy=0;resetLocomotion(state);firstPersonMotion.reset();movementFrame={};releaseCombat();}
@@ -136,7 +136,7 @@ function openMap(){if(!['playing','pause','map'].includes(mode))return;
   mapFromPause=mode==='pause';mode='map';unlock();sound.pause(true);$('overlay').hidden=true;$('hud').hidden=true;$('map-screen').hidden=false;renderMapRelays();renderRecords();drawMap();$('map-save').textContent=saveNotice||'Progress saves at shelters, stations and every 45 seconds.';$('close-map').focus();}
 function showSettings(from){settingsFrom=from;showOverlay('settings');if(from==='title')menuSound();}
 function retry(){resetNavigation(grid);resetTravel();searchAction=healing=null;const camp=LANDMARKS.find(p=>p.id===state.checkpoint)||LANDMARKS[0];Object.assign(state,{x:camp.x+3,z:camp.z-4,health:100,stamina:100,vy:0,y:supportHeight(data,camp.x+3,camp.z-4)});state.reserve=Math.max(state.reserve,Math.min(16,weaponProfile(state).reserve));storeAmmo(state);for(const p of projectiles)p.mesh.removeFromParent();projectiles.length=0;pendingStrike=null;charge=heat=0;barrelCooling=false;generatorRun=null;state.medkits=Math.max(state.medkits,1);vehicle=null;reload=0;restore=null;damageTimer=contactSoundTimer=0;for(const e of actors.enemies){e.notice=0;e.lastKnown=null;e.path=[];e.navTimer=0;e.attackTimer=0;e.seesPlayer=false;e.cooldown=1;}save();resume();notify('Back at shelter. The signal is still alive.');}
-function openPack(container=null){if(!['playing','pause'].includes(mode)||vehicle||reload>0||crimson)return;if(healing){notify('Finish applying the dressing first.');return;}clearNotice('search');packFrom=mode;searchAction=null;pendingStrike=null;mode='backpack';unlock();sound.pause(true);$('overlay').hidden=true;$('hud').hidden=true;backpackUI.open(container);}
+function openPack(container=null,atBench=false){if(!['playing','pause'].includes(mode)||vehicle||reload>0||crimson)return;if(healing){notify('Finish applying the dressing first.');return;}clearNotice('search');packFrom=mode;searchAction=null;pendingStrike=null;mode='backpack';unlock();sound.pause(true);$('overlay').hidden=true;$('hud').hidden=true;backpackUI.open(container,atBench);}
 function closePack(){backpackUI.close();if(packFrom==='pause')showOverlay('pause');else resume();}
 function useRemedy(id='dressing'){
  const item=itemDefinition(id),n=id==='dressing'?state.medkits:state.backpack.items[id];if(!item?.heal||!n||state.health>=100||vehicle||reload>0||healing||crimson||shove||locomotion(state).vault||punch)return false;
@@ -244,6 +244,11 @@ function nearestInteraction(){
     const d=Math.hypot(dx,dz);if(!(d<2.6))continue;
     const searched=state.backpack.searched.includes(c.id),focused=searchFocused(state,c);if(!searched&&!focused)continue;const empty=searched&&!Object.values(state.backpack.remaining[c.id]||{}).some(n=>n>0);if(empty&&!focused)continue;const oy=state.y+1.7,ty=c.y+.5,ray=new T.Vector3(dx,ty-oy,dz),length=ray.length();if(clearShot([state.x,oy,state.z],ray.normalize().toArray(),Math.max(0,length-.7),grid))add('stash',c,c.x,c.z,(searched?'Open ':'Search ')+c.name,empty?2:2.6,empty?2:0);
   }
+  for(const b of scenery.benches){
+    if(Math.abs(state.x-b.x)>2.65||Math.abs(state.z-b.z)>2.65||Math.abs(state.y-b.y)>1.45)continue;
+    if(canReachBench(state,b,grid))
+      add('bench',b,b.x,b.z,'Workbench',2.65);
+  }
   for(const person of SURVIVORS)add('survivor',person,person.x,person.z,'Speak with '+person.name.split(' · ')[0],2.8);
   for(const s of data.supplies)if(!state.collected.includes(s.id))add('supply',s,s.x,s.z,s.type==='ammo'?'Take ammunition & fuel':'Take field dressing',2.4);
   for(const c of caches)if(!state.collected.includes(c.id))add('weapon',c,c.x,c.z,'Take '+WEAPONS.find(w=>w.id===c.weapon).name,2.5);
@@ -256,6 +261,7 @@ function nearestInteraction(){
 }
 function interact(){
   if(mode!=='playing')return;interaction=nearestInteraction();const i=interaction;if(!canInteract(i))return;
+  if(i.kind==='bench'){openPack(null,true);return;}
   if(i.kind==='stash'){clearNotice('search');if(state.backpack.searched.includes(i.item.id)){openPack(i.item);return;}if(reload>0||healing)return;searchAction={container:i.item,time:0,x:state.x,z:state.z};releaseCombat();hearNoise(actors.enemies,state.x,state.z,9);sound.play('reload',.14,.75);return;}
   if(i.kind==='record'||i.kind==='contact'||i.kind==='survivor'){openRecord(i.kind==='contact'?CONTACT:i.item);return;}
   if(i.kind==='weapon'){if(reload>0){notify('Finish reloading before recovering a weapon.',1.5);return;}const receipt=recoverWeapon(state,i.item);if(!receipt){notify(weaponProfile({weapon:i.item.weapon}).kind==='melee'?'Already carried. Choose it from the weapon rack.':'Ammunition reserve full. This weapon stays here.',2);return;}const discovered=receipt.id.startsWith('weapon-');if(discovered){selectWeapon(i.item.weapon);backpackUI.rememberWeapon(i.item.weapon);}cacheVisuals.find(c=>c.id===i.item.id).mesh.visible=false;fieldUI.receipt([receipt],discovered?'Weapon recovered':'Spare ammunition');sound.play('collect');save();updateHUD();return;}
@@ -378,6 +384,7 @@ function frame(now,draw=true){
   for(const flame of campVisuals){flame.scale.y=1+Math.sin(elapsed*8)*.15;flame.rotation.y=elapsed;}
   if(draw){
     if(mode!=='inspection'){if(actors){cullActorViews(actors.enemies,camera,mode==='flight'?180:150);updateContactCasters(actors.enemies,camera.position);}updateWeaponFinds(cacheVisuals,state,camera.position);world?.update(fixedTime??elapsed,camera.position,.62,state.relays,camera.fov,camera);scenery?.update(camera.position,camera);lootVisuals?.update(mode==='playing'?dt:0,state,camera.position,searchAction);exploration?.update(mode==='playing'?dt:0,state,camera.position);if(planarRefl&&world&&!reviewScene){planarRefl.update(camera,fixedTime??elapsed,collectReflectionHide,forceRefl,!world.shadowUpdated,clamp((frameCost-18)/16,0,1),actors?.enemies);forceRefl=false;}}
+    if(mode!=='inspection'&&!reviewScene)supplyVisuals.update(camera);
     // Keep the projected grip and FOV fixed. Pull the whole posed rig
     // closer to the eye as it swings over the world-space knees.
     const held=rifle.root.visible?rifle.root:armoryModels.rig;
@@ -498,7 +505,7 @@ function bindControls(){
   window.addEventListener('pointerdown',unlockCoast,true);
   document.addEventListener('visibilitychange',()=>{if(mode==='title'||(mode==='settings'&&settingsFrom==='title'))menuSound();});
   $('crimson-hint').onclick=startCrimson;
-  backpackUI=createBackpackUI({getState:()=>state,equip:selectWeapon,use:useRemedy,close:closePack,changed:(event,items=[])=>{save();updateHUD();if(event==='collect'){for(const item of items)if(item.id.startsWith('weapon-'))backpackUI.rememberWeapon(item.id.slice(7));fieldUI.receipt(items);sound.play('collect',.25,.95);}},announce:notify});$('pause-pack').onclick=()=>openPack();$('mobile-pack').onclick=()=>openPack();
+  backpackUI=createBackpackUI({getState:()=>state,equip:selectWeapon,use:useRemedy,close:closePack,changed:(event,items=[])=>{save();updateHUD();if(event==='craft')sound.play('collect',.3,1.1);if(event==='collect'){for(const item of items)if(item.id.startsWith('weapon-'))backpackUI.rememberWeapon(item.id.slice(7));fieldUI.receipt(items);sound.play('collect',.25,.95);}},announce:notify});$('pause-pack').onclick=()=>openPack();$('mobile-pack').onclick=()=>openPack();
   $('record-close').onclick=closeRecord;$('record-service').onclick=()=>{
    const person=SURVIVORS.find(p=>p.id===recordOpen?.id);
    if(person){

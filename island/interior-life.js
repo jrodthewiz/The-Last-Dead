@@ -19,6 +19,18 @@ export function interiorWallFinish({box},b,life){
   if(frontBack)box('interior-plaster',p.x,y,Math.sign(p.z)*(b.d/2-.209),p.w,hi-lo,.018,c);
   else box('interior-plaster',Math.sign(p.x)*(b.w/2-.209),y,p.z,.018,hi-lo,p.d,c);
  }
+ // The sill projects from the real opening and the apron covers its lower
+ // joint. Leave the sash and the full window opening to the shell.
+ for(const {side,u} of houseShell(b).windows){
+  const end=side<2,sign=side%2===0?1:-1,half=(end?b.d:b.w)/2;
+  const trim=(role,y,w,h,depth,offset,color)=>{
+   const inset=sign*(half-offset);
+   if(end)box(role,u,y,inset,w,h,depth,color);
+   else box(role,inset,y,u,depth,h,w,color);
+  };
+  trim('interior-window-stool',.875,1.48,.075,.24,.234,life.trim);
+  trim('interior-window-apron',.796,1.34,.09,.06,.220,life.trim);
+ }
 }
 
 export function homeLife(k,b,id,{cx,side,back,front,layout},life){

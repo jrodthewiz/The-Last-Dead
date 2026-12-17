@@ -19,6 +19,16 @@ export function createViewBatches(scene,tiles){
       group.tiles.push({mesh,inView:false,selected:grass?new Uint8Array(mesh.count):null});group.total+=mesh.count;
     }
   }
+  // Sprays have a live prefix that changes as the player moves. Only
+  // combine layers sharing their actual template and material.
+  for(const mesh of scene.children){
+    if(!mesh.userData.sprayLayer)continue;
+    const key=mesh.geometry.uuid+mesh.material.uuid;
+    if(!groups.has(key))groups.set(key,{level:'all',tiles:[],total:0,spray:true});
+    const group=groups.get(key);
+    group.tiles.push({mesh,inView:false,version:-1});
+    group.total+=mesh.instanceMatrix.count;
+  }
   for(const group of groups.values()){
     const source=group.tiles[0].mesh,capacity=Math.min(group.total,8192);
     const g=new T.BufferGeometry();
@@ -32,6 +42,11 @@ export function createViewBatches(scene,tiles){
     batch.instanceColor=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3);
     batch.visible=false;batch.frustumCulled=false;batch.receiveShadow=true;
     group.attributes=[batch.instanceMatrix,batch.instanceColor,g.attributes.artRole,g.attributes.artMeta];
+    if(group.spray){
+      group.attributes.length=2;
+      batch.name='Visible '+source.name;
+      batch.receiveShadow=source.receiveShadow;
+    }
     for(const a of group.attributes)a.setUsage(T.DynamicDrawUsage);
     scene.add(batch);
   }
@@ -83,6 +98,9 @@ export function createViewBatches(scene,tiles){
           const m=tile.mesh;
           const visible=m.visible&&(level==='all'||(level==='near')===(m.geometry.drawRange.count===Infinity))&&frustum.intersectsSphere(m.boundingSphere);
           if(visible!==tile.inView){dirty=true;tile.inView=visible;}
+          if(visible&&group.spray&&tile.version!==m.instanceMatrix.version){
+            tile.version=m.instanceMatrix.version;dirty=true;
+          }
           if(visible&&group.grass&&selectGrass(tile))dirty=true;
           if(visible)count+=m.count;
         }
@@ -93,6 +111,12 @@ export function createViewBatches(scene,tiles){
           hidden.push(m);
           if(!dirty)continue;
           if(group.grass){at=packGrass(m,selected,batch,at);continue;}
+          if(group.spray){
+            batch.instanceMatrix.array.set(m.instanceMatrix.array.subarray(0,m.count*16),at*16);
+            batch.instanceColor.array.set(m.instanceColor.array.subarray(0,m.count*3),at*3);
+            at+=m.count;
+            continue;
+          }
           const attrs=m.geometry.attributes;
           batch.instanceMatrix.array.set(m.instanceMatrix.array,at*16);
           batch.instanceColor.array.set(m.instanceColor.array,at*3);

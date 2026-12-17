@@ -1,3 +1,4 @@
+import {roomLight,roomLightGLSL} from './room-light.js';
 import * as T from '../vendor/three.module.js';
 import {SPRAY_RANGE,pineProfile} from './coastal-canopy.js';
 import {DETAIL_PARS,attachDetailUniforms,artDetailDebug,toonLambertChunk} from './detail-materials.js';
@@ -543,6 +544,8 @@ export function paintArchitecture(material){
   shader.uniforms.uFootDir=contactCasterUniforms.footDir;
   shader.uniforms.uFootCount=contactCasterUniforms.footCount;
   shader.uniforms.uArtWind=wind;
+  Object.assign(shader.uniforms,roomLight);
+  shader.fragmentShader='uniform vec4 uRoomBox,uRoomHeight;\n'+shader.fragmentShader;
   shader.vertexShader='uniform float uArtWind;\nattribute float artRole;\nattribute float artAO;\nattribute vec4 artMeta;\nvarying float vArtRole;\nvarying float vArtAO;\nvarying vec4 vArtMeta;\nvarying float vArtInstHash;\nvarying vec3 vArtWorld;\nvarying vec3 vArtNormal;\nvarying vec2 vArtUv;\n'+shader.vertexShader;
   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
    vArtRole=artRole;vArtAO=artAO;vArtMeta=artMeta;vArtUv=uv;
@@ -1069,27 +1072,13 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     outgoingLight+=diffuseColor.rgb*(vec3(.070,.088,.058)+vec3(.085,.105,.065)*under+artFres*.22);
    }
    #if NUM_DIR_LIGHTS > 0
-   // Fable 5.2's gouache material: three painted light steps, a dry-brush break-up,
-   // and a muted olive-bronze palette on leaves. Only built surfaces receive it;
-   // windows, glass, wet asphalt and the planar street stay on the PBR path.
-   float gRole=(vArtRole>-.5&&vArtRole<7.5&&!(vArtRole>5.5&&vArtRole<6.5))?1.:0.;
+   // Leave direct light and its visibility intact. Only add diffuse bounce.
    if(abs(vArtRole-.25)<.01){
-     float bounce=.26+.34*smoothstep(-.5,.8,artWorldNormal.y);
+     float bounce=.19+.29*smoothstep(-.5,.8,artWorldNormal.y);
      outgoingLight+=diffuseColor.rgb*vec3(.94,1.,1.05)*bounce*artSemAO;
    }
-   if(gRole>.5&&abs(vArtRole-.25)>.01){
-    vec3 gL=normalize(directionalLights[0].direction);
-    float gW=saturate(dot(normal,gL)*.5+.5);
-    float gQ=floor(gW*3.)/3.+smoothstep(.42,.58,fract(gW*3.))*(1./3.);
-    vec3 gShadow=diffuseColor.rgb*vec3(.20,.24,.32);
-    vec3 gLit=diffuseColor.rgb*vec3(1.22,1.04,.84);
-    vec3 gPaint=mix(gShadow,gLit,gQ);
-    vec2 gBrushUv=(vArtRole>-.5&&vArtRole<3.5)?vec2(vArtWorld.x*2.2,vArtWorld.y*8.0):(vArtRole>6.5&&vArtRole<8.0)?vec2(vArtWorld.x*4.8,vArtWorld.z*1.2):vArtWorld.xz*3.4;\n    float gBrush=(artNoise(gBrushUv+vec2(.7,-1.3))*.70+artNoise(gBrushUv*2.7-vec2(1.7,.9))*.30)-.5;
-    gPaint*=1.+gBrush*.38;gPaint*=mix(.72,1.,artSemAO);if(vArtRole>3.5&&vArtRole<4.5){float facet=artNoise(vArtWorld.xz*1.9+artWorldNormal.xz*4.1);gPaint*=mix(.78,1.14,facet);}
-    if(vArtRole>3.5&&vArtRole<4.5){float gLum=dot(gPaint,vec3(.2126,.7152,.0722));gPaint=mix(vec3(gLum),gPaint,.55)*vec3(.60,.72,.55);}
-    outgoingLight=mix(outgoingLight,gPaint,(vArtRole>3.5&&vArtRole<4.5)?.82:.46);
-   }
    #endif
+   ${roomLightGLSL}
    if(uArtDebug>.5&&uArtDebug<1.5)outgoingLight=artWorldNormal*.5+.5;
    else if(uArtDebug>1.5&&uArtDebug<2.5)outgoingLight=vec3(pow(clamp(artRough,0.,1.),2.2));`);
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`#include <opaque_fragment>

@@ -12,7 +12,7 @@ import {contactShadow} from './contact-shadow.js';
 // inside their semantic pivots, never allocated during the frame loop.
 export const lootFamily=id=>id==='beer'?'beer':id==='cloth'?'linen':id==='bandage'||id==='antiseptic'?'medical':id.startsWith('ammo-')?'ammo':'tools';
 export function createLootVisuals(scene,containers){
- const box=new T.BoxGeometry(1,1,1),bottle=new T.CylinderGeometry(.8,1,1,6),entries=[],unitTransform=new T.Object3D();
+ const box=new T.BoxGeometry(1,1,1),bottle=new T.CylinderGeometry(.8,1,1,18),entries=[],unitTransform=new T.Object3D();
  const vertices=[],footprint=[[-.75,-1],[.75,-1],[1,-.7],[1,.7],[.75,1],[-.75,1],[-1,.7],[-1,-.7]],rings=[[.30,.18,.03],[.36,.22,.23],[.32,.20,.43],[.285,.165,.41],[.26,.14,.08]];
  const ringPoint=(r,i)=>[footprint[i][0]*r[0],r[2],footprint[i][1]*r[1]];
  for(let r=0;r<rings.length-1;r++)for(let i=0;i<8;i++){const j=(i+1)%8,a=ringPoint(rings[r],i),b=ringPoint(rings[r],j),c=ringPoint(rings[r+1],i),d=ringPoint(rings[r+1],j);vertices.push(...a,...c,...b,...b,...c,...d);}
@@ -23,7 +23,8 @@ export function createLootVisuals(scene,containers){
  for(const r of [0,3]){const a=flapPoint(r,0),b=flapPoint(r,1),c=flapPoint(r,2),d=flapPoint(r,3);if(r===0)flapVertices.push(...a,...c,...b,...a,...d,...c);else flapVertices.push(...a,...b,...c,...a,...c,...d);}
  const clothFlap=new T.BufferGeometry();clothFlap.setAttribute('position',new T.Float32BufferAttribute(flapVertices,3));clothFlap.computeVertexNormals();
  for(const g of [box,bottle,clothBody,clothFlap])g.userData.sharedAsset=true;
- const mats=[0x8c7656,0x5d7660,0xc8bd91,0x446159,0x9b6250,0x243e31,0x795b3d,0x91aaa0].map(color=>new T.MeshStandardMaterial({color,flatShading:true,roughness:.75,metalness:.10,envMapIntensity:.9}));
+ const mats=[0xa88052,0x5d7660,0xead398,0x446159,0xbb4931,0x243e31,0x795b3d,0x91aaa0].map(color=>
+   new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.19,roughness:.75,metalness:.10,envMapIntensity:.9}));
  const piece=(parent,x,y,z,w,h,d,material=0,geometry=box)=>{const m=new T.Mesh(geometry,mats[material]);m.position.set(x,y,z);m.scale.set(w,h,d);m.castShadow=m.receiveShadow=true;parent.add(m);return m;};
  for(const c of containers){
   const group=new T.Group();group.position.set(c.x,c.y,c.z);group.rotation.y=c.yaw||0;scene.add(group);group.name=c.name;
@@ -50,6 +51,18 @@ export function createLootVisuals(scene,containers){
    else{piece(lid,0,.02,depth/2,width,.045,depth,mat);for(const x of [-width*.32,width*.32])piece(lid,x,.048,depth/2,.05,.014,depth,2);piece(group,0,.34,depth/2+.035,.13,.11,.035,2);piece(group,0,.22,depth/2+.05,.28,.045,.035,5);for(const x of [-.13,.13])piece(group,x,.26,depth/2+.05,.04,.10,.035,2);}
   }
   if(/medical|ward/i.test(c.name)){piece(lid,0,bag?.076:.05,depth/2,.25,.012,.065,4);piece(lid,0,bag?.077:.051,depth/2,.065,.012,.25,4);}
+  if(crate){
+   // Wrap all four corners. Pantry crates can be approached from the back.
+   for(const side of [-1,1]){
+    const z=side*(depth/2+.032);
+    for(const x of [-.44,.44]){
+     piece(group,x,.253,z,.077,.413,.021,3);
+     for(const y of [.13,.385])piece(group,x,y,z+side*.015,.027,.027,.013,2);
+    }
+    piece(group,0,.26,z,.28,.133,.019,2);
+    for(const x of [-.062,0,.062])piece(group,x,.26,z+side*.012,.029,.081,.009,6);
+   }
+  }
   const contents=new T.Group(),families=new Map();contents.name='Remaining supplies';group.add(contents);
   const types=['beer','linen','medical','ammo','tools'];
   for(const [i,family]of types.entries()){
