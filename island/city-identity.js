@@ -11,6 +11,9 @@ const RESIDENTS=[
  {id:'photographer',name:'ORIN HOUSE',room:'RESIDENTS & VISITORS',colour:0x9b826b,notice:'COASTAL PHOTOGRAPHS',detail:'THE ISLAND BEFORE THE SILENCE'},
  {id:'gardener',name:'ALDER TERRACE',room:'RESIDENTS & VISITORS',colour:0x708b7d,notice:'RESIDENTS GARDEN',detail:'SEEDS FOR NEXT SPRING'},
 ];
+export const COASTAL_CAFE_FINISH=Object.freeze({teal:0x426f67,linen:0xc3bb96,frame:0x485750,tile:0x8fa692});
+export function isCoastalCafe(b){return b.cityInterior&&b.district==='oldtown'&&cityIdentity(b).id==='cafe';}
+
 export function cityIdentity(b){
  if(b.district==='downtown')return BUSINESSES[b.seed%BUSINESSES.length];
  if(b.district==='civic')return b.id==='hospital-main'||b.id==='clinic'?{id:'medical',name:'NORTHPOINT HOSPITAL',room:'WARD & ADMISSIONS',colour:0x77978a,notice:'CARE & RECOVERY',detail:'EMERGENCY SUPPLIES AT RECEPTION'}:RESIDENTS[b.seed%RESIDENTS.length];
