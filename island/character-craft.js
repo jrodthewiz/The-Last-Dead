@@ -1,3 +1,4 @@
+import {mergeGeometries} from '../vendor/utils/BufferGeometryUtils.js';
 import * as T from '../vendor/three.module.js';
 
 // Retain the authored rig/UVs, but compress busy cloth detail into readable
@@ -33,6 +34,8 @@ export function dressSurvivor(actor,{operator=false,palette:rolePalette}={}){
  const cloth=new T.MeshStandardMaterial({color:operator?0x716348:0x555440,roughness:.88,vertexColors:true});
  const leather=new T.MeshStandardMaterial({color:0x45372a,roughness:.67,vertexColors:true});
  const stitch=new T.MeshStandardMaterial({color:0x988365,roughness:.76,vertexColors:true});
+ const canvas=new T.MeshStandardMaterial({color:0x766d56,roughness:.93,vertexColors:true});
+ const hardware=new T.MeshStandardMaterial({color:0x8d8a73,roughness:.47,metalness:.3,vertexColors:true});
  const z=depth+.043;
  const fibers=new Uint8Array(128*128*4);
  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
@@ -44,9 +47,9 @@ export function dressSurvivor(actor,{operator=false,palette:rolePalette}={}){
  const weave=new T.DataTexture(fibers,128,128);
  weave.magFilter=T.LinearFilter;weave.minFilter=T.LinearMipmapLinearFilter;
  weave.generateMipmaps=true;weave.needsUpdate=true;
- cloth.map=weave;leather.map=weave;
+ cloth.map=weave;leather.map=weave;canvas.map=weave;
  function bundle(halfWidth,halfHeight,halfDepth,cy,cz,material,ox=0){
-  const geometry=new T.BoxGeometry(2,2,2,8,8,4);
+  const geometry=new T.BoxGeometry(2,2,2,4,4,3);
   const vertex=geometry.attributes.position,tints=[];
   const arc=Math.min(halfWidth,halfHeight,halfDepth)*.62;
   for(let i=0;i<vertex.count;i++){
@@ -68,6 +71,19 @@ export function dressSurvivor(actor,{operator=false,palette:rolePalette}={}){
   mesh.position.set(center.x+ox*unit,bounds.min.y+cy*unit,center.z+cz*unit);
   mesh.scale.setScalar(unit);kit.add(mesh);
  }
+ function roll(radius,length,cy,cz,material,ox=0,vertical=false){
+  const geometry=new T.CylinderGeometry(radius,radius,length,10,1,false);if(!vertical)geometry.rotateZ(Math.PI/2);
+  const vertex=geometry.attributes.position,tints=[];
+  for(let i=0;i<vertex.count;i++){
+   const radial=vertical?Math.hypot(vertex.getX(i),vertex.getZ(i))/radius:vertex.getY(i)/radius;
+   const stripe=Math.sin((vertical?vertex.getY(i):vertex.getX(i))*55+vertex.getZ(i)*17);
+   const tone=.82+.16*T.MathUtils.clamp(radial*.5+.5,0,1)+.04*stripe;
+   tints.push(tone,tone*.98,tone*.93);
+  }
+  geometry.setAttribute('color',new T.Float32BufferAttribute(tints,3));
+  const mesh=new T.Mesh(geometry,material);
+  mesh.position.set(center.x+ox*unit,bounds.min.y+cy*unit,center.z+cz*unit);mesh.scale.setScalar(unit);kit.add(mesh);
+ }
  bundle(.153,.174,.079,1.278,z,cloth);
  bundle(.143,.070,.037,1.206,z+.076,cloth);
  bundle(.156,.054,.088,1.405,z,leather);
@@ -76,7 +92,43 @@ export function dressSurvivor(actor,{operator=false,palette:rolePalette}={}){
   bundle(.013,.116,.012,1.331,z+.084,leather,x);
   bundle(.018,.015,.012,1.324,z+.096,stitch,x);
  }
+ bundle(.151,.013,.086,1.118,z,leather);
+ roll(.043,.31,1.493,z+.055,canvas);
+ for(const x of [-.085,.085]){
+  roll(.046,.021,1.498,z+.055,leather,x);
+  bundle(.021,.011,.007,1.478,z+.091,hardware,x);
+ }
+ for(const s of [-1,1]){
+  bundle(.035,.072,.051,1.184,z+.018,cloth,s*.171);
+  bundle(.040,.017,.057,1.247,z+.018,leather,s*.174);
+  bundle(.007,.050,.027,1.186,z+.018,leather,s*.208);
+  bundle(.005,.013,.015,1.208,z+.018,hardware,s*.214);
+  bundle(.008,.074,.017,1.318,z+.022,leather,s*.156);
+  bundle(.006,.014,.013,1.318,z+.036,hardware,s*.166);
+ }
+ bundle(.142,.023,.014,1.261,z+.114,leather);
+ bundle(.017,.046,.011,1.267,z+.125,leather);
+ bundle(.027,.020,.009,1.274,z+.139,hardware);
+ bundle(.007,.021,.012,1.274,z+.148,stitch);
+
+ bundle(.126,.005,.006,1.173,z+.11,stitch);
+ if(operator){
+  bundle(.024,.036,.024,1.297,z+.024,leather,.182);
+  roll(.005,.115,1.389,z+.024,hardware,.188,true);
+  roll(.007,.014,1.454,z+.024,hardware,.188,true);
+ }
  actor.updateMatrixWorld(true);
+ const batches=new Map();
+ for(const part of kit.children){
+  part.geometry.applyMatrix4(part.matrix);
+  if(!batches.has(part.material))batches.set(part.material,[]);
+  batches.get(part.material).push(part.geometry);
+ }
+ kit.clear();
+ for(const [material,parts] of batches){
+  kit.add(new T.Mesh(mergeGeometries(parts),material));
+  for(const part of parts)part.dispose();
+ }
  actor.userData.bones.Spine02.attach(kit);
  return {kit,unit};
 }

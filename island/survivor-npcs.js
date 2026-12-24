@@ -25,7 +25,7 @@ export function createSurvivorNPCs(scene,gltf,data){
    prop.add(fold);
   }
   scene.add(prop);
-  const person={...definition,actor,prop,floor,rest,time:definition.id==='mara'?0:2.4,attention:0,activity:'working',soles:[],arms:[]};
+  const person={...definition,actor,prop,floor,rest,time:definition.id==='mara'?0:2.4,attention:0,gaze:0,turn:0,activity:'working',soles:[],arms:[]};
   s.body.skeleton.update();const p=new T.Vector3(),positions=s.body.geometry.attributes.position;
   for(let i=0;i<positions.count;i++){s.body.getVertexPosition(i,p).applyMatrix4(s.body.matrixWorld);if(p.y<floor+.07)person.soles.push(i);}
   const stride=Math.max(1,Math.floor(person.soles.length/64));person.soles=person.soles.filter((_,i)=>i%stride===0);
@@ -38,20 +38,35 @@ export function createSurvivorNPCs(scene,gltf,data){
  }
  const a=new T.Vector3(),c=new T.Vector3(),h=new T.Vector3(),axis=new T.Vector3(),pole=new T.Vector3(),elbow=new T.Vector3(),from=new T.Vector3(),to=new T.Vector3(),point=new T.Vector3(),q=new T.Quaternion(),parent=new T.Quaternion(),inverse=new T.Quaternion();
  const turn=(bone,u,v)=>{q.setFromUnitVectors(u.normalize(),v.normalize());bone.parent.getWorldQuaternion(parent);inverse.copy(parent).invert();q.premultiply(inverse).multiply(parent).multiply(bone.quaternion);bone.quaternion.copy(q);bone.updateWorldMatrix(true,true);};
+ function yawBone(bone,angle){
+  bone.parent.getWorldQuaternion(parent).invert();
+  axis.set(0,1,0).applyQuaternion(parent);
+  bone.quaternion.premultiply(q.setFromAxisAngle(axis,angle));
+ }
  function update(dt,state,camera){for(const n of people){
   const actor=n.actor,s=actor.userData,b=s.bones;actor.visible=camera.distanceToSquared(actor.position)<125**2;n.prop.visible=actor.visible;if(!actor.visible)continue;
   for(const r of n.rest)r.bone.quaternion.copy(r.q);s.mixer.update(dt);for(const r of n.rest)r.q.copy(r.bone.quaternion);
   const near=Math.hypot(state.x-n.x,state.z-n.z)<3.3&&Math.abs(state.y-n.floor)<2;n.attention=T.MathUtils.damp(n.attention,near?1:0,4,dt);n.time+=dt*(1-n.attention);n.activity=n.attention>.8?'listening':'working';
   // Work pauses before attention turns; feet and hips keep their planted stance.
-  const facing=Math.atan2(state.x-n.x,state.z-n.z)+Math.PI-n.yaw,look=Math.atan2(Math.sin(facing),Math.cos(facing));b.Head.rotation.y+=T.MathUtils.clamp(look,-.65,.65)*n.attention;b.Head.rotation.x+=.13*(1-n.attention);b.Spine02.rotation.x+=.075*(1-n.attention);
+  const facing=Math.atan2(state.x-n.x,state.z-n.z)+Math.PI-n.yaw;
+  const look=Math.atan2(Math.sin(facing),Math.cos(facing));
+  const target=T.MathUtils.clamp(look,-1.02,1.02)*n.attention;
+  n.gaze=T.MathUtils.damp(n.gaze,target,13,dt);
+  n.turn=T.MathUtils.damp(n.turn,target*.36,5,dt);
+  const working=1-n.attention;
+  const cycle=n.time%6.4,stroke=Math.sin(cycle*3.8)*(1-T.MathUtils.smoothstep(cycle,4,4.5));
+  b.Spine02.rotation.x+=(.075+.036*stroke)*working;
+  b.Head.rotation.x+=(.13-.018*stroke)*working;
+  yawBone(b.Spine02,n.turn);
+  yawBone(b.Head,T.MathUtils.clamp(n.gaze-n.turn,-.7,.7));
   actor.updateMatrixWorld(true);s.body.skeleton.update();let low=Infinity;for(const index of n.soles){s.body.getVertexPosition(index,point).applyMatrix4(s.body.matrixWorld);low=Math.min(low,point.y);}if(Number.isFinite(low))actor.position.y+=n.floor-low;actor.updateMatrixWorld(true);
-  const cycle=(n.time%6.4),stroke=Math.sin(cycle*3.8)*(1-T.MathUtils.smoothstep(cycle,4,4.5)),work=1-T.MathUtils.smoothstep(cycle,4.5,5.1)+T.MathUtils.smoothstep(cycle,5.8,6.4);n.workWeight=work*(1-n.attention*.9);n.activity=n.attention>.8?'listening':work<.1?'resting':'working';
+  const work=1-T.MathUtils.smoothstep(cycle,4.5,5.1)+T.MathUtils.smoothstep(cycle,5.8,6.4);n.workWeight=work*(1-n.attention*.9);n.activity=n.attention>.8?'listening':work<.1?'resting':'working';
   for(const arm of n.arms){
    arm.hand.getWorldQuaternion(arm.base);arm.restPalm.copy(arm.palm);arm.hand.localToWorld(arm.restPalm);
    const right=arm.side==='Right';
-   if(n.id==='mara')arm.target.set(n.x+(right?-.19+stroke*.18:.28),groundHeight(-541,175)+(right?1.19:1.16),175.3);
+   if(n.id==='mara')arm.target.set(n.x+(right?.19+stroke*.18:-.28),groundHeight(-541,175)+(right?1.19:1.16),175.3);
    else if(n.id==='nell'){
-    const lateral=right?.13:-.13,reach=.36+.024*stroke;
+    const lateral=right?-.13:.13,reach=.36+.024*stroke;
     arm.target.set(n.x-lateral*Math.cos(n.yaw)-reach*Math.sin(n.yaw),n.floor+1.18+.035*stroke,n.z+lateral*Math.sin(n.yaw)-reach*Math.cos(n.yaw));
    }
    else arm.target.set(953.03+(right?stroke*.05:0),15.28,-301+(right?.23:-.3));
@@ -59,11 +74,11 @@ export function createSurvivorNPCs(scene,gltf,data){
    // Target the palm centre, preserving the imported wrist orientation. The
    // hand-carried tool follows this contact point, never an unrelated sine.
    arm.hand.getWorldPosition(h);point.copy(arm.restPalm).sub(h);arm.target.sub(point);
-   arm.upper.getWorldPosition(a);arm.lower.getWorldPosition(c);arm.hand.getWorldPosition(h);const l1=a.distanceTo(c),l2=c.distanceTo(h),distance=T.MathUtils.clamp(a.distanceTo(arm.target),Math.abs(l1-l2)+.001,l1+l2-.001);axis.copy(arm.target).sub(a).normalize();pole.set(right?-.5:.5,-.4,.25).applyAxisAngle(T.Object3D.DEFAULT_UP,n.yaw);pole.addScaledVector(axis,-pole.dot(axis)).normalize();const along=(l1*l1-l2*l2+distance*distance)/(2*distance);elbow.copy(a).addScaledVector(axis,along).addScaledVector(pole,Math.sqrt(Math.max(0,l1*l1-along*along)));
+   arm.upper.getWorldPosition(a);arm.lower.getWorldPosition(c);arm.hand.getWorldPosition(h);const l1=a.distanceTo(c),l2=c.distanceTo(h),distance=T.MathUtils.clamp(a.distanceTo(arm.target),Math.abs(l1-l2)+.001,l1+l2-.001);axis.copy(arm.target).sub(a).normalize();pole.set(right?.44:-.44,-.55,.25).applyAxisAngle(T.Object3D.DEFAULT_UP,n.yaw);pole.addScaledVector(axis,-pole.dot(axis)).normalize();const along=(l1*l1-l2*l2+distance*distance)/(2*distance);elbow.copy(a).addScaledVector(axis,along).addScaledVector(pole,Math.sqrt(Math.max(0,l1*l1-along*along)));
    turn(arm.upper,from.copy(c).sub(a),to.copy(elbow).sub(a));arm.lower.getWorldPosition(c);arm.hand.getWorldPosition(h);turn(arm.lower,from.copy(h).sub(c),to.copy(arm.target).sub(c));arm.hand.parent.getWorldQuaternion(parent).invert();arm.hand.quaternion.copy(parent.multiply(arm.base));arm.hand.updateWorldMatrix(true,true);
    if(right){n.prop.position.copy(arm.palm);arm.hand.localToWorld(n.prop.position);if(n.id==='nell'){
-     n.prop.position.x+=.13*Math.cos(n.yaw);
-     n.prop.position.z-=.13*Math.sin(n.yaw);
+     n.prop.position.x-=.13*Math.cos(n.yaw);
+     n.prop.position.z+=.13*Math.sin(n.yaw);
     }
     n.prop.position.y-=.045;n.prop.rotation.set(0,n.id==='mara'?Math.PI/2:n.yaw,0);}
   }
