@@ -8,7 +8,7 @@ import {TRAILS,reservedPlace} from './places.js';
 import {placeDetails} from './place-art.js';
 import {buildInterior,compilePieces} from './interior-plan.js';
 import {createInteriorContactMaterial} from './interior-contact.js';
-import {cityIdentity} from './city-identity.js';
+import {cityIdentity,COASTAL_CAFE_FINISH,isCoastalCafe} from './city-identity.js';
 import {cityForecourtPlan} from './city-forecourts.js';
 import {civicCraftPlan} from './civic-craft.js';
 import {routeCraft} from './route-craft.js';
@@ -538,14 +538,26 @@ function compileBuilding(kit,b,arrivalTreads){
     if(b.roof==='crown')towerCrown(kit,b,topY,top);
   }
   if(FRONTAGES[b.id]||b.id==='building-79'){kit.surface=0;return;}
-  if(b.enterable){kit.box(b.x,y+2.85,b.z+b.d/2+.85,b.cityInterior?5.4:4.3,b.cityInterior?.18:.25,2.2,b.accent);for(const sign of [-1,1])kit.box(b.x+sign*(b.cityInterior?2.45:2),y+1.3,b.z+b.d/2+1.5,b.cityInterior?.22:.16,2.6,b.cityInterior?.22:.16,b.cityInterior?COLORS.metal:COLORS.wood);}
+  if(b.enterable){
+    const cafe=isCoastalCafe(b),edge=b.z+b.d/2,cafeFinish=COASTAL_CAFE_FINISH;
+    kit.box(b.x,y+2.85,edge+.85,b.cityInterior?5.4:4.3,b.cityInterior?.18:.25,2.2,cafe?cafeFinish.teal:b.accent);
+    if(cafe){
+      kit.box(b.x,y+2.91,edge+1.94,5.4,.065,.13,cafeFinish.frame,0,0);
+      for(let bay=0;bay<9;bay++){
+        const x=b.x+(bay-4)*.59,color=bay%2?cafeFinish.linen:cafeFinish.teal;
+        kit.box(x,y+2.946,edge+.85,.589,.022,2.12,color,0,0);
+        kit.box(x,y+2.80,edge+1.974,.587,.18,.05,color,0,0);
+      }
+    }
+    for(const sign of [-1,1])kit.box(b.x+sign*(b.cityInterior?2.45:2),y+1.3,edge+1.5,b.cityInterior?.22:.16,2.6,b.cityInterior?.22:.16,b.cityInterior?COLORS.metal:COLORS.wood);
+  }
   else{const color=[0x8b5945,0x536d65,0xb9a267][b.seed%3];kit.box(b.x,y+3,b.z+b.d/2+.8,b.w-2,.3,1.8,color);for(let k=0;k<3;k++)kit.box(b.x-6+k*6,y+1.5,b.z+b.d/2+.1,3.6,2.3,.13,0x3c5353,0,5);}kit.surface=0;
   if(b.id==='arrival-house'){
     // Mount the shelter name on the gable, above the porch roof.
     kit.box(b.x,y+4,b.entry.z+.19,6.5,1.22,.38,COLORS.darkwood);
     sign(kit.scene,'MARINER’S REST',b.x,y+4,b.entry.z+.39,6.5);
   }
-  if(b.cityInterior){const identity=cityIdentity(b);kit.label({x:b.x,y:y+2.36,z:b.entry.z+1.97,w:4.9,h:.72,text:identity.name,subline:identity.room,colour:identity.colour});}
+  if(b.cityInterior&&!isCoastalCafe(b)){const identity=cityIdentity(b);kit.label({x:b.x,y:y+2.36,z:b.entry.z+1.97,w:4.9,h:.72,text:identity.name,subline:identity.room,colour:identity.colour});}
 }
 export function sign(scene,text,x,y,z,width=6,rotation=0,dark=false,posts=false){
   // R60 signboard reliability fix: render onto a 512x128 POT canvas and upload
@@ -824,8 +836,11 @@ function streetDetails(scene,kit,data,lampSpots){
   const shops=['ORIN PROVISIONS','THE RECORD ROOM','NORTH STAR PHARMACY','MORROW & SONS','ALDER BOOKSHOP','COASTAL HARDWARE','LAST LIGHT CAFÉ','SAINT ORIN POST'];i=0;
   // Repeated shop fronts share one full-resolution lettering texture per name.
   const fronts=new Map(),boards=[];
-  for(const b of data.buildings.filter(b=>b.district==='oldtown'&&b.enterable)){const fallback=shops[i++%shops.length],name=b.id==='building-79'?cityIdentity(b).name:b.id==='building-87'?'MORROW MARITIME':fallback;if(FRONTAGES[b.id])continue;
-    const w=Math.min(b.w-2,b.id==='building-79'?10:15),z=b.z+b.d/2+.22;
+  for(const b of data.buildings.filter(b=>b.district==='oldtown'&&b.enterable)){
+    const fallback=shops[i++%shops.length],cafe=isCoastalCafe(b);
+    const name=cafe||b.id==='building-79'?cityIdentity(b).name:b.id==='building-87'?'MORROW MARITIME':fallback;
+    if(FRONTAGES[b.id])continue;
+    const w=Math.min(b.w-2,cafe||b.id==='building-79'?10:15),z=b.z+b.d/2+.22;
     if(!fronts.has(name))fronts.set(name,[]);
     fronts.get(name).push({x:b.x,z,w});boards.push({x:b.x,z,w});
   }

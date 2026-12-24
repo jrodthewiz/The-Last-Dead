@@ -53,7 +53,7 @@ function authoredInterior(k,b,y){
 export function interiorPlan(b){
  if(b.cityInterior)return cityInteriorPlan(b);
  const pieces=[],solids=[],floor=b.baseY+.2;
- const k={label(label){pieces.push({shape:'label',...label});},box(x,y,z,w,h,d,color,rotation=0){pieces.push({shape:'box',x,y,z,w,h,d,color,rotation});},add(shape,x,y,z,w,h,d,color,rotation=0){pieces.push({shape,x,y,z,w,h,d,color,rotation});},rod(a,c,r,color){pieces.push({shape:'rod',a,c,r,color});},lastRole(role){pieces.at(-1).role=role;}};
+ const k={label(label){pieces.push({shape:'label',...label});},box(x,y,z,w,h,d,color,rotation=0,finish){pieces.push({shape:'box',x,y,z,w,h,d,color,rotation,finish});},add(shape,x,y,z,w,h,d,color,rotation=0){pieces.push({shape,x,y,z,w,h,d,color,rotation});},rod(a,c,r,color){pieces.push({shape:'rod',a,c,r,color});},lastRole(role){pieces.at(-1).role=role;}};
  const solid=(name,x,z,w,d,h,bottom=0)=>solids.push({id:b.id+'-'+name,x:b.x+x,z:b.z+z,w,d,y:floor+bottom,h});
  if(authoredInterior(k,b,floor)){
   // Existing landmark furniture remains authored; collision uses its actual
@@ -62,7 +62,7 @@ export function interiorPlan(b){
   return {pieces,solids,kind:b.id};
  }
  const wood=0x96856a,dark=0x535a4d,metal=0x425c56,linen=0xc1b797,green=domesticProfile(b)?.colour||0x84927b,clay=0xb38a68;
- const box=(x,y,z,w,h,d,c)=>k.box(b.x+x,floor+y,b.z+z,w,h,d,c);
+ const box=(x,y,z,w,h,d,c,finish)=>k.box(b.x+x,floor+y,b.z+z,w,h,d,c,0,finish);
  const table=(name,x,z,w=2.8,d=1.4)=>{box(x,.84,z,w,.15,d,wood);for(const dx of [-w*.4,w*.4])for(const dz of [-d*.35,d*.35])box(x+dx,.4,z+dz,.13,.8,.13,dark);solid(name,x,z,w,d,.92);};
  const shelf=(x,z,w=2.7)=>{
   for(const dx of [-w/2,w/2])box(x+dx,1.13,z,.14,2.26,.65,dark);
@@ -171,13 +171,127 @@ export function interiorPlan(b){
  }else{
   const kind=b.id==='building-54'?'bookshop':b.id==='building-78'?'networkshop':b.id==='building-87'?'chandlery':b.seed%2?'storeroom':'shop';
   table('counter',-4,3,5,1.4);box(-5.2,1.08,3,.6,.4,.6,dark);
-  for(const side of [-1,1])for(let row=0;row<Math.max(2,Math.floor(b.d/8));row++)shelf(side*(b.w/2-1),-b.d/2+2.5+row*5.5,1.4);
+  const bayCount=Math.floor((b.d-9)/4.8),baySpacing=(b.d-9)/bayCount;
+  const bookColours=[0x7a4a42,0x455a4c,0x3e4d5c,0x988157,0xaa9f82,0x594637,0x556b65,0x68505d,0x83523f,0x4b4a3c];
+  const bookLabels=[0xb5a988,0xc0b290,0x8e805f];
+  const bookBands=[0x3a2f28,0x6f5a3e,0x2f3a36,0x5b3330];
+  for(const side of [-1,1])for(let bay=0;bay<bayCount;bay++){
+   const x=side*(b.w/2-.85),z=-b.d/2+2.6+bay*baySpacing;
+   if(kind==='bookshop'){
+    const shelfWood=0x766047,shelfTrim=0x6a533b,shelfBack=0x35322b,shelfKick=0x28231d;
+    const rnd=n=>{const s=Math.sin(b.seed*.013+side*11.7+bay*17.3+n*3.77)*43758.5453;return s-Math.floor(s);};
+    let seed=1;
+    box(x+side*.32,1.10,z,.06,2.20,2.48,shelfBack,2.55);
+    for(const end of [-1,1])box(x,1.10,z+end*1.2,.72,2.20,.10,shelfWood,2.55);
+    box(x,1.09,z,.04,2.02,2.34,shelfBack,2.55);
+    box(x,.08,z,.66,.16,2.36,shelfTrim,2.55);
+    box(x-side*.335,.05,z,.03,.10,2.28,shelfKick,2.55);
+    const deckTops=[.16,.63,1.10,1.57];
+    for(let di=0;di<deckTops.length;di++){
+     const yy=deckTops[di];
+     box(x,yy-.0325,z,.70,.065,2.30,shelfWood,2.55);
+     box(x-side*.345,yy-.085,z,.022,.03,2.28,shelfKick,2.55);
+     pieces.push({shape:'room-contact',role:'bookshop-shelf-contact',x:b.x+x-side*.17,y:floor+yy+.002,z:b.z+z,w:.34,h:1,d:2.28,color:0x292b24});
+     const groups=3+Math.floor(rnd(seed++)*2);
+     let cursor=-1.12;
+     for(let gi=0;gi<groups&&cursor<1.08;gi++){
+      const count=3+Math.floor(rnd(seed++)*4),baseCol=bookColours[Math.floor(rnd(seed++)*bookColours.length)],altCol=bookColours[Math.floor(rnd(seed++)*bookColours.length)];
+      for(let j=0;j<count&&cursor<1.11;j++){
+       const thick=.038+rnd(seed++)*.034;
+       if(cursor+thick>1.13)break;
+       const firstBook=di===0&&gi===0&&j===0,h=.25+rnd(seed++)*.135,depth=.22+rnd(seed++)*.05,front=.31+(rnd(seed++)-.5)*.018,col=rnd(seed++)<.68?baseCol:altCol,zc=z+cursor+thick/2;
+       box(x-side*(front-depth/2),yy+h/2,zc,depth,h,thick,col,2.7);
+       if(firstBook||rnd(seed++)<.34){
+        if(firstBook||rnd(seed++)<.58){
+         box(x-side*(front+.006),yy+h*(.60+rnd(seed++)*.12),zc,.012,Math.min(.10,h*.24),thick*.78,bookLabels[Math.floor(rnd(seed++)*bookLabels.length)],2.8);
+         k.lastRole('shop-stock-label');
+        }else{
+         const band=bookBands[Math.floor(rnd(seed++)*bookBands.length)];
+         for(const f of [.78,.88])box(x-side*(front+.005),yy+h*f,zc,.010,.018,thick*.9,band,2.8);
+        }
+       }
+       cursor+=thick+.004;
+      }
+      cursor+=.08+rnd(seed++)*.14;
+     }
+    }
+    box(x-side*.015,2.145,z,.78,.11,2.54,shelfTrim,2.55);
+    solid(`stock-shelf-${side}-${bay}`,x,z,.74,2.48,2.20);
+    continue;
+   }
+   const rack=(role,inset,y,along,depth,h,width,color,finish)=>{
+    box(x-side*inset,y,z+along,depth,h,width,color,finish);k.lastRole(role);
+   };
+   // Rotate the decks and stock to face the aisle. Leave gaps on the
+   // shelves and between runs so the wall and windows still read.
+   rack('stock-shelf-back',-.32,1.10,0,.08,2.20,2.48,dark,3);
+   for(const end of [-1,1])rack('stock-shelf-upright',0,1.10,end*1.2,.72,2.20,.10,wood,3);
+   for(let deck=0;deck<3;deck++){
+    const y=.30+deck*.69;
+    rack('stock-shelf-deck',0,y,0,.72,.10,2.48,wood,3);
+    for(let slot=0;slot<3;slot++){
+     const stock=(b.seed+bay*3+deck+slot*2+(side>0?2:0))%7;
+     if(stock===0)continue;
+     const along=(slot-1)*.72+(stock%3-1)*.05;
+     const w=kind==='bookshop'?.43:.44+stock%3*.05;
+     const h=kind==='chandlery'?.23+stock%3*.07:.26+stock%3*.09;
+     const color=[linen,green,clay,dark][stock%4];
+     rack('shop-stock',.035,y+.05+h/2,along,.43,h,w,color);
+     if(stock>2)rack('shop-stock-label',.256,y+.08+h*.46,along,.016,.09,w*.57,linen);
+    }
+   }
+   solid(`stock-shelf-${side}-${bay}`,x,z,.74,2.48,2.20);
+  }
   if(kind==='bookshop'){
-   table('reading-table',3,-3,3,1.6);for(let j=0;j<3;j++)box(2.1+j*.65,1.02,-3,.46,.16,.65,j%2?clay:green);
+   table('reading-table',3,-3,3,1.6);
+   for(let j=0;j<3;j++){
+    const bx=2.18+j*.72,bz=-3+(j-1)*.12;
+    let sy=.915;
+    const layers=2+(j%2),baseCol=bookColours[(j+1)%bookColours.length],altCol=bookColours[(j+4)%bookColours.length];
+    for(let l=0;l<layers;l++){
+     const bh=.045+((j+l)%2)*.012;
+     box(bx,sy+bh/2,bz,.38-l*.035,bh,.29+l*.018,l===layers-1?altCol:baseCol,2.7);
+     if(l===layers-1)box(bx-.02,sy+bh+.005,bz,.12,.010,.14,bookLabels[j%bookLabels.length],2.8);
+     sy+=bh+.003;
+    }
+   }
    const zz=b.d/2-5.5;solid('browsing-island',4,zz,1.5,4.1,1.85);
-   box(4,.9,zz,.15,1.8,4,dark);for(const dz of [-2,2])box(4,.9,zz+dz,1.5,1.8,.14,wood);
-   for(let row=0;row<3;row++){box(4,.3+row*.57,zz,1.5,.12,4,wood);for(const side of [-1,1])for(let j=0;j<6;j++)box(4+side*.48,.54+row*.57,zz-1.65+j*.63,.46,.38,.37,[0x8a5f4b,0xa9ab80,0x688b83,0xb69d70][(j+row)%4]);}
-   box(4,1.84,zz,1.6,.12,4.1,linen);
+   const islWood=0x776048,islCore=0x3f362c,islTrim=0x6b533b,islKick=0x29231d,islTop=0x7d664c;
+   const islRnd=n=>{const s=Math.sin(b.seed*.017+n*4.19)*24634.6345;return s-Math.floor(s);};
+   let iseed=1;
+   box(4,.92,zz,.80,1.62,3.90,islCore,2.55);
+   for(const dz of [-1.94,1.94])box(4,.92,zz+dz,1.44,1.62,.10,islWood,2.55);
+   box(4,.07,zz,1.50,.14,4.02,islTrim,2.55);
+   for(const side of [-1,1])box(4+side*.735,.055,zz,.025,.09,3.86,islKick,2.55);
+   const islTops=[.16,.66,1.16];
+   for(const yy of islTops){
+    box(4,yy-.03,zz,1.44,.06,3.88,islWood,2.55);
+    for(const side of [-1,1]){
+     box(4+side*.716,yy-.085,zz,.024,.03,3.84,islKick,2.55);
+     pieces.push({shape:'room-contact',role:'bookshop-island-contact',x:b.x+4+side*.52,y:floor+yy+.002,z:b.z+zz,w:.34,h:1,d:3.82,color:0x292b24});
+     const groups=5+Math.floor(islRnd(iseed++)*2);
+     for(let gi=0;gi<groups;gi++){
+      let cursor=-1.84+gi*(3.65/groups)+islRnd(iseed++)*.042;
+      const count=3+Math.floor(islRnd(iseed++)*4),baseCol=bookColours[Math.floor(islRnd(iseed++)*bookColours.length)],altCol=bookColours[Math.floor(islRnd(iseed++)*bookColours.length)];
+      for(let j=0;j<count&&cursor<1.90;j++){
+       const thick=.052+islRnd(iseed++)*.034;
+       if(cursor+thick>1.94)break;
+       const h=.255+islRnd(iseed++)*.151,depth=.20+islRnd(iseed++)*.05,front=.69+(islRnd(iseed++)-.5)*.018,col=islRnd(iseed++)<.70?baseCol:altCol,zc=zz+cursor+thick/2,xc=4+side*(front-depth/2);
+       box(xc,yy+h/2,zc,depth,h,thick,col,2.7);
+       if(islRnd(iseed++)<.36){
+        if(islRnd(iseed++)<.56)box(4+side*(front+.006),yy+h*(.60+islRnd(iseed++)*.12),zc,.012,Math.min(.095,h*.24),thick*.78,bookLabels[Math.floor(islRnd(iseed++)*bookLabels.length)],2.8);
+        else{
+         const band=bookBands[Math.floor(islRnd(iseed++)*bookBands.length)];
+         for(const f of [.78,.88])box(4+side*(front+.005),yy+h*f,zc,.010,.018,thick*.9,band,2.8);
+        }
+       }
+       cursor+=thick+.004;
+      }
+     }
+    }
+   }
+   box(4,1.79,zz,1.54,.12,4.04,islTop,2.55);
+   pieces.push({shape:'room-contact',role:'bookshop-island-contact',x:b.x+4,y:floor+.004,z:b.z+zz,w:2.08,h:1,d:4.68,color:0x292b24});
   }
   else {
    const packingZ=kind==='chandlery'?8:-4;
@@ -202,7 +316,7 @@ export function interiorPlan(b){
  return {pieces,solids,kind:boat?'boatwright-house':garden?'garden-house':village?'home':b.id==='building-87'?'chandlery':'shop'};
 }
 
-export function compilePieces(kit,pieces){for(const p of pieces){if(p.shape==='label')kit.label(p);else if(p.shape==='rod')kit.rod(p.a,p.c,p.r,p.color);else kit.add(p.shape,p.x,p.y,p.z,p.w,p.h,p.d,p.color,p.rotation||0);}}
+export function compilePieces(kit,pieces){for(const p of pieces){if(p.shape==='label')kit.label(p);else if(p.shape==='rod')kit.rod(p.a,p.c,p.r,p.color);else kit.add(p.shape,p.x,p.y,p.z,p.w,p.h,p.d,p.color,p.rotation||0,null,p.finish);}}
 export function buildInterior(kit,b){
  const plan=interiorPlan(b);
  compilePieces(kit,plan.pieces);

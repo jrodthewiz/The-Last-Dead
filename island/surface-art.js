@@ -545,7 +545,7 @@ export function paintArchitecture(material){
   shader.uniforms.uFootCount=contactCasterUniforms.footCount;
   shader.uniforms.uArtWind=wind;
   Object.assign(shader.uniforms,roomLight);
-  shader.fragmentShader='uniform vec4 uRoomBox,uRoomHeight;\n'+shader.fragmentShader;
+  shader.fragmentShader='uniform vec4 uRoomBox,uRoomHeight,uRoomFinish,uRoomMood;\nuniform vec2 uRoomService;\n'+shader.fragmentShader;
   shader.vertexShader='uniform float uArtWind;\nattribute float artRole;\nattribute float artAO;\nattribute vec4 artMeta;\nvarying float vArtRole;\nvarying float vArtAO;\nvarying vec4 vArtMeta;\nvarying float vArtInstHash;\nvarying vec3 vArtWorld;\nvarying vec3 vArtNormal;\nvarying vec2 vArtUv;\n'+shader.vertexShader;
   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
    vArtRole=artRole;vArtAO=artAO;vArtMeta=artMeta;vArtUv=uv;
@@ -784,8 +784,37 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
      float closeBark=1.-smoothstep(6.,36.,distance(cameraPosition,vArtWorld));
      diffuseColor.rgb*=mix(.85,mix(.61,1.09,ridges),closeBark)*(.81+.29*moss);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.082,.099,.035),smoothstep(.57,.88,moss)*(1.-smoothstep(.1,.46,vArtUv.y)));
-    }else diffuseColor.rgb*=.86+.22*artNoise(uv*vec2(3.,.18));
-    artRough=.86;artMetal=0.;
+     artRough=.86;artMetal=0.;
+    }else if(abs(vArtRole-2.7)<.03){
+     vec2 loc=vArtWorld.xz-uRoomBox.xy;
+     vec3 sn=abs(nWorld);
+     float upright=step(.5,sn.x);
+     float weave=artNoise(vec2(loc.x*33.+loc.y*12.,vArtWorld.y*76.));
+     float cloth=artNoise(vec2(loc.x*9.-loc.y*118.+vArtInstHash*37.,vArtWorld.y*142.));
+     float scuff=artNoise(vec2(loc.x*54.+loc.y*55.+vArtInstHash*23.,vArtWorld.y*9.));
+     float edge=1.-smoothstep(.02,.27,min(vArtUv.x,1.-vArtUv.x));
+     diffuseColor.rgb*=mix(.76,1.12,weave*.55+cloth*.45)*(.87+.24*scuff);
+     diffuseColor.rgb*=1.-edge*upright*.22;
+     diffuseColor.rgb*=1.-(1.-smoothstep(0.,.18,vArtUv.y))*upright*.20;
+     diffuseColor.rgb*=1.-smoothstep(.90,1.,vArtUv.y)*upright*.13;
+     artRough=clamp(.70+(scuff-.5)*.22+cloth*.08,.42,.94);artMetal=0.;
+    }else if(abs(vArtRole-2.8)<.03){
+     float paper=artNoise(vArtWorld.xy*vec2(43.,67.)+vArtWorld.z*29.);
+     diffuseColor.rgb*=.88+paper*.20;
+     diffuseColor.rgb*=mix(1.,.83,smoothstep(.86,1.,vArtUv.y));
+     artRough=.56+paper*.12;artMetal=.04;
+    }else if(abs(vArtRole-2.55)<.025){
+     vec2 loc=vArtWorld.xz-uRoomBox.xy;
+     vec3 sn=abs(nWorld);
+     float along=sn.y>.7?loc.y:(sn.x>.5?vArtWorld.y:loc.x);
+     float across=sn.y>.7?loc.x:(sn.x>.5?loc.y:vArtWorld.y);
+     float grain=artNoise(vec2(along*1.7,across*23.))*.55+artNoise(vec2(along*4.6+3.1,across*61.))*.30+artNoise(vec2(along*12.4,across*137.))*.15;
+     float board=artNoise(vec2(along*.42+vArtInstHash*7.,across*3.3));
+     float wear=artNoise(vec2(along*7.4,across*37.+vArtInstHash*13.));
+     diffuseColor.rgb*=mix(.76,1.17,grain)*(.86+.26*board);
+     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.14,1.08,.98),smoothstep(.48,.80,wear)*.30);
+     artRough=clamp(.68+(grain-.5)*.24,.42,.92);artMetal=.01;
+    }else{diffuseColor.rgb*=.86+.22*artNoise(uv*vec2(3.,.18));artRough=.86;artMetal=0.;}
    }else if(vArtRole<4.5){
     vec3 hueShift=mix(vec3(.86,.93,.82),vec3(1.05,1.02,.88),vArtInstHash);
     float canopyLight=artNoise(vArtWorld.xz*.55+vArtWorld.y*.14);
@@ -960,7 +989,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    float artLayer=vArtRole<.5?7.:vArtRole<1.5?0.:vArtRole<2.5?4.:vArtRole<3.5?3.:vArtRole<4.5?7.:vArtRole<5.5?6.:vArtRole<6.5?6.:vArtRole<7.5?1.:vArtRole<8.5?6.:vArtRole<9.5?2.:vArtRole<10.5?5.:vArtRole<12.5?3.:vArtRole<13.5?7.:2.;
    artDist=length(cameraPosition-vArtWorld);
    float artFade=1.-smoothstep(42.,70.,artDist);
-   bool hasNormalDetail=(vArtRole<3.5||vArtRole>6.5)&&abs(vArtRole-.25)>.01;
+   bool hasNormalDetail=(vArtRole<3.5||vArtRole>6.5)&&abs(vArtRole-.25)>.01&&abs(vArtRole-2.7)>.03&&abs(vArtRole-2.8)>.03;
    vec4 artDetail=hasNormalDetail?artDetailTap(vArtWorld,nWorld,artLayer,artFade):vec4(.5,.5,artRough,.85);
    if(hasNormalDetail)artWorldNormal=artApplyDetail(artWorldNormal,artDetail,artFade*mix(.95,.35,pbrOn)*(1.-artCityWet*.84));
    artRough=clamp(artRough+(artDetail.b-.5)*mix(.28,.16,pbrOn),.06,.99);
@@ -978,16 +1007,34 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    normal=normalize((viewMatrix*vec4(artWorldNormal,0.)).xyz);`);
   shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
    float artCombineAO=vArtAO*mix(1.,artSemAO,.68);
+   vec2 artBookEdge=uRoomBox.zw-abs(vArtWorld.xz-uRoomBox.xy);
+   float artBookMask=uRoomMood.x*uRoomHeight.w*smoothstep(-.05,.12,min(artBookEdge.x,artBookEdge.y));
    vec3 artCosyLift=(vArtMeta.z>.35&&vArtMeta.z<1.2)?vec3(2.80,2.55,2.25):vec3(1.);
    vec3 artOldLift=artInRoom>.5?vec3(2.35,1.80,1.22):(artCottageIn>.5?vec3(1.65,1.55,1.42):artCosyLift);
+   artOldLift=mix(artOldLift,vec3(1.62,1.61,1.58),clamp(artBookMask,0.,1.));
+   artOldLift=mix(artOldLift,vec3(1.58,1.53,1.46),cafeFinish);
    // Orin Travel Office. Keep the rear of the hall cool beyond the ticket desk.
    if(artInRoom>.5 && abs(vArtWorld.x-599.)<12.3 && vArtWorld.z< -14.5 && vArtWorld.z> -56.8)
      artOldLift*=mix(.46,.92,smoothstep(-30.,-15.,vArtWorld.z));
    reflectedLight.indirectDiffuse*=artOldLift*mix(1.,artCombineAO,.48);`);
   shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+   vec2 cafeEdge=uRoomBox.zw-abs(vArtWorld.xz-uRoomBox.xy);
+   float cafeHeight=vArtWorld.y-uRoomHeight.x;
+   float cafeFinish=uRoomFinish.w*uRoomHeight.w*smoothstep(-.08,.22,min(cafeEdge.x,cafeEdge.y))
+    *step(.14,cafeHeight)*(1.-step(uRoomHeight.y,cafeHeight))*artInRoom;
    totalEmissiveRadiance+=artWinEmissive;
    if(artInRoom>.5){
-    vec3 roomFill=vec3(.24,.13,.040);
+    vec3 roomFill=mix(vec3(.24,.13,.040),vec3(.052,.058,.051),cafeFinish);
+    vec2 bookRoomEdge=uRoomBox.zw-abs(vArtWorld.xz-uRoomBox.xy);
+    float bookRoomMask=uRoomMood.x*uRoomHeight.w*smoothstep(-.05,.12,min(bookRoomEdge.x,bookRoomEdge.y));
+    float bookFillH=clamp((vArtWorld.y-uRoomHeight.x)/max(uRoomHeight.y,.5),0.,1.);
+    vec3 bookFill=mix(vec3(.043,.038,.033),vec3(.106,.102,.099),.24+.76*bookFillH);
+    if(vArtRole>2.51&&vArtRole<2.84){
+     float shelfLight=.58+.42*smoothstep(0.,.65,abs(vArtWorld.z-uRoomBox.y));
+     bookFill=(diffuseColor.rgb*vec3(.78,.68,.55)+vec3(.015,.014,.013))*shelfLight;
+    }
+    bookFill*=mix(.72,1.,smoothstep(0.,1.25,min(bookRoomEdge.x,bookRoomEdge.y)));
+    roomFill=mix(roomFill,bookFill,clamp(bookRoomMask,0.,1.));
     if(abs(vArtWorld.x-599.)<12.3 && vArtWorld.z< -14.5 && vArtWorld.z> -56.8){
       vec2 desk=(vArtWorld.xz-vec2(594.5,-25.30))*vec2(.78,.33);
       roomFill*=.09+.46*smoothstep(-24.,-15.,vArtWorld.z);
@@ -1085,7 +1132,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    if(uArtDebug>.5&&uArtDebug<1.5)gl_FragColor=vec4(artWorldNormal*.5+.5,1.);
    else if(uArtDebug>1.5&&uArtDebug<2.5)gl_FragColor=vec4(vec3(clamp(artRough,0.,1.)),1.);`);
  };
- material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v1';
+ material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v2';
  return material;
 }
 
