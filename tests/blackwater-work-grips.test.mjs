@@ -43,6 +43,18 @@ test('survivor working grips, bent arms, counter height and listening transition
     assert.ok(lengthsNow.every((length,k)=>Math.abs(length-lengths[idx][k])<.0001),n.id+' arm stretching');
     if(last[idx])assert.ok(last[idx].distanceTo(h)<.075,n.id+' wrist pop');
     last[idx]=h;
+    if(boat&&idx===1){
+     mesh.skeleton.update();
+     n.prop.updateMatrixWorld(true);
+     local.copy(n.prop.matrixWorld).invert().multiply(mesh.matrixWorld);
+     let lowest=Infinity;
+     for(const index of palmVertices[idx]){
+      mesh.getVertexPosition(index,sample).applyMatrix4(local);
+      if(Math.abs(sample.x)<.069&&Math.abs(sample.z)<.14)lowest=Math.min(lowest,sample.y);
+     }
+     assert.ok(lowest>.0235,'hand entered the plane base '+lowest);
+     if(n.workWeight>.999)assert.ok(lowest<.034,'finger tips failed to wrap '+lowest);
+    }
     if(map){
      mesh.skeleton.update();
      n.prop.updateMatrixWorld(true);

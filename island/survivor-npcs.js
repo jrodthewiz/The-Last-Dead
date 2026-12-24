@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.js';
 import {createMeshySurvivor} from '../assets/survivor/meshy-survivor.js';
+import {fitPlaneGrip} from './grip-curve.js';
 import {createWorkProp} from './survivor-tools.js';
 import {stylizeModel} from './retro-materials.js';
 import {dressSurvivor} from './character-craft.js';
@@ -84,6 +85,7 @@ export function createSurvivorNPCs(scene,gltf,data){
    }else if(boat)arm.target.set(n.x-.29,workingY+.008,175.38);
    else arm.target.set(952.96,workingY+.016,n.z-.23);
    arm.target.lerp(arm.restPalm,1-held);
+   if(boat&&right)arm.target.y+=.128*Math.sin(Math.PI*held);
    arm.upper.getWorldPosition(a);arm.lower.getWorldPosition(c);arm.hand.getWorldPosition(h);
    const l1=a.distanceTo(c),l2=c.distanceTo(h),palm=h.distanceTo(arm.restPalm);
    const flex=.12+held*(map?-.08:.095+.045*stroke);
@@ -109,6 +111,10 @@ export function createSurvivorNPCs(scene,gltf,data){
    axis.applyQuaternion(parent);
    arm.hand.quaternion.premultiply(q.setFromAxisAngle(axis,(right?-1:1)*held*(map?-.28:1.98)));
    arm.hand.updateWorldMatrix(true,true);
+   if(boat&&right){
+    if(!s.arms.geometry.morphAttributes.position)fitPlaneGrip(T,arm,s.arms);
+    s.arms.morphTargetInfluences[0]=held;
+   }
   }
  }}
  return {people,colliders,update};
