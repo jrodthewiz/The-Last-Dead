@@ -1,3 +1,4 @@
+import { bindGameCues } from './gameCues.js';
 import {renderReturn,renderStroke,startTidalAir} from './tidal-air.js';
 import {freezeLocalTransforms,sleepHiddenBranch} from './render-lifecycle.js';
 import {supportCorpse,clearCorpseSupport} from './corpse-support.js';
@@ -470,7 +471,7 @@ export class Soundscape {
   constructor(){this.volume=.45;this.buffers=new Map();this.context=null;this.step=0;this.lastPlay=new Map();this.voices=new Set();}
   async start(){
     if(this.context){await this.context.resume();return;}
-    this.context=new (window.AudioContext||window.webkitAudioContext)();this.gain=this.context.createGain();this.gain.gain.value=this.volume;this.nextCoast=this.context.currentTime+3;this.gain.connect(this.context.destination);
+    this.context=new (window.AudioContext||window.webkitAudioContext)();this.gain=this.context.createGain();this.gain.gain.value=this.volume;bindGameCues(this.context,this.gain,()=>this.volume>0);this.nextCoast=this.context.currentTime+3;this.gain.connect(this.context.destination);
     for(const [name,samples] of [['roof',renderReturn(true)],['coast',renderReturn(false)],
       ['stroke-1',renderStroke(-1)],['stroke1',renderStroke(1)]]){
       const buffer=this.context.createBuffer(1,samples.length,16000);
@@ -482,6 +483,7 @@ export class Soundscape {
     // Decode known local samples without turning a missing optional cue into a
     // gameplay failure. The rifle report below has a synthesized fallback.
     // Bound concurrent decoding during scene startup. Prioritize combat cues.
+    Object.assign(paths,{reportBody:'field/shot.wav',boot1:'field/boot1.wav',boot2:'field/boot2.wav',boot3:'field/boot3.wav',blunt:'field/body.wav'});
     const cues=Object.entries(paths).sort(([a],[b])=>Number(/^(voice|shot|reload|hit|step)$/.test(b))-Number(/^(voice|shot|reload|hit|step)$/.test(a)));
     await Promise.all(Array.from({length:5},async()=>{
       while(cues.length){
@@ -539,6 +541,7 @@ export class Soundscape {
     const now=this.context.currentTime;
     if(now-(this.lastReturn??-1)<.18)return;
     this.lastReturn=now;
+    if(id==='carbine'&&this.buffers.has('reportBody'))this.play('reportBody',.105,covered?.93:1);
     const rate=({carbine:1,breach:.78,arc:1.32,ossuary:1.14,carrion:1.08,mourning:.89,reliquary:.74})[id]??1;
     this.play(covered?'roof':'coast',covered?.102:.084,rate,++this.step%2?.24:-.24);
   }
@@ -572,13 +575,14 @@ export class Soundscape {
     const cue=swimming?'stroke'+side:this.buffers.has(variant)?variant:'step';
     if(grass&&!swimming&&this.buffers.has('cloth'))this.play('cloth',.048+.038*effort,.84+side*.09+.18*effort,.29*side);
     if(!this.buffers.has(cue))return;
+    if(!swimming&&!grass){const boot='boot'+[1,2,3,2][this.strideIndex];if(this.buffers.has(boot))this.play(boot,.046*effort,1+.03*side,.12*side);}
     const level=swimming?.145:sprinting?.15:.13;
     this.play(cue,level*(.58+.42*effort),1+.035*side+.045*effort,.12*side);
   }
   engine(speed,on){if(!this.context)return;if(!this.motor){const osc=this.context.createOscillator(),filter=this.context.createBiquadFilter(),gain=this.context.createGain();osc.type='sawtooth';filter.type='lowpass';filter.frequency.value=260;osc.connect(filter);filter.connect(gain);gain.connect(this.gain);gain.gain.value=0;osc.start();this.motor={osc,gain};}this.motor.osc.frequency.setTargetAtTime(32+speed*2.4,this.context.currentTime,.1);this.motor.gain.gain.setTargetAtTime(on?.07:0,this.context.currentTime,.12);}
   setVolume(v){this.volume=v;if(this.gain)this.gain.gain.setTargetAtTime(v,this.context.currentTime,.1);}
   pause(p){if(this.context)(p?this.context.suspend():this.context.resume()).catch(()=>{});}
-  play(name,volume=.35,rate=1,pan=0){if(!this.context||this.context.state!=='running')return;const now=this.context.currentTime;if(['chainsaw','cut','flesh'].includes(name)&&now-(this.lastPlay.get(name)??-1)<(name==='chainsaw'?.24:.14))return;if(this.voices.size>=32)return;this.lastPlay.set(name,now);const buffer=this.buffers.get(name);if(buffer){const source=this.context.createBufferSource(),gain=this.context.createGain();source.buffer=buffer;source.playbackRate.value=rate;gain.gain.value=volume;const stereo=this.context.createStereoPanner();stereo.pan.value=clamp(pan,-1,1);source.connect(gain);gain.connect(stereo);stereo.connect(this.gain);this.voices.add(source);source.onended=()=>{this.voices.delete(source);source.disconnect();gain.disconnect();stereo.disconnect();};source.start();return;}
+  play(name,volume=.35,rate=1,pan=0){if(!this.context||this.context.state!=='running')return;const now=this.context.currentTime;if(['chainsaw','cut','flesh'].includes(name)&&now-(this.lastPlay.get(name)??-1)<(name==='chainsaw'?.24:.14))return;if(this.voices.size>=32)return;this.lastPlay.set(name,now);if(name==='bat-contact'&&this.buffers.has('blunt')&&this.voices.size<30)this.play('blunt',volume*.32,rate,pan);const buffer=this.buffers.get(name);if(buffer){const source=this.context.createBufferSource(),gain=this.context.createGain();source.buffer=buffer;source.playbackRate.value=rate;gain.gain.value=volume;const stereo=this.context.createStereoPanner();stereo.pan.value=clamp(pan,-1,1);source.connect(gain);gain.connect(stereo);stereo.connect(this.gain);this.voices.add(source);source.onended=()=>{this.voices.delete(source);source.disconnect();gain.disconnect();stereo.disconnect();};source.start();return;}
     const ctx=this.context,osc=ctx.createOscillator(),gain=ctx.createGain();osc.type=name==='shot'?'sawtooth':'sine';osc.frequency.setValueAtTime(name==='shot'?150:440,ctx.currentTime);osc.frequency.exponentialRampToValueAtTime(name==='shot'?32:660,ctx.currentTime+.12);gain.gain.setValueAtTime(volume,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.16);osc.connect(gain);gain.connect(this.gain);this.voices.add(osc);osc.onended=()=>{this.voices.delete(osc);osc.disconnect();gain.disconnect();};osc.start();osc.stop(ctx.currentTime+.18);
   }
 }

@@ -17,22 +17,67 @@ export function dressSurvivor(actor,{operator=false,palette:rolePalette}={}){
   geometry.setAttribute('clothTone',new T.Float32BufferAttribute(colours,3));geometry.setAttribute('clothMix',new T.Float32BufferAttribute(amount,1));part.geometry=geometry;
   for(const material of Array.isArray(part.material)?part.material:[part.material]){if(crafted.has(material))continue;crafted.add(material);const previous=material.onBeforeCompile;material.onBeforeCompile=function(shader,renderer){previous.call(this,shader,renderer);shader.vertexShader='attribute vec3 clothTone;attribute float clothMix;varying vec3 vClothTone;varying float vClothMix;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvClothTone=clothTone;vClothMix=clothMix;');shader.fragmentShader='varying vec3 vClothTone;varying float vClothMix;\n'+shader.fragmentShader;shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    float fabricValue=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
-   vec3 painted=vClothTone*(.91+smoothstep(.08,.65,fabricValue)*.18);
-   diffuseColor.rgb=mix(diffuseColor.rgb,painted,vClothMix);`);};const key=material.customProgramCacheKey.bind(material);material.customProgramCacheKey=()=>key()+'-expedition-cloth-v2';material.needsUpdate=true;}
+   vec3 dyed=vClothTone*(.052+1.95*sqrt(max(0.,fabricValue)));
+   vec3 painted=mix(diffuseColor.rgb,dyed,.38);
+   diffuseColor.rgb=mix(diffuseColor.rgb,painted,vClothMix);`);};const key=material.customProgramCacheKey.bind(material);material.customProgramCacheKey=()=>key()+'-expedition-cloth-v3';material.needsUpdate=true;}
  }
  // Fit additions in the asset's rest frame, then attach to the spine so the
  // straps and pack follow the imported walk/run animation without a second rig.
  const unit=height/1.83,kit=new T.Group();kit.name=operator?'Coast radio harness':'Expedition field kit';actor.add(kit);
- const pixels=new Uint8Array(16*16*4);for(let y=0;y<16;y++)for(let x=0;x<16;x++){const i=(y*16+x)*4,v=(x===1||x===14)?193:221+((x*3+y*7)%5)*4;pixels.set([v,v,v,255],i);}const weave=new T.DataTexture(pixels,16,16);weave.colorSpace=T.SRGBColorSpace;weave.magFilter=T.NearestFilter;weave.needsUpdate=true;
- const canvas=new T.MeshLambertMaterial({color:operator?0xa39270:0x879477,map:weave,flatShading:true}),leather=new T.MeshLambertMaterial({color:0x62664c,flatShading:true}),metal=new T.MeshLambertMaterial({color:0xb4b396,flatShading:true});
- const box=(x,y,z,w,h,d,mat)=>{let geometry;if(w>.08&&h>.08){const shape=new T.Shape(),r=Math.min(w,h)*.15;shape.moveTo(-w/2+r,-h/2);for(const [px,py]of [[w/2-r,-h/2],[w/2,-h/2+r],[w/2,h/2-r],[w/2-r,h/2],[-w/2+r,h/2],[-w/2,h/2-r],[-w/2,-h/2+r]])shape.lineTo(px,py);shape.closePath();geometry=new T.ExtrudeGeometry(shape,{depth:d*.8,bevelEnabled:true,bevelSize:.008,bevelThickness:d*.1,bevelSegments:1,steps:1});geometry.translate(0,0,-d*.4);geometry.scale(unit,unit,unit);}else geometry=new T.BoxGeometry(w*unit,h*unit,d*unit);const m=new T.Mesh(geometry,mat);m.position.set(center.x+x*unit,bounds.min.y+y*unit,center.z+z*unit);kit.add(m);return m;};
  const body=actor.userData.body,position=body.geometry.attributes.position;
- const depthAt=(x,y,back=false)=>{let depth=back?-Infinity:Infinity;for(let i=0;i<position.count;i++){point.fromArray(fittedBody,i*3);if(Math.abs(point.x-center.x-x*unit)<.075*unit&&Math.abs(point.y-bounds.min.y-y*unit)<.08*unit)depth=back?Math.max(depth,point.z):Math.min(depth,point.z);}return Number.isFinite(depth)?(depth-center.z)/unit:back?.1:-.1;};
- const packZ=depthAt(0,1.23,true)+.09;
- box(0,1.23,packZ,.31,.40,.16,canvas);box(0,1.39,packZ+.01,.33,.095,.17,leather);box(0,1.12,packZ+.095,.22,.13,.055,canvas);
- for(const x of [-.105,.105]){box(x,1.25,packZ+.099,.025,.33,.025,leather);box(x,1.12,packZ+.12,.04,.035,.014,metal);for(let i=0;i<5;i++){const y=1.22+i*.067;box(x,y,depthAt(x,y)-.017,.038,.075,.026,leather);}box(x,1.22,depthAt(x,1.22)-.038,.05,.045,.017,metal);
-  const path=new T.CatmullRomCurve3([[x,1.38,depthAt(x,1.38)-.023],[x,1.52,-.02],[x,1.49,packZ],[x,1.38,packZ+.09]].map(([px,py,pz])=>new T.Vector3(center.x+px*unit,bounds.min.y+py*unit,center.z+pz*unit)));kit.add(new T.Mesh(new T.TubeGeometry(path,8,.016*unit,4,false),leather));}
- const pouch=box(.15,.95,depthAt(.15,.95)-.045,.11,.13,.07,canvas),loop=box(.15,1.025,depthAt(.15,1.025)-.018,.07,.055,.023,leather);actor.updateMatrixWorld(true);actor.userData.bones.Spine02.attach(kit);actor.userData.bones.Hips.attach(pouch);actor.userData.bones.Hips.attach(loop);
+ let depth=0;
+ for(let i=0;i<position.count;i++){
+  const x=(fittedBody[3*i]-center.x)/unit,y=(fittedBody[3*i+1]-bounds.min.y)/unit;
+  if(Math.abs(x)<.09&&Math.abs(y-1.30)<.12)depth=Math.max(depth,(fittedBody[3*i+2]-center.z)/unit);
+ }
+ const cloth=new T.MeshStandardMaterial({color:operator?0x716348:0x555440,roughness:.88,vertexColors:true});
+ const leather=new T.MeshStandardMaterial({color:0x45372a,roughness:.67,vertexColors:true});
+ const stitch=new T.MeshStandardMaterial({color:0x988365,roughness:.76,vertexColors:true});
+ const z=depth+.043;
+ const fibers=new Uint8Array(128*128*4);
+ for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+  const edge=Math.min(x,127-x,y,127-y);
+  const stitch=edge===6&&(x+y)%5<3;
+  const value=stitch?255:edge<6?143:178+((x*93^y*19)%44)+((x+y)%2)*16;
+  fibers.set([value,value,value,255],(y*128+x)*4);
+ }
+ const weave=new T.DataTexture(fibers,128,128);
+ weave.magFilter=T.LinearFilter;weave.minFilter=T.LinearMipmapLinearFilter;
+ weave.generateMipmaps=true;weave.needsUpdate=true;
+ cloth.map=weave;leather.map=weave;
+ function bundle(halfWidth,halfHeight,halfDepth,cy,cz,material,ox=0){
+  const geometry=new T.BoxGeometry(2,2,2,8,8,4);
+  const vertex=geometry.attributes.position,tints=[];
+  const arc=Math.min(halfWidth,halfHeight,halfDepth)*.62;
+  for(let i=0;i<vertex.count;i++){
+   const u=vertex.getX(i),v=vertex.getY(i),w=vertex.getZ(i);
+   const nx=u*halfWidth,ny=v*halfHeight,nz=w*halfDepth;
+   const x=T.MathUtils.clamp(nx,-halfWidth+arc,halfWidth-arc);
+   const y=T.MathUtils.clamp(ny,-halfHeight+arc,halfHeight-arc);
+   const d=T.MathUtils.clamp(nz,-halfDepth+arc,halfDepth-arc);
+   point.set(nx-x,ny-y,nz-d).normalize().multiplyScalar(arc);
+   const fold=Math.sin(u*7+v*9)*Math.cos(v*12-u*2);
+   const soft=material===cloth?1:0;
+   vertex.setXYZ(i,(x+point.x)*(1-.045*v*soft),y+point.y,d+point.z+.004*soft*fold);
+   const tone=.85+.13*v+.09*soft*fold;
+   tints.push(tone,tone*.98,tone*.94);
+  }
+  geometry.computeVertexNormals();
+  geometry.setAttribute('color',new T.Float32BufferAttribute(tints,3));
+  const mesh=new T.Mesh(geometry,material);
+  mesh.position.set(center.x+ox*unit,bounds.min.y+cy*unit,center.z+cz*unit);
+  mesh.scale.setScalar(unit);kit.add(mesh);
+ }
+ bundle(.153,.174,.079,1.278,z,cloth);
+ bundle(.143,.070,.037,1.206,z+.076,cloth);
+ bundle(.156,.054,.088,1.405,z,leather);
+ bundle(.138,.008,.012,1.353,z+.081,stitch);
+ for(const x of [-.092,.092]){
+  bundle(.013,.116,.012,1.331,z+.084,leather,x);
+  bundle(.018,.015,.012,1.324,z+.096,stitch,x);
+ }
+ actor.updateMatrixWorld(true);
+ actor.userData.bones.Spine02.attach(kit);
  return {kit,unit};
 }
 

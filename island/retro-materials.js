@@ -17,7 +17,7 @@ export function consoleMaterial(material,{textureSize=128,entity=null}={}){
   if(material.map&&!material.map.image){console.warn('Texture unavailable for '+(material.name||'an imported surface')+'; using its authored base colour.');material.map=null;}
   // The infected use their authored mipmapped maps and skinned normals.
   // Skip the console atlas resample and three-tap interpolation at close range.
-  if(entity==='zombie'){
+  if(entity==='zombie'||entity==='survivor'){
     material.flatShading=false;
     material.metalness=0;
     material.metalnessMap=null;
@@ -34,4 +34,4 @@ export function consoleMaterial(material,{textureSize=128,entity=null}={}){
       #endif`);};material.customProgramCacheKey=()=>`console-surface-${w}-${h}`;
   }material.needsUpdate=true;return material;
 }
-export function stylizeModel(root,{emissive=false,textureSize=128,entity=null}={}){const owned=new Map();root.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;const materials=Array.isArray(o.material)?o.material:[o.material];o.material=materials.map(m=>{if(!owned.has(m)){const copy=m.clone();if(!emissive){copy.emissive?.setHex(0);copy.emissiveMap=null;}consoleMaterial(copy,{textureSize,entity});if(entity)paintStylizedEntity(copy,entity);owned.set(m,copy);}return owned.get(m);});if(o.material.length===1)o.material=o.material[0];});return root;}
+export function stylizeModel(root,{emissive=false,textureSize=128,entity=null}={}){const owned=new Map();root.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;const materials=Array.isArray(o.material)?o.material:[o.material];o.material=materials.map(m=>{if(!owned.has(m)){const copy=m.clone();if(!emissive){copy.emissive?.setHex(0);copy.emissiveMap=null;}consoleMaterial(copy,{textureSize,entity:root.userData.source==='meshy-v02'?'survivor':entity});if(entity)paintStylizedEntity(copy,entity);owned.set(m,copy);}return owned.get(m);});if(o.material.length===1)o.material=o.material[0];});return root;}
