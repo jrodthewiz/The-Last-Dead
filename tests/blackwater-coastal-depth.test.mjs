@@ -28,8 +28,26 @@ test('dockworker hands separate from the legs during a lunge',async()=>{
   mixer.update(.35);scene.updateMatrixWorld();body.skeleton.update();
   const g=body.geometry,count=g.index.count;
   separateDockworkerHands(body);
-  assert.ok(g.index.count>count*.97);
-  const {skinWeight:w}=g.attributes;
+  assert.equal(g.index.count,count,'keep every face, including fingertips at the thigh');
+  const {skinWeight:w,position,skinIndex}=g.attributes;
+  const onArm=body.skeleton.bones.map(b=>/(Arm|Hand|Grip)$/.test(b.name));
+  const armWeight=new Float32Array(position.count);
+  const tips=[0,0];
+  for(let i=0;i<position.count;i++){
+    for(let j=0;j<4;j++)if(onArm[skinIndex.getComponent(i,j)])armWeight[i]+=w.getComponent(i,j);
+    const y=position.getY(i),x=position.getX(i);
+    if(y>.71&&y<.816&&Math.abs(x)>.281){
+      assert.ok(armWeight[i]>.999,'outer fingertips must move with the hand');
+      tips[Number(x>0)]++;
+    }
+  }
+  assert.ok(tips.every(n=>n>300));
+  for(let i=0;i<g.index.count;i++){
+    const u=g.index.array[i],v=g.index.array[i%3===2?i-2:i+1];
+    if(Math.max(position.getY(u),position.getY(v))<1.025){
+      assert.ok(Math.abs(armWeight[u]-armWeight[v])<.001,'one continuous weight island per hand');
+    }
+  }
   const p=Array.from({length:w.count},(_,i)=>{
     assert.ok(Math.abs(w.getX(i)+w.getY(i)+w.getZ(i)+w.getW(i)-1)<.0001);
     return body.getVertexPosition(i,new T.Vector3()).applyMatrix4(body.matrixWorld);

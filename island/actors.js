@@ -208,35 +208,47 @@ export function bakeExposedSkin(mesh,sleeveless){
 }
 
 
-// The dockworker scan joins the fingertips to the trousers in the rest
-// pose. Separate the two weight islands before generating any pose,
-// damage, reflection or shadow geometry.
+// The scan is continuous across the texture cuts. Auto-rigging also gave
+// some fingertips more thigh than wrist weight. Identify the disconnected
+// sleeves below the elbows before isolating the two sets of influences.
 export function separateDockworkerHands(mesh){
-  const g=mesh.geometry,{position,skinIndex,skinWeight}=g.attributes;
+  const g=mesh.geometry,{position:p,skinIndex,skinWeight}=g.attributes;
   const limb=mesh.skeleton.bones.map(b=>/(Arm|Hand|Grip)$/.test(b.name));
-  const arm=new Uint8Array(position.count);
-  for(let i=0;i<position.count;i++){
-    if(position.getY(i)>1.39)continue;
+  const linked=new Int32Array(p.count).fill(-1),weld=new Map();
+  const totals=new Float32Array(p.count);
+  for(let i=0;i<p.count;i++){
+    const y=p.getY(i);
+    if(y<.62||y>1.18)continue;
     let total=0;
     for(let j=0;j<4;j++)if(limb[skinIndex.getComponent(i,j)])total+=skinWeight.getComponent(i,j);
-    if(total===0)continue;
-    arm[i]=Number(total>=.5);
-    const weight=arm[i]?total:1-total;
-    const shoulder=T.MathUtils.smoothstep(position.getY(i),1.21,1.39);
+    totals[i]=total;
+    const key=p.getX(i)+','+y+','+p.getZ(i);
+    if(!weld.has(key))weld.set(key,i);
+    linked[i]=weld.get(key);
+  }
+  function root(i){
+    while(linked[i]!==i){linked[i]=linked[linked[i]];i=linked[i];}
+    return i;
+  }
+  const a=g.index.array;
+  for(let i=0;i<a.length;i++){
+    const u=a[i],v=a[i%3===2?i-2:i+1];
+    if(linked[u]>=0&&linked[v]>=0)linked[root(u)]=root(v);
+  }
+  const sleeve=new Set();
+  for(let i=0;i<p.count;i++)if(linked[i]>=0&&totals[i]>.9)sleeve.add(root(i));
+  for(let i=0;i<p.count;i++){
+    const total=totals[i];
+    if(total<=0||total>=1)continue;
+    const arm=sleeve.has(root(i));
+    const weight=arm?total:1-total;
+    const shoulder=T.MathUtils.smoothstep(p.getY(i),1.025,1.18);
     for(let j=0;j<4;j++){
-      const keep=limb[skinIndex.getComponent(i,j)]===!!arm[i];
+      const keep=limb[skinIndex.getComponent(i,j)]===arm;
       const original=skinWeight.getComponent(i,j);
       skinWeight.setComponent(i,j,T.MathUtils.lerp(keep?original/weight:0,original,shoulder));
     }
   }
-  const faces=[],a=g.index.array;
-  for(let i=0;i<a.length;i+=3){
-    const x=a[i],y=a[i+1],z=a[i+2];
-    if((arm[x]!==arm[y]||arm[x]!==arm[z])&&
-       Math.max(position.getY(x),position.getY(y),position.getY(z))<=1.30)continue;
-    faces.push(x,y,z);
-  }
-  g.setIndex(faces);
   smoothCoatShoulders(g,mesh.skeleton.bones.length);
   skinWeight.needsUpdate=true;
 }
@@ -247,14 +259,14 @@ function smoothCoatShoulders(g,joints){
   const {position:p,skinIndex:ids,skinWeight:w}=g.attributes;
   const lookup=new Map(),nodes=[],index=new Int32Array(p.count).fill(-1);
   for(const i of g.index.array){
-    if(index[i]>=0||p.getY(i)<1.14||p.getY(i)>1.64)continue;
+    if(index[i]>=0||p.getY(i)<1.01||p.getY(i)>1.64)continue;
     const key=p.getX(i)+','+p.getY(i)+','+p.getZ(i);
     if(!lookup.has(key)){
       lookup.set(key,nodes.length);
       const weights=new Float32Array(joints);
       for(let j=0;j<4;j++)weights[ids.getComponent(i,j)]+=w.getComponent(i,j);
       const y=p.getY(i),x=Math.abs(p.getX(i));
-      const blend=T.MathUtils.smoothstep(y,1.15,1.28)*(1-T.MathUtils.smoothstep(y,1.48,1.62))*T.MathUtils.smoothstep(x,.055,.145);
+      const blend=T.MathUtils.smoothstep(y,1.025,1.125)*(1-T.MathUtils.smoothstep(y,1.48,1.62))*T.MathUtils.smoothstep(x,.055,.145);
       nodes.push({weights,next:new Float32Array(joints),near:new Set(),blend});
     }
     index[i]=lookup.get(key);
@@ -264,7 +276,7 @@ function smoothCoatShoulders(g,joints){
     const u=index[a[i]],v=index[a[i%3===2?i-2:i+1]];
     if(u>=0&&v>=0&&u!==v){nodes[u].near.add(v);nodes[v].near.add(u);}
   }
-  for(let pass=0;pass<5;pass++){
+  for(let pass=0;pass<9;pass++){
     for(const n of nodes){
       n.next.set(n.weights);
       if(!n.blend||!n.near.size)continue;
