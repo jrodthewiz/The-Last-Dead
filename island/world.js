@@ -11,6 +11,7 @@ import {createInteriorContactMaterial} from './interior-contact.js';
 import {keeperToolGeometries} from './keeper-hatchet.js';
 import {printCapeChart,manifestMaterial} from './cape-chart.js';
 import {intakeBottleGeometry} from './intake-desk.js';
+import {waitingFrameGeometry} from './waiting-bench.js';
 import {serviceBottleGeometry} from './keeper-rack.js';
 import {serviceToolGeometries} from './keeper-tool-board.js';
 import {quayShadowMesh} from './berth-contact.js';
@@ -141,6 +142,7 @@ class Kit {
     const frustum=new T.Frustum(),projection=new T.Matrix4();
     let calls=0,roomContactMaterial=null,chartMaterial=null;const detailMeshes=[],pineTiles=[],sunTiles=[],roomBounds=new Map();
     Object.assign(this.geometries,keeperToolGeometries(T),serviceToolGeometries(T));
+    this.geometries['waiting-frame']=waitingFrameGeometry(T);
     this.geometries['service-bottle']=serviceBottleGeometry(T);
     const chart=this.geometries['cape-chart']=new T.BoxGeometry(1,1,1);
     // Leave paper edges and the unprinted back a single margin colour.

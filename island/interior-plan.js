@@ -9,8 +9,9 @@ import {keeperToolBoard} from './keeper-tool-board.js';
 import {arrivalStack} from './arrival-stack.js';
 import {evacuationBoard} from './evacuation-board.js';
 import {intakeDesk} from './intake-desk.js';
+import {arrivalBenches} from './waiting-bench.js';
 
-function authoredInterior(k,b,y){
+function authoredInterior(k,b,y,solids){
  const x=b.x,z=b.z,wood=0x6b5a43,cream=0xd7d1aa,metal=0x425c56;
  const table=(xx,zz,w,d,h=.85)=>{
   const keeper=b.id==='lightkeeper';
@@ -40,7 +41,7 @@ function authoredInterior(k,b,y){
  if(b.id==='arrival-house'){
   table(x-3,z-3,4,1.6);intakeDesk(k,x-3,y+.925,z-3);
   evacuationBoard(k,x,y,z-b.d/2+.296);
-  for(let i=0;i<3;i++){const xx=x+3.7,zz=z-3+i*2.2;k.box(xx,y+.48,zz,2.6,.2,1.1,0x988160);for(const dx of [-1,1])k.box(xx+dx,y+.23,zz,.1,.46,.7,metal);k.box(xx,y+.95,zz-.47,2.6,.8,.12,wood);}
+  arrivalBenches(k,b,y,solids);
   arrivalStack(k,x-5,y,z+2);return true;
  }
  return false;
@@ -53,7 +54,7 @@ export function interiorPlan(b){
  const pieces=[],solids=[],floor=b.baseY+.2;
  const k={label(label){pieces.push({shape:'label',...label});},box(x,y,z,w,h,d,color,rotation=0,finish){pieces.push({shape:'box',x,y,z,w,h,d,color,rotation,finish});},add(shape,x,y,z,w,h,d,color,rotation=0,finish){pieces.push({shape,x,y,z,w,h,d,color,rotation,finish});},rod(a,c,r,color){pieces.push({shape:'rod',a,c,r,color});},lastRole(role){pieces.at(-1).role=role;}};
  const solid=(name,x,z,w,d,h,bottom=0)=>solids.push({id:b.id+'-'+name,x:b.x+x,z:b.z+z,w,d,y:floor+bottom,h});
- if(authoredInterior(k,b,floor)){
+ if(authoredInterior(k,b,floor,solids)){
   // Existing landmark furniture remains authored; collision uses its actual
   // visible volumes so the bed aisles and supply approaches stay open.
   for(const p of pieces)if(p.shape==='box'&&((p.h>=.12&&p.w>.45&&p.d>.45)||(p.h>1&&Math.min(p.w,p.d)>.075&&Math.max(p.w,p.d)>1)))solids.push({id:b.id+'-furniture',x:p.x,z:p.z,w:p.w,d:p.d,y:p.y-p.h/2,h:p.h});
