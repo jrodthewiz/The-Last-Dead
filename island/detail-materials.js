@@ -637,13 +637,17 @@ diffuseColor.rgb*=1.-eBootMask*.32-eTrouserMask*.16;`
       `${outTarget}
 vec3 eV = normalize(vViewPosition);
 vec3 eVW = normalize(cameraPosition - vEntWPos);
-// R63 true world-space flat facet normal: restores crisp low-poly sculptural
-// planes on trousers, creases, and boots instead of smooth vertex mush.
+// The clear coat on rigid props follows their panels.
 vec3 eCross = cross(dFdx(vEntWPos), dFdy(vEntWPos));
 vec3 eWN = dot(eCross, eCross) > 1e-10 ? normalize(eCross) : normalize(vEntWN);
 if (dot(eWN, eVW) < 0.) eWN = -eWN;
-// Cool coastal storm sky fill vs subtle warm damp-asphalt bounce: preserves
-// clear faceted fold & grime detail on shadowed dark trousers (zero black crush).
+${mode==='zombie'?`
+  // Use the same moving surface as the direct light. A triangle normal on
+  // its own produces a second, glittering set of highlights on moving skin.
+  vec3 eSurface = inverseTransformDirection(normal, viewMatrix);
+  float eFold = mix(.14, .28, eBootMask) * (1. - eSkin);
+  eWN = normalize(mix(eSurface, eWN, eFold));`:''}
+// Cool coastal storm sky fill and warm damp-asphalt bounce.
 vec3 eHemi = mix(vec3(.072, .066, .060), vec3(.142, .148, .160), eWN.y * .5 + .5);
 float eShadowFacet = .78 + .42 * clamp(dot(eWN, normalize(vec3(-.38, .68, .62))) * .5 + .5, 0., 1.);
 outgoingLight += eHemi * diffuseColor.rgb * 1.68 * eShadowFacet;
@@ -664,8 +668,8 @@ if (uEntityParams.z > .01) {
 // Cool sky on wet upward-facing folds and the exposed cheekbones.
 float eSkyWrap=smoothstep(-.32,.88,dot(eWN,normalize(vec3(-.48,.79,.35))));
 // A soft key on the face above the collar. Rest-space masks follow the rig.
-float eFace=eIsZombie*smoothstep(1.42,1.61,vEntRestY)*(1.-smoothstep(.10,.23,abs(vEntRestP.x)));
-outgoingLight+=eFace*(vec3(.028,.023,.019)+diffuseColor.rgb*.52)*(.22+.78*eSkyWrap);
+float eFace=eSkin*smoothstep(1.42,1.61,vEntRestY)*(1.-smoothstep(.10,.23,abs(vEntRestP.x)));
+outgoingLight+=eFace*(vec3(.017,.014,.012)+diffuseColor.rgb*.44)*(.22+.78*eSkyWrap);
 float eWetEdge=pow(1.-saturate(dot(eWN,eVW)),3.);
 outgoingLight+=eIsZombie*eSkyWrap*(diffuseColor.rgb*.55+vec3(.055,.083,.107)*(.13+eWetEdge));
 // R63 directional streetlamp key + warm amber grazing rim: crisp lit-vs-shadow
@@ -695,6 +699,7 @@ outgoingLight+=eIsZombie*eSkyWrap*(diffuseColor.rgb*.55+vec3(.055,.083,.107)*(.1
  float wdMax = max(max(warmDiff.r, warmDiff.g), warmDiff.b);
  outgoingLight += warmDiff / (1. + wdMax * .42);
  vec3 warmRim = lampR * vec3(1.0, .58, .18) * 1.38 + lampS * vec3(1.0, .72, .38) * mix(.16, .24, eBootMask);
+ warmRim *= 1. - eIsZombie * (.37 + .17 * eSkin);
  float wrMax = max(max(warmRim.r, warmRim.g), warmRim.b);
  outgoingLight += (warmRim / (1. + wrMax * .80)) * mix(.64, .60, uStreetlampResponse);
 }`
@@ -738,7 +743,7 @@ outgoingLight+=eIsZombie*eSkyWrap*(diffuseColor.rgb*.55+vec3(.055,.083,.107)*(.1
   };
 
   const suffix = isPhysical ? '-stylized-entity-std-v5' : '-stylized-entity-lambert-v5';
-  material.customProgramCacheKey = () => previousKey() + suffix + (mode==='zombie'?'-skin':'');
+  material.customProgramCacheKey = () => previousKey() + suffix + (mode==='zombie'?'-skin-soft-key':'');
   material.needsUpdate = true;
   return material;
 }
