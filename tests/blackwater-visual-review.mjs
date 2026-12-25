@@ -6,13 +6,13 @@ import {guardBackgroundInput} from './background-input-guard.mjs';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH||'playwright');
 const output=resolve('output/playwright/blackwater-iteration/review');await mkdir(output,{recursive:true});
 const server=await startServer({root:resolve(process.env.BLACKWATER_QA_ROOT||'dist'),port:0});
-const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--enable-webgl','--ignore-gpu-blocklist']});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--enable-webgl','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const report={views:{},errors:[],scope:'Fixed time 48, seed 641979. Ground-level views, final/no-post pair, neutral weapon and sampled real-time reload. No full-playthrough or physical-phone claim.'};
 try{
  const contextOptions={viewport:{width:1440,height:900}};if(!process.env.BLACKWATER_NO_VIDEO)contextOptions.recordVideo={dir:output+'/video',size:{width:960,height:600}};
  const context=await browser.newContext(contextOptions);
  const page=await context.newPage();await guardBackgroundInput(page);page.on('pageerror',e=>report.errors.push(e.message));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
- await page.goto(`http://127.0.0.1:${server.port}/?debug`,{waitUntil:'networkidle',timeout:120000});await page.waitForFunction(()=>!!window.__BLACKWATER__,{},{timeout:120000});
+ await page.goto(`http://127.0.0.1:${server.port}/?debug`,{waitUntil:'networkidle',timeout:300000});await page.waitForFunction(()=>!!window.__BLACKWATER__,{},{timeout:300000});
  await page.getByRole('button',{name:'Begin journey'}).click();await page.evaluate(()=>{const g=window.__BLACKWATER__;g.setTime(48);g.teleport(-745,282,1.27);});await page.waitForTimeout(1000);await page.screenshot({path:output+'/01-ordinary-play.png'});
  for(const [name,pose] of [
    ['02-oldtown',[590,16,7,635,16.5,-2]],
@@ -47,5 +47,5 @@ try{
  report.reloadResult=await page.evaluate(()=>({ammo:window.__BLACKWATER__.state.ammo,reserve:window.__BLACKWATER__.state.reserve}));
  await context.close();
  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});await guardBackgroundInput(mobile);
- await mobile.goto(`http://127.0.0.1:${server.port}/?debug`,{waitUntil:'networkidle'});await mobile.waitForFunction(()=>!!window.__BLACKWATER__,{},{timeout:120000});await mobile.getByRole('button',{name:'Begin journey'}).click();await mobile.waitForTimeout(600);await mobile.screenshot({path:output+'/18-mobile-arrival.png'});await mobile.waitForTimeout(4500);await mobile.screenshot({path:output+'/19-mobile-settled.png'});await mobile.close();
+ await mobile.goto(`http://127.0.0.1:${server.port}/?debug`,{waitUntil:'networkidle'});await mobile.waitForFunction(()=>!!window.__BLACKWATER__,{},{timeout:300000});await mobile.getByRole('button',{name:'Begin journey'}).click();await mobile.waitForTimeout(600);await mobile.screenshot({path:output+'/18-mobile-arrival.png'});await mobile.waitForTimeout(4500);await mobile.screenshot({path:output+'/19-mobile-settled.png'});await mobile.close();
 }finally{await writeFile(output+'/report.json',JSON.stringify(report,null,2));await browser.close();await new Promise(r=>server.server.close(r));console.log(JSON.stringify(report,null,2));}
