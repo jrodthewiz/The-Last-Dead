@@ -1,5 +1,6 @@
 import {createRoomLight,roomLight} from './room-light.js';
 import {horizonGeometry} from './sun-casters.js';
+import {ferryTopside} from './ferry-topside.js';
 import {ferryQueue} from './ferry-queue.js';
 import {leafLayers} from './leaf-sprays.js';
 import {coastalTrunk,shorePine,broadCrown,SPRAY_RANGE} from './coastal-canopy.js';
@@ -841,11 +842,7 @@ function buildLandmarks(scene,kit){
       }
       kit.box(x+side*6.48,20.69,288.05,.17,.18,8.63,green);
     }
-    // A capped exhaust and bridge radar break the roof line.
-    kit.box(x,24.17,296,3.05,5.0,3.7,0x986448);
-    kit.box(x,26.73,296,3.22,.34,3.86,steel);
-    kit.box(x,24.76,287,.36,2.53,.36,steel);
-    kit.box(x,26.08,287,2.62,.22,.53,0xc5c5aa);
+    ferryTopside(kit,x);
   }
   const board={x:1180,y:19,z:292,width:9,rotation:-Math.PI/4};
   sign(scene,'LAST FERRY',board.x,board.y,board.z,board.width,board.rotation);
