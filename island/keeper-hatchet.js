@@ -33,7 +33,7 @@ export function keeperToolGeometries(T){
 
 export function keeperChartTools(k,x,top,z){
  const paper=top+.008;
- k.box(x,top+.004,z,1.6,.008,.8,0xd4cb9c,0,2.8);k.lastRole('keeper-chart');
+ k.add('cape-chart',x,top+.004,z,1.6,.008,.8,0xffffff);k.lastRole('keeper-chart');
  k.box(x-.53,paper+.005,z,.067,.01,.56,0x8c9287,-.15);k.lastRole('keeper-rule');
  k.add('room-contact',x-.53,paper+.001,z,.102,1,.63,0x242118,-.15);
 
