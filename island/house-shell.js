@@ -18,3 +18,43 @@ export function houseShell(b){
  }
  return {walls,windows};
 }
+
+// Interior trim follows the existing masonry openings. It is batched
+// with the near-room furnishings and never enters the collision shell.
+export function cottageTrim(b){
+ const pieces=[];
+ if(b.id!=='lightkeeper'&&b.id!=='arrival-house')return pieces;
+ const timber=b.id==='lightkeeper'?0x695842:0x75644d;
+ const cap=b.id==='lightkeeper'?0x907b59:0x998664;
+ const soffit=(b.interiorHeight||3.4)-.16;
+ function board(side,u,y,inset,w,h,depth,color,role){
+  const front=side<2,sign=side===0||side===2?1:-1;
+  const offset=sign*((front?b.d:b.w)/2-.2-inset);
+  pieces.push({shape:'box',role,finish:3,color,x:b.x+(front?u:offset),
+   y:b.baseY+y,z:b.z+(front?offset:u),w:front?w:depth,h,d:front?depth:w});
+ }
+ for(let side=0;side<4;side++){
+  const span=(side<2?b.w:b.d)-.4;
+  const length=side===0?span/2-1.62:span;
+  for(const u of side===0?[-1.62-length/2,1.62+length/2]:[0]){
+   board(side,u,.274,.024,length,.148,.048,timber,'skirting');
+   board(side,u,.362,.032,length,.028,.064,cap,'skirting-cap');
+  }
+  board(side,0,soffit-.044,.035,span,.088,.07,timber,'cornice');
+  board(side,0,soffit-.105,.022,span,.034,.044,cap,'cornice-lip');
+ }
+ for(const sign of [-1,1])board(0,sign*1.56,1.45,.032,.12,2.5,.064,timber,'door-jamb');
+ board(0,0,2.757,.032,3.3,.114,.064,timber,'door-head');
+ board(0,0,2.832,.049,3.36,.036,.098,cap,'door-cap');
+ for(const {side,u} of houseShell(b).windows){
+  for(const sign of [-1,1]){
+   board(side,u+sign*.668,1.9025,.029,.086,1.645,.058,timber,'window-jamb');
+   board(side,u+sign*.639,1.9025,.066,.028,1.645,.016,cap,'window-bead');
+  }
+  board(side,u,2.772,.029,1.45,.094,.058,timber,'window-head');
+  board(side,u,2.836,.043,1.49,.034,.086,cap,'window-cap');
+  board(side,u,.861,.043,1.406,.118,.086,timber,'window-apron');
+  board(side,u,1.013,.206,1.56,.064,.028,cap,'sill-nose');
+ }
+ return pieces;
+}

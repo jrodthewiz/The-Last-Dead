@@ -2,6 +2,7 @@ import {furnishCottage} from './home-details.js';
 import {domesticProfile} from './domestic-profile.js';
 import {cityInteriorPlan} from './city-interiors.js';
 import {interiorContacts} from './interior-contact.js';
+import {cottageTrim} from './house-shell.js';
 
 function authoredInterior(k,b,y){
  const x=b.x,z=b.z,wood=0x6b5a43,cream=0xd7d1aa,metal=0x425c56;
@@ -352,6 +353,7 @@ export function compilePieces(kit,pieces){for(const p of pieces){if(p.shape==='l
 export function buildInterior(kit,b){
  const plan=interiorPlan(b);
  compilePieces(kit,plan.pieces);
+ compilePieces(kit,cottageTrim(b));
  if(b.id==='lightkeeper')for(const p of plan.pieces)if(p.role==='keeper-worktop')keeperBenchDetails(kit,p,b.baseY+.2);
  compilePieces(kit,interiorContacts(b,plan));
 }
