@@ -793,6 +793,22 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
      artRough=clamp(.31+.32*rust+.09*wash-.07*rim,.21,.78);
      artMetal=.12+.48*scuff;
     }
+   }else if(artCottageIn>.5){
+    // Wall segments end at the sill, lintel and jambs. A finish tied to
+    // each segment's UV repeats stripes of dirt and light at every cut.
+    // Carry one coat of plaster across the room and age the lower edge.
+    vec2 wallInset=uRoomBox.zw-abs(vArtWorld.xz-uRoomBox.xy);
+    float localRoom=uRoomHeight.w*smoothstep(-.4,.08,min(wallInset.x,wallInset.y));
+    float h=vArtWorld.y-uRoomHeight.x;
+    float sideGap=abs(nWorld.z)>.5?wallInset.x:wallInset.y;
+    float corner=1.-smoothstep(.2,1.35,sideGap);
+    float ceiling=smoothstep(uRoomHeight.y-.79,uRoomHeight.y-.14,h);
+    float wash=artField(uv*.94+patina*.38);
+    baseGrime=localRoom*(1.-smoothstep(.23,.69,h+.16*(wash-.5)));
+    artSemAO=1.-localRoom*(.20*corner+.13*ceiling)-.21*baseGrime;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.41,.394,.337),.31);
+    diffuseColor.rgb*=(.86+.24*wash)*(1.-.16*baseGrime);
+    artRough=.85;artMetal=0.;
    }else if(vArtRole<1.5){
     vec2 bCell=floor(vArtWorld.xz/18.);
     float bTone=artHash(bCell);
@@ -1071,7 +1087,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    normal=normalize((viewMatrix*vec4(artWorldNormal,0.)).xyz);`);
   shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
-   float artCombineAO=vArtAO*mix(1.,artSemAO,.68);
+   float artCombineAO=mix(vArtAO,1.,artCottageIn)*mix(1.,artSemAO,.68);
    vec2 artBookEdge=uRoomBox.zw-abs(vArtWorld.xz-uRoomBox.xy);
    float artBookMask=uRoomMood.x*uRoomHeight.w*smoothstep(-.05,.12,min(artBookEdge.x,artBookEdge.y));
    vec3 artCosyLift=(vArtMeta.z>.35&&vArtMeta.z<1.2)?vec3(2.80,2.55,2.25):vec3(1.);
@@ -1107,8 +1123,8 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     }
     totalEmissiveRadiance+=roomFill*mix(.45,1.,artSemAO);
    }else if(artCottageIn>.5){
-    float winPool=smoothstep(0.,.35,vArtUv.x)*smoothstep(0.,.35,1.-vArtUv.x);
-    totalEmissiveRadiance+=mix(vec3(.028,.026,.024),vec3(.078,.066,.048),winPool)*mix(.5,1.,artSemAO);
+    // Daylight comes from the actual bays in roomLightGLSL.
+    totalEmissiveRadiance+=vec3(.035,.033,.030)*artSemAO;
    }else if(vArtMeta.z>.35&&vArtMeta.z<1.2){
     float ceilFace=step(.45,-artWorldNormal.y);
     float cDist=dot(vArtWorld.xz-vec2(-795.,-279.),vArtWorld.xz-vec2(-795.,-279.));
@@ -1202,7 +1218,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    if(uArtDebug>.5&&uArtDebug<1.5)gl_FragColor=vec4(artWorldNormal*.5+.5,1.);
    else if(uArtDebug>1.5&&uArtDebug<2.5)gl_FragColor=vec4(vec3(clamp(artRough,0.,1.)),1.);`);
  };
- material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v6';
+ material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v7';
  return material;
 }
 
