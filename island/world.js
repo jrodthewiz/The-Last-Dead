@@ -1,5 +1,6 @@
 import {createRoomLight,roomLight} from './room-light.js';
 import {horizonGeometry} from './sun-casters.js';
+import {ferryPier} from './ferry-pier.js';
 import {berthFerry} from './ferry-shell.js';
 import {ferryTopside} from './ferry-topside.js';
 import {ferryQueue} from './ferry-queue.js';
@@ -797,6 +798,7 @@ function buildLandmarks(scene,kit){
   // East ferry: pier, mooring posts, hull, cabins, and gangway.
   kit.box(1211,13,300,86,2,24,0x9e9e82,0,14);for(let x=1174;x<1250;x+=8)kit.box(x,14.08,300,.15,.04,24,0x6b7465);
   {
+    ferryPier(kit);
     const x=berthFerry(kit,T),cabin=0xd6d0b0,housing=0xd7d0af,green=0x647f77,steel=0x405853,glass=0x263f46;
     kit.box(x,15,298,18,5,31,cabin);
     kit.box(x,18.1,298,20,1,34,green);
