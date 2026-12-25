@@ -40,9 +40,22 @@ export async function prepareRenderer(renderer,presentation,scene,camera,inspect
    for(const [root,view] of [[scene,camera],[inspection.scene,inspection.camera]]){
     await new Promise(requestAnimationFrame);
     const saved=[];
-    root.traverse(o=>{saved.push([o,o.visible,o.frustumCulled]);if(!o.isLight)o.visible=true;o.frustumCulled=false;});
-    try{renderer.setRenderTarget(presentation.target);renderer.render(root,view);}
-    finally{for(const [o,visible,culled]of saved){o.visible=visible;o.frustumCulled=culled;}}
+    try{
+     root.traverse(o=>{
+      // A rolled cuff derives visibility from its sleeve and holder.
+      // Reflect.set returns false for these getter-only meshes.
+      const revealed=!o.isLight&&!o.visible&&Reflect.set(o,'visible',true);
+      saved.push([o,revealed,o.frustumCulled]);
+      o.frustumCulled=false;
+     });
+     renderer.setRenderTarget(presentation.target);
+     renderer.render(root,view);
+    }finally{
+     for(const [o,revealed,culled] of saved){
+      if(revealed)o.visible=false;
+      o.frustumCulled=culled;
+     }
+    }
    }
   }finally{presentation.target.viewport.copy(viewport);}
  }finally{renderer.setRenderTarget(target);}
