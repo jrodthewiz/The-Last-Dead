@@ -331,11 +331,11 @@ function buildCarrion() {
   }
   add(barrel, new THREE.CylinderGeometry(.023, .023, .57, 10), materials.panel, [0, .132, -.525], [Math.PI / 2, 0, 0], [1, 1, 1], 'gas-tube');
   ring(barrel, .08, .009, [0, .04, -.805], materials.edge, 'gas-block-collar');
-  const vents = part('heat-vents', barrel, parts, 'carrion-heat-vents');
+  const vents = part('heat-vents', handguard, parts, 'carrion-heat-vents');
   for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
     const z = -.4 - i * .13;
-    add(vents, new THREE.BoxGeometry(.006, .028, .065), materials.black, [side * .148, -.025, z], [0, 0, 0], [1, 1, 1], `vent-pocket-${side}-${i}`);
-    add(vents, new THREE.BoxGeometry(.007, .005, .05), materials.heat, [side * .152, -.036, z], [0, 0, 0], [1, 1, 1], `vent-${side}-${i}`);
+    add(vents, new THREE.BoxGeometry(.006, .028, .065), materials.black, [side * .153, -.061, z], [0, 0, 0], [1, 1, 1], `vent-pocket-${side}-${i}`);
+    add(vents, new THREE.BoxGeometry(.007, .005, .05), materials.heat, [side * .157, -.071, z], [0, 0, 0], [1, 1, 1], `vent-${side}-${i}`);
   }
   const muzzle = part('muzzle-brake', barrel, parts);
   add(muzzle, new THREE.CylinderGeometry(.093, .082, .22, 12), materials.panel, [0, .04, -1.0], [Math.PI / 2, 0, 0], [1, 1, 1], 'muzzle-collar');
@@ -576,8 +576,6 @@ export function animateRifle(root, shot = 0, time = 0, dt = .016, state = {}) {
     meta.mechanisms.boltCarrier.rotation.x = cycle * .05 * modeCycle;
     meta.mechanisms.boltHandle.rotation.x = -cycle * .3 * modeCycle;
     meta.mechanisms.magazineFollower.position.y = cycle * .015;
-    meta.mechanisms.vents.rotation.z = Math.sin(time * 22) * heat * .035;
-    meta.mechanisms.vents.scale.set(1 + heat * .06, 1 + heat * .04, 1);
     parts['trigger'].rotation.x = -pulse * .12;
     materials.heat.emissiveIntensity = .1 + heat * 1.55 + pulse * 2.4;
     materials.glow.emissiveIntensity = .12 + heat * 1.3 + pulse * 2.2;

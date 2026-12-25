@@ -85,7 +85,7 @@ export function createFirstPersonBody(scene,gltf){
   rig.mixer.update(speed>.08?0:dt);
   const lateral=T.MathUtils.clamp((movement.strafeSpeed||0)/7,-1,1)*moving,forward=Math.abs(movement.forwardSpeed||0),stepYaw=lateral*.16*T.MathUtils.clamp(forward/2.5+.35,0,1);
   actor.rotation.set(0,-state.yaw+stepYaw,-lateral*.025);
-  const lean=.12+.18*T.MathUtils.smoothstep(-state.pitch,.78,1.48);
+  const lean=.12+.18*T.MathUtils.smoothstep(-(state.pitch ?? 0),.78,1.48);
   actor.position.set(state.x-Math.sin(state.yaw)*lean,state.y+base,state.z+Math.cos(state.yaw)*lean);
   actor.updateMatrixWorld(true);body.skeleton.update();
   let floor=Infinity;

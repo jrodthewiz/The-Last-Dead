@@ -23,7 +23,13 @@ export function createSurvivorNPCs(scene,gltf,data){
    const offset=-.0225-box.min.y;
    for(const part of prop.children)part.position.y+=offset;
    prop.userData.grip.y+=offset;
-   if(definition.id==='mara')prop.userData.grip.set(0,box.max.y+offset-.004,.092);
+   if(definition.id==='mara'){
+    prop.userData.grip.set(0,box.max.y+offset-.004,.092);
+    const knob=prop.children.find(part=>part.name.endsWith('planeLight'));
+    knob.geometry.computeBoundingBox();
+    const k=knob.geometry.boundingBox;
+    prop.userData.knob=new T.Vector3((k.min.x+k.max.x)/2,k.max.y+.0085,(k.min.z+k.max.z)/2).add(knob.position);
+   }
   }
   scene.add(prop);
   const person={...definition,actor,prop,floor,rest,time:definition.id==='mara'?0:2.4,attention:0,gaze:0,turn:0,activity:'working',soles:[],arms:[]};
@@ -82,10 +88,11 @@ export function createSurvivorNPCs(scene,gltf,data){
     if(!right)arm.target.x*=-1;
     arm.target.y+=map?(right?-.032:-.028):boat?.007:.024;
     arm.target.applyQuaternion(n.prop.quaternion).add(n.prop.position);
-   }else if(boat)arm.target.set(n.x-.29,workingY+.008,175.38);
+   }else if(boat)arm.target.copy(n.prop.userData.knob).applyQuaternion(n.prop.quaternion).add(n.prop.position);
    else arm.target.set(952.96,workingY+.016,n.z-.23);
    arm.target.lerp(arm.restPalm,1-held);
    if(boat&&right)arm.target.y+=.128*Math.sin(Math.PI*held);
+   if(boat&&!right)arm.target.y+=.035*Math.sin(Math.PI*held);
    arm.upper.getWorldPosition(a);arm.lower.getWorldPosition(c);arm.hand.getWorldPosition(h);
    const l1=a.distanceTo(c),l2=c.distanceTo(h),palm=h.distanceTo(arm.restPalm);
    const flex=.12+held*(map?-.08:.095+.045*stroke);
@@ -112,7 +119,7 @@ export function createSurvivorNPCs(scene,gltf,data){
    arm.hand.quaternion.premultiply(q.setFromAxisAngle(axis,(right?-1:1)*held*(map?-.28:1.98)));
    arm.hand.updateWorldMatrix(true,true);
    if(boat&&right){
-    if(!s.arms.geometry.morphAttributes.position)fitPlaneGrip(T,arm,s.arms);
+    if(!s.arms.geometry.morphAttributes.position)fitPlaneGrip(T,n.arms,s.arms);
     s.arms.morphTargetInfluences[0]=held;
    }
   }

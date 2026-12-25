@@ -25,3 +25,28 @@ test('impact births replace pooled transforms immediately without a physics adva
  for(let i=0;i<96;i++){particles.getMatrixAt(i,matrix);assert.ok(new T.Vector3().setFromMatrixPosition(matrix).distanceTo(point)<1e-6);assert.ok(matrix.determinant()>0);}
  fans.getMatrixAt(0,matrix);assert.ok(matrix.determinant()>0,'contact fan has no visible birth');assert.ok(new T.Vector3().setFromMatrixPosition(matrix).distanceTo(point)<1e-6);const before=matrix.clone();f.update(0);fans.getMatrixAt(0,matrix);assert.ok(matrix.equals(before),'render preparation must not integrate physics');
 });
+test('Carrion wraps all four support fingers and opposing thumb around the actual handguard',()=>{
+ const camera=new T.PerspectiveCamera(74,16/9,.02,100),rig=new T.Group(),group=new T.Group(),model=createRifle({variant:'carrion'});
+ camera.add(rig);rig.add(group);group.add(model);group.userData.model=model;
+ installFPSArms({weaponGroups:[group],fpsSourceIndices:[4],weaponRig:rig,camera,_findWeaponSocket:(m,name)=>m.userData[name]},asset);
+ const glove=group.userData.authoredFPS.rig.getObjectByName('FPSGlove_carrion_left');
+ const shell=model.getObjectByName('handguard-shell');
+ shell.geometry.computeBoundingBox();
+ const p=new T.Vector3(),attr=glove.geometry.attributes;
+ for(const phase of ['idle','walk','fire']){
+  advanceFPSClip(group,phase,.06,.016);
+  const transform=group.matrixWorld.clone().invert();
+  const guard=shell.geometry.boundingBox.clone().applyMatrix4(transform.clone().multiply(shell.matrixWorld));
+  const space=transform.multiply(glove.matrixWorld);
+  const pads=new Map(['Index','Middle','Ring','Little','Thumb'].map(name=>['FPS_carrion_left_'+name+'2',Infinity]));
+  for(let i=0;i<attr.position.count;i++){
+   const key=glove.skeleton.bones[attr.skinIndex.getX(i)].name;
+   if(!pads.has(key))continue;
+   glove.getVertexPosition(i,p).applyMatrix4(space);
+   if(p.y<guard.min.y+.03||p.y>guard.max.y||p.z<guard.min.z||p.z>guard.max.z)continue;
+   const margin=key.endsWith('Thumb2')?guard.min.x-p.x:p.x-guard.max.x;
+   pads.set(key,Math.min(pads.get(key),margin));
+  }
+  for(const [key,d] of pads)assert.ok(Math.abs(d)<.003,phase+' '+key+' handguard clearance '+d);
+ }
+});

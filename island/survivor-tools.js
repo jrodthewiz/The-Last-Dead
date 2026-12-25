@@ -1,13 +1,83 @@
 import * as T from '../vendor/three.module.js';
 import {mergeGeometries} from '../vendor/utils/BufferGeometryUtils.js';
 
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function createWoodGrainTexture() {
+  const size = 256;
+  const data = new Uint8Array(size * size * 4);
+  const rand = mulberry32(0xb1ac4a);
+  const noise = (nx, ny) => {
+    const grid = new Float32Array(nx * ny);
+    for (let i = 0; i < grid.length; i++) grid[i] = rand();
+    const at = (i, j) => grid[((j % ny + ny) % ny) * nx + ((i % nx + nx) % nx)];
+    return (u, v) => {
+      const x = u * nx, y = v * ny;
+      const x0 = Math.floor(x), y0 = Math.floor(y);
+      let fx = x - x0, fy = y - y0;
+      fx = fx * fx * (3 - 2 * fx);
+      fy = fy * fy * (3 - 2 * fy);
+      const a = at(x0, y0), b = at(x0 + 1, y0), c = at(x0, y0 + 1), d = at(x0 + 1, y0 + 1);
+      return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+    };
+  };
+  const warp = noise(5, 3), broad = noise(9, 7), streak = noise(88, 13), pore = noise(176, 24), fiber = noise(150, 30);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const w = (warp(u, v) - .5) * .85 + (broad(u, v) - .5) * .26;
+      const band = .5 + .5 * Math.sin((u * 6 + w * 2.1 + Math.sin(v * Math.PI * 2) * .1) * Math.PI * 2);
+      const fine = Math.max(0, streak(u, v) - .64) / .36;
+      const poreFine = Math.max(0, pore(u, v) - .76) / .24;
+      let shade = .96 - .2 * Math.pow(band, 1.7) - .16 * Math.pow(band, 5) - .27 * fine * fine - .17 * poreFine * poreFine;
+      shade += (fiber(u, v) - .5) * .07 + (streak(u, v) - .5) * .06;
+      shade = T.MathUtils.clamp(shade, .42, 1);
+      const dark = Math.pow(band, 3);
+      const i = (y * size + x) * 4;
+      data[i] = Math.round(shade * 255);
+      data[i + 1] = Math.round(shade * (1 - .045 * dark) * 255);
+      data[i + 2] = Math.round(shade * (1 - .11 * dark) * 255);
+      data[i + 3] = 255;
+    }
+  }
+  const texture = new T.DataTexture(data, size, size, T.RGBAFormat);
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  texture.magFilter = T.LinearFilter;
+  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+let woodGrain;
+
+function bindWoodGrain(geometry, material) {
+  material.map = woodGrain ??= createWoodGrainTexture();
+  const positions = geometry.attributes.position;
+  const uv = new T.BufferAttribute(new Float32Array(positions.count * 2), 2);
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+    uv.setXY(i, (x + y * .77) * 9, (z + y * .34) * 2.85);
+  }
+  geometry.setAttribute('uv', uv);
+}
+
 const MATERIALS = {
-  planeWood: new T.MeshStandardMaterial({color: 0x866443, roughness: .72, metalness: .02}),
-  planeDark: new T.MeshStandardMaterial({color: 0x5a412c, roughness: .7, metalness: .02}),
-  planeLight: new T.MeshStandardMaterial({color: 0xa58259, roughness: .68, metalness: .02}),
-  planeSteel: new T.MeshStandardMaterial({color: 0xa2a6a0, roughness: .34, metalness: .78}),
-  planeIron: new T.MeshStandardMaterial({color: 0x565c58, roughness: .48, metalness: .66}),
-  planeBrass: new T.MeshStandardMaterial({color: 0xb08d55, roughness: .4, metalness: .7}),
+  planeWood: new T.MeshStandardMaterial({color: 0x9c673c, roughness: .7, metalness: .02}),
+  planeDark: new T.MeshStandardMaterial({color: 0x5d3a22, roughness: .68, metalness: .02}),
+  planeLight: new T.MeshStandardMaterial({color: 0xb57e4b, roughness: .66, metalness: .02}),
+  planeSteel: new T.MeshStandardMaterial({color: 0x999b92, roughness: .42, metalness: .72}),
+  planeIron: new T.MeshStandardMaterial({color: 0x555750, roughness: .52, metalness: .62}),
+  planeBrass: new T.MeshStandardMaterial({color: 0xb9934b, roughness: .36, metalness: .74}),
   planeShadow: new T.MeshStandardMaterial({color: 0x211b16, roughness: .94, metalness: 0}),
   mapPaper: new T.MeshStandardMaterial({color: 0xd7c197, roughness: .92, metalness: 0}),
   mapCrease: new T.MeshStandardMaterial({color: 0xb68b58, roughness: .88, metalness: 0}),
@@ -63,6 +133,7 @@ function buildGroup(name, buckets, grip) {
     if (!geometry) throw new Error('Unable to merge ' + key);
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
+    if (key === 'planeWood' || key === 'planeDark' || key === 'planeLight') bindWoodGrain(geometry, MATERIALS[key]);
     const mesh = new T.Mesh(geometry, MATERIALS[key]);
     mesh.name = name + ' - ' + key;
     mesh.castShadow = true;
@@ -193,6 +264,30 @@ function planeKnobGeometry() {
   return new T.LatheGeometry(profile, 20);
 }
 
+function planeInlayGeometry(side) {
+  const stations = 20;
+  const z0 = -.094, z1 = .094, half = .0012;
+  const positions = [], indices = [];
+  for (let j = 0; j <= stations; j++) {
+    const z = z0 + (z1 - z0) * j / stations;
+    const cx = side * (planeHalfWidth(z) - .0085);
+    const top = planeTop(z) + .00025, bottom = top - .0011;
+    positions.push(cx - half, top, z, cx + half, top, z, cx - half, bottom, z, cx + half, bottom, z);
+    if (j === stations) break;
+    const a = j * 4, b = a + 4;
+    indices.push(
+      a, b, a + 1, a + 1, b, b + 1,
+      a + 1, b + 1, a + 3, a + 3, b + 1, b + 3,
+      a, a + 2, b, a + 2, b + 2, b
+    );
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function createMaraProp() {
   const buckets = {};
   addPart(buckets, 'planeWood', planeBodyGeometry());
@@ -298,6 +393,7 @@ function createMaraProp() {
     }
   }
   addPart(buckets, 'planeBrass', new T.CylinderGeometry(.0044, .0046, .0022, 14), {position: [0, planeTop(-.132) + .0003, -.132]});
+  for (const side of [-1, 1]) addPart(buckets, 'planeBrass', planeInlayGeometry(side));
 
   return buildGroup('Boatwright hand plane', buckets, [0, planeTop(0), 0]);
 }
