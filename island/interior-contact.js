@@ -29,12 +29,12 @@ export function interiorContacts(b,{pieces,solids}){
  // and each leg is too narrow for the solid-footprint test below. Recover the
  // exact authored leg positions from plan pieces, then separate a faint
  // under-slab shadow from tight foot contacts. These are visual decals only.
- const tops=pieces.filter(p=>p.shape==='box'&&p.h<=.22&&p.w>=1.2&&p.d>=.7&&p.y-floor>.55&&p.y-floor<1.25);
+ const tops=pieces.filter(p=>p.shape==='box'&&p.h>=.075&&p.h<=.22&&p.w>=1.2&&p.d>=.7&&p.y-floor>.55&&p.y-floor<1.25);
  for(const top of tops){
   const legs=pieces.filter(p=>{
    if(p.shape!=='box'||p.w>.22||p.d>.22||p.h<.3)return false;
-   const bottom=p.y-p.h/2,topY=p.y+p.h/2;
-   return bottom<=floor+.035&&topY>=floor+.3&&Math.abs(p.x-top.x)<=top.w/2+.18&&Math.abs(p.z-top.z)<=top.d/2+.18;
+   const bottom=p.y-p.h/2,topY=p.y+p.h/2,underside=top.y-top.h/2;
+   return bottom<=floor+.035&&topY>=floor+.3&&underside-topY<=.05&&Math.abs(p.x-top.x)<=top.w/2+.18&&Math.abs(p.z-top.z)<=top.d/2+.18;
   });
   if(legs.length<3)continue;
   contacts.push(patch('under-table-contact',top.x,top.z,Math.min(top.w+.16,limitX*2),Math.min(top.d+.16,limitZ*2),0x686559));
