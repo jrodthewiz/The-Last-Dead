@@ -9,7 +9,8 @@ const server=await startServer({root:resolve(process.env.BLACKWATER_QA_ROOT||'di
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--enable-webgl','--ignore-gpu-blocklist']});
 const report={views:{},errors:[],scope:'Fixed time 48, seed 641979. Ground-level views, final/no-post pair, neutral weapon and sampled real-time reload. No full-playthrough or physical-phone claim.'};
 try{
- const context=await browser.newContext({viewport:{width:1440,height:900},recordVideo:{dir:output+'/video',size:{width:960,height:600}}});
+ const contextOptions={viewport:{width:1440,height:900}};if(!process.env.BLACKWATER_NO_VIDEO)contextOptions.recordVideo={dir:output+'/video',size:{width:960,height:600}};
+ const context=await browser.newContext(contextOptions);
  const page=await context.newPage();await guardBackgroundInput(page);page.on('pageerror',e=>report.errors.push(e.message));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
  await page.goto(`http://127.0.0.1:${server.port}/?debug`,{waitUntil:'networkidle',timeout:120000});await page.waitForFunction(()=>!!window.__BLACKWATER__,{},{timeout:120000});
  await page.getByRole('button',{name:'Begin journey'}).click();await page.evaluate(()=>{const g=window.__BLACKWATER__;g.setTime(48);g.teleport(-745,282,1.27);});await page.waitForTimeout(1000);await page.screenshot({path:output+'/01-ordinary-play.png'});
