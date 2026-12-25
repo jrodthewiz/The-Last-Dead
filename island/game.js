@@ -1,3 +1,4 @@
+import {createKeeperFuse} from './keeper-fuse.js';
 import {batchFieldCases} from './field-cases.js';
 import {sleepHiddenBranch,prepareRenderer} from './render-lifecycle.js';
 import {loadGlb} from '../assets/load-glb.js';
@@ -287,7 +288,8 @@ function createInteractables(){
   caches=weaponCaches(data);for(const c of caches){const mesh=new T.Group(),body=new T.Mesh(new T.BoxGeometry(1.3,.22,.48),new T.MeshLambertMaterial({color:0x526551,flatShading:true}));mesh.add(body);for(const x of [-.4,.4]){const band=new T.Mesh(new T.BoxGeometry(.08,.24,.5),new T.MeshLambertMaterial({color:0xc7b16e}));band.position.x=x;mesh.add(band);}mesh.position.set(c.x,supportHeight(data,c.x,c.z)+.2,c.z);scene.add(mesh);cacheVisuals.push({...c,mesh});}
 
   supplyVisuals=batchFieldCases(scene,data.supplies,(x,z)=>supportHeight(data,x,z));
-  fuseVisual=new T.Group();const fuseBody=new T.Mesh(new T.CylinderGeometry(.075,.075,.32,8),new T.MeshLambertMaterial({color:0xd9c88e}));fuseBody.rotation.z=Math.PI/2;fuseVisual.add(fuseBody);for(const x of [-.15,.15]){const cap=new T.Mesh(new T.BoxGeometry(.06,.18,.18),new T.MeshLambertMaterial({color:0x798679}));cap.position.x=x;fuseVisual.add(cap);}fuseVisual.position.set(KEEPER_FUSE.x,supportHeight(data,KEEPER_FUSE.x,KEEPER_FUSE.z)+.3,KEEPER_FUSE.z);scene.add(fuseVisual);
+  fuseVisual=createKeeperFuse(KEEPER_FUSE,supportHeight(data,KEEPER_FUSE.x,KEEPER_FUSE.z));
+  scene.add(fuseVisual);
   for(const p of LANDMARKS){if(p.type==='relay'){const m=new T.Mesh(new T.SphereGeometry(.15,6,4),new T.MeshBasicMaterial({color:0xc58c58}));const pos=stationPosition(p);m.position.set(pos.x,groundHeight(pos.x,pos.z)+1.55,pos.z+.48);scene.add(m);stationVisuals.push({id:p.id,mesh:m});}if(p.type==='camp'){const flame=new T.Mesh(new T.ConeGeometry(.5,1.4,5),new T.MeshBasicMaterial({color:0xeeb26c,transparent:true,opacity:.8}));flame.position.set(p.x,groundHeight(p.x,p.z)+.9,p.z);scene.add(flame);campVisuals.push(flame);}}
 }
 function updateHUD(){
