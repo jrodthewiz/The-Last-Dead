@@ -83,6 +83,46 @@ export function printCapeChart(T){
   line([[0,0],[0,-radius],[4,-7],[0,0]],black,1.3);
  }
  ctx.restore();ctx.fillText('N',79,323);
+ return paperMaterial(T,canvas);
+}
+
+// Ink only on the top face of each packet. The printed sheets share the
+// same texture, including the manual ruling, date boxes and stamp.
+export function manifestMaterial(T){
+ const canvas=document.createElement('canvas');
+ canvas.width=384;canvas.height=512;
+ const c=canvas.getContext('2d'),ink='#393b35',rnd=random(613);
+ c.fillStyle='#eee4c8';c.fillRect(0,0,384,512);
+ c.strokeStyle=ink;c.lineWidth=2;c.strokeRect(21,26,342,460);
+ c.fillStyle=ink;c.textAlign='center';c.font='bold 23px Georgia,serif';
+ c.fillText('MARINER’S REST',192,64);
+ c.font='bold 14px sans-serif';c.fillText('EVACUATION  •  TRANSIT LIST',192,89);
+ c.fillRect(22,103,340,2);c.font='11px monospace';
+ for(const [x,title] of [[47,'ID'],[151,'HOUSEHOLD'],[273,'PARTY'],[334,'OUT']])c.fillText(title,x,123);
+ for(const x of [69,239,306])c.fillRect(x,105,1,335);
+ c.lineWidth=1.3;
+ for(let i=0;i<=13;i++){
+  const y=133+i*23;c.fillRect(22,y,340,1);
+  if(i===13)break;
+  c.strokeStyle=ink;c.strokeRect(329,y+5,12,12);
+  if(i>=8)continue;
+  c.fillStyle='#48464b';c.fillText(String(142+i),46,y+15);
+  c.fillText(String(1+Math.floor(rnd()*4)),273,y+15);
+  c.strokeStyle='#313445';c.beginPath();
+  for(let j=0,n=17+rnd()*24;j<n;j++)c.lineTo(85+j*3+rnd()*4,y+12+(rnd()-.5)*13);
+  c.stroke();
+  if(i<6){c.beginPath();c.moveTo(329,y+9);c.lineTo(335,y+16);c.lineTo(346,y+2);c.stroke();}
+ }
+ c.fillStyle=ink;c.font='italic 13px Georgia,serif';c.fillText('Blackwater  /  Coastal District',146,461);
+ c.save();c.translate(293,390);c.rotate(-.21);c.strokeStyle='#9b382bd9';c.lineWidth=3;
+ c.strokeRect(-54,-19,108,38);c.font='bold 20px sans-serif';c.fillStyle='#9b382bd9';c.fillText('FILED',0,7);c.restore();
+ for(let i=0;i<4600;i++){
+  c.fillStyle=rnd()>.5?'#55291721':'#ffffff33';c.fillRect(rnd()*384,rnd()*512,rnd()*2,1.5);
+ }
+ return paperMaterial(T,canvas);
+}
+
+function paperMaterial(T,canvas){
  const texture=new T.CanvasTexture(canvas);
  texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
  // Match the surrounding cottage's warm bounce and paper AO without

@@ -9,7 +9,8 @@ import {placeDetails} from './place-art.js';
 import {buildInterior,compilePieces} from './interior-plan.js';
 import {createInteriorContactMaterial} from './interior-contact.js';
 import {keeperToolGeometries} from './keeper-hatchet.js';
-import {printCapeChart} from './cape-chart.js';
+import {printCapeChart,manifestMaterial} from './cape-chart.js';
+import {intakeBottleGeometry} from './intake-desk.js';
 import {serviceBottleGeometry} from './keeper-rack.js';
 import {serviceToolGeometries} from './keeper-tool-board.js';
 import {quayShadowMesh} from './berth-contact.js';
@@ -144,6 +145,8 @@ class Kit {
     const chart=this.geometries['cape-chart']=new T.BoxGeometry(1,1,1);
     // Leave paper edges and the unprinted back a single margin colour.
     for(let i=0;i<chart.attributes.uv.count;i++)if(chart.attributes.normal.getY(i)<.5)chart.attributes.uv.setXY(i,.01,.01);
+    this.geometries['intake-bottle']=intakeBottleGeometry(T);
+    this.geometries['manifest-page']=chart.clone();
     this.geometries['wall-chart']=chart.clone().rotateX(Math.PI/2);
     this.geometries['room-contact']=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
     for(const {shape,items,detail,distance,roomTile} of this.parts.values()){
@@ -167,7 +170,8 @@ class Kit {
       if(contact)roomContactMaterial??=createInteriorContactMaterial(T);
       const printed=shape==='cape-chart'||shape==='wall-chart';
       if(printed)chartMaterial??=printCapeChart(T);
-      const material=contact?roomContactMaterial:printed?chartMaterial:this.material;
+      const material=contact?roomContactMaterial:printed?chartMaterial:
+        shape==='manifest-page'?manifestMaterial(T):this.material;
       const mesh=new T.InstancedMesh(geometry,material,items.length);
       for(let i=0;i<items.length;i++){const p=items[i];dummy.position.set(p.x,p.y,p.z);dummy.scale.set(p.sx,p.sy,p.sz);dummy.rotation.set(0,p.ry,0);if(p.q)dummy.quaternion.copy(p.q);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,new T.Color(p.color));}
       mesh.computeBoundingSphere();mesh.receiveShadow=!contact;mesh.castShadow=!contact&&shape!=='fern'&&shape!=='tuft'&&shape!=='meadow'&&shape!=='sedge';this.scene.add(mesh);

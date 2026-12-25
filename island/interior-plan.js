@@ -8,12 +8,13 @@ import {keeperBottleRack} from './keeper-rack.js';
 import {keeperToolBoard} from './keeper-tool-board.js';
 import {arrivalStack} from './arrival-stack.js';
 import {evacuationBoard} from './evacuation-board.js';
+import {intakeDesk} from './intake-desk.js';
 
 function authoredInterior(k,b,y){
  const x=b.x,z=b.z,wood=0x6b5a43,cream=0xd7d1aa,metal=0x425c56;
  const table=(xx,zz,w,d,h=.85)=>{
   const keeper=b.id==='lightkeeper';
-  k.box(xx,y+h,zz,w,.15,d,keeper?0x795638:wood,0,keeper?2.55:undefined);
+  k.box(xx,y+h,zz,w,.15,d,keeper?0x795638:wood,0,keeper?2.55:b.id==='arrival-house'?3:undefined);
   if(keeper)k.lastRole('keeper-worktop');
   for(const dx of [-w*.4,w*.4])for(const dz of [-d*.35,d*.35])k.box(xx+dx,y+h/2,zz+dz,.12,h,.12,metal);
  };
@@ -37,7 +38,7 @@ function authoredInterior(k,b,y){
   for(const side of [-1,1])k.box(x+side*4.5,y+1.2,z-3,.10,2.3,5,0x799686);return true;
  }
  if(b.id==='arrival-house'){
-  table(x-3,z-3,4,1.6);for(let i=0;i<4;i++)k.box(x-4+i*.7,y+.96,z-3,.5,.035,.7,i%2?cream:0xa7b295);
+  table(x-3,z-3,4,1.6);intakeDesk(k,x-3,y+.925,z-3);
   evacuationBoard(k,x,y,z-b.d/2+.296);
   for(let i=0;i<3;i++){const xx=x+3.7,zz=z-3+i*2.2;k.box(xx,y+.48,zz,2.6,.2,1.1,0x988160);for(const dx of [-1,1])k.box(xx+dx,y+.23,zz,.1,.46,.7,metal);k.box(xx,y+.95,zz-.47,2.6,.8,.12,wood);}
   arrivalStack(k,x-5,y,z+2);return true;
