@@ -3,6 +3,7 @@ import {domesticProfile} from './domestic-profile.js';
 import {cityInteriorPlan} from './city-interiors.js';
 import {interiorContacts} from './interior-contact.js';
 import {cottageTrim} from './house-shell.js';
+import {keeperChartTools} from './keeper-hatchet.js';
 
 function authoredInterior(k,b,y){
  const x=b.x,z=b.z,wood=0x6b5a43,cream=0xd7d1aa,metal=0x425c56;
@@ -25,7 +26,7 @@ function authoredInterior(k,b,y){
    k.box(x+3+dx,y+height,z-5.58,.09,.76,.06,color);
    k.box(x+3+dx,y+height+.32,z-5.55,width,.14,.08,color);
   }
-  table(x+3,z,2.3,1.1);k.box(x+3,y+.96,z,1.6,.02,.8,0xd4cb9c);k.box(x+3,y+1,z,.12,.035,.7,metal);
+  table(x+3,z,2.3,1.1);keeperChartTools(k,x+3,y+.925,z);
   // The keeper lived here as well as tending the beacon. A narrow cot stays
   // against the side wall, clear of the supply/fuse and workshop approaches.
   k.box(x-4.9,y+.35,z+1,1.7,.55,3.1,wood);k.box(x-4.9,y+.70,z+1,1.66,.18,3,cream);
@@ -59,7 +60,7 @@ function authoredInterior(k,b,y){
 export function interiorPlan(b){
  if(b.cityInterior)return cityInteriorPlan(b);
  const pieces=[],solids=[],floor=b.baseY+.2;
- const k={label(label){pieces.push({shape:'label',...label});},box(x,y,z,w,h,d,color,rotation=0,finish){pieces.push({shape:'box',x,y,z,w,h,d,color,rotation,finish});},add(shape,x,y,z,w,h,d,color,rotation=0){pieces.push({shape,x,y,z,w,h,d,color,rotation});},rod(a,c,r,color){pieces.push({shape:'rod',a,c,r,color});},lastRole(role){pieces.at(-1).role=role;}};
+ const k={label(label){pieces.push({shape:'label',...label});},box(x,y,z,w,h,d,color,rotation=0,finish){pieces.push({shape:'box',x,y,z,w,h,d,color,rotation,finish});},add(shape,x,y,z,w,h,d,color,rotation=0,finish){pieces.push({shape,x,y,z,w,h,d,color,rotation,finish});},rod(a,c,r,color){pieces.push({shape:'rod',a,c,r,color});},lastRole(role){pieces.at(-1).role=role;}};
  const solid=(name,x,z,w,d,h,bottom=0)=>solids.push({id:b.id+'-'+name,x:b.x+x,z:b.z+z,w,d,y:floor+bottom,h});
  if(authoredInterior(k,b,floor)){
   // Existing landmark furniture remains authored; collision uses its actual

@@ -8,6 +8,7 @@ import {TRAILS,reservedPlace} from './places.js';
 import {placeDetails} from './place-art.js';
 import {buildInterior,compilePieces} from './interior-plan.js';
 import {createInteriorContactMaterial} from './interior-contact.js';
+import {keeperToolGeometries} from './keeper-hatchet.js';
 import {quayShadowMesh} from './berth-contact.js';
 import {cityIdentity,COASTAL_CAFE_FINISH,isCoastalCafe} from './city-identity.js';
 import {cityForecourtPlan} from './city-forecourts.js';
@@ -135,6 +136,7 @@ class Kit {
     const skyline=new Map(),forward=new T.Vector3(),fogOnly=new T.MeshBasicMaterial();
     const frustum=new T.Frustum(),projection=new T.Matrix4();
     let calls=0,roomContactMaterial=null;const detailMeshes=[],pineTiles=[],sunTiles=[],roomBounds=new Map();
+    Object.assign(this.geometries,keeperToolGeometries(T));
     this.geometries['room-contact']=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
     for(const {shape,items,detail,distance,roomTile} of this.parts.values()){
       const contact=shape==='room-contact';
