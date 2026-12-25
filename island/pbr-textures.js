@@ -9,15 +9,18 @@ const flat=new T.DataTexture(new Uint8Array([128,128,255,255]),1,1);flat.needsUp
 const armFlat=new T.DataTexture(new Uint8Array([255,210,0,255]),1,1);armFlat.needsUpdate=true;
 // The Node contract checks import these materials without a browser DOM.
 const loader=typeof document==='undefined'?null:new T.TextureLoader();
-const load=(file,srgb,fallback)=>{
+const load=(file,srgb,fallback,directory=base)=>{
  if(!loader)return fallback;
- const t=loader.load(base+file,undefined,undefined,()=>{});
+ const t=loader.load(directory+file,undefined,undefined,()=>{});
  t.wrapS=t.wrapT=T.RepeatWrapping;
  t.anisotropy=8;
  if(srgb)t.colorSpace=T.SRGBColorSpace;
  return t;
 };
 const set=(name)=>({diff:{value:load(name+'-diff.jpg',true,white)},nor:{value:load(name+'-nor.jpg',false,flat)},arm:{value:load(name+'-arm.jpg',false,armFlat)}});
+// The bundled Blackwater CC0 timber scan spans two metres, with nine
+// planks running along the image's vertical axis.
+export const plankScan={value:load('weathered_planks_diff.jpg',true,white,'assets/textures/blackwater/')};
 export const pbrTextures={
  plaster:set('plaster_grey_04'),
  brick:set('red_brick_03'),

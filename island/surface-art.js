@@ -2,7 +2,7 @@ import {roomLight,roomLightGLSL} from './room-light.js';
 import * as T from '../vendor/three.module.js';
 import {SPRAY_RANGE,pineProfile} from './coastal-canopy.js';
 import {DETAIL_PARS,attachDetailUniforms,artDetailDebug,toonLambertChunk} from './detail-materials.js';
-import {attachPbrUniforms,pbrTextures} from './pbr-textures.js';
+import {attachPbrUniforms,pbrTextures,plankScan} from './pbr-textures.js';
 import {planarReflUniforms} from './planar-reflection.js';
 import {CITY_GROUND} from './data.js';
 import {wetSurfaceResponse} from './lighting-tuning.js';
@@ -540,6 +540,7 @@ export function paintArchitecture(material){
   previous.call(this,shader,renderer);
   attachDetailUniforms(shader);
   attachPbrUniforms(shader);
+  shader.uniforms.uPlankScan=plankScan;
   shader.uniforms.uLampPosRad=lampUniforms.posRad;
   shader.uniforms.uLampColorInt=lampUniforms.colorInt;
   shader.uniforms.uLampCount=lampUniforms.count;
@@ -551,7 +552,7 @@ export function paintArchitecture(material){
   shader.uniforms.uArtWind=wind;
   Object.assign(shader.uniforms,roomLight);
   shader.fragmentShader='uniform vec4 uRoomBox,uRoomHeight,uRoomFinish,uRoomMood;\nuniform vec2 uRoomService;\n'+shader.fragmentShader;
-  shader.vertexShader='uniform float uArtWind;\nattribute float artRole;\nattribute float artAO;\nattribute vec4 artMeta;\nvarying float vArtRole;\nvarying float vArtAO;\nvarying vec4 vArtMeta;\nvarying float vArtInstHash;\nvarying vec3 vArtWorld;\nvarying vec3 vArtNormal;\nvarying vec2 vArtUv;\n'+shader.vertexShader;
+  shader.vertexShader='varying vec2 vBoardUv;uniform float uArtWind;\nattribute float artRole;\nattribute float artAO;\nattribute vec4 artMeta;\nvarying float vArtRole;\nvarying float vArtAO;\nvarying vec4 vArtMeta;\nvarying float vArtInstHash;\nvarying vec3 vArtWorld;\nvarying vec3 vArtNormal;\nvarying vec2 vArtUv;\n'+shader.vertexShader;
   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
    vArtRole=artRole;vArtAO=artAO;vArtMeta=artMeta;vArtUv=uv;
    vec4 artPoint=vec4(position,1.);
@@ -561,6 +562,20 @@ export function paintArchitecture(material){
    artPoint=instanceMatrix*artPoint;
    artNorm=mat3(instanceMatrix)*artNorm;
    artHashSeed=fract(sin(dot(instanceMatrix[3].xyz,vec3(12.9898,78.233,37.719)))*43758.5453);
+   #endif
+   vBoardUv=vec2(0.);
+   #ifdef USE_INSTANCING
+   if(abs(artRole-3.)<.01){
+    // Work in the board's own frame before the instance rotation. Each
+    // side follows the longer physical dimension of that face.
+    vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+    vec3 an=abs(normal);
+    vec2 span=an.y>.7?size.xz:an.x>.7?size.zy:size.xy;
+    vec2 p=(uv-.5)*span;
+    if(span.x>span.y)p=p.yx;
+    float strip=floor(artHashSeed*9.)/9.;
+    vBoardUv=p*.5+vec2(strip,fract(artHashSeed*37.));
+   }
    #endif
    vArtInstHash=artHashSeed;
    vArtWorld=(modelMatrix*artPoint).xyz;
@@ -607,7 +622,8 @@ export function paintArchitecture(material){
      transformed.xz+=vec2(.052*gust,.031*lift)*rooted;
     }
    }`);
-  shader.fragmentShader=`uniform sampler2D uPlasterD,uPlasterN,uPlasterA,uBrickD,uBrickN,uBrickA;
+  shader.fragmentShader=`varying vec2 vBoardUv;
+uniform sampler2D uPlankScan,uPlasterD,uPlasterN,uPlasterA,uBrickD,uBrickN,uBrickA;
 uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
 uniform vec4 uContactCasters[8];uniform int uContactCount;
 uniform vec4 uFootPos[8];uniform vec4 uFootDir[8];uniform int uFootCount;
@@ -823,6 +839,13 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
      diffuseColor.rgb*=mix(.76,1.17,grain)*(.86+.26*board);
      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.14,1.08,.98),smoothstep(.48,.80,wear)*.30);
      artRough=clamp(.68+(grain-.5)*.24,.42,.92);artMetal=.01;
+    }else if(abs(vArtRole-3.)<.01){
+     vec3 scan=texture2D(uPlankScan,vBoardUv).rgb;
+     float value=dot(scan,vec3(.2126,.7152,.0722));
+     float fibre=clamp((value-.056)*10.,-.52,.58);
+     diffuseColor.rgb*=vec3(.86,.90,.94)*(.93+fibre);
+     artRough=clamp(.74+.20*fibre-.10*baseGrime,.51,.9);
+     artMetal=0.;
     }else{diffuseColor.rgb*=.86+.22*artNoise(uv*vec2(3.,.18));artRough=.86;artMetal=0.;}
    }else if(vArtRole<4.5){
     vec3 hueShift=mix(vec3(.86,.93,.82),vec3(1.05,1.02,.88),vArtInstHash);
@@ -1153,7 +1176,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    if(uArtDebug>.5&&uArtDebug<1.5)gl_FragColor=vec4(artWorldNormal*.5+.5,1.);
    else if(uArtDebug>1.5&&uArtDebug<2.5)gl_FragColor=vec4(vec3(clamp(artRough,0.,1.)),1.);`);
  };
- material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v3';
+ material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v4';
  return material;
 }
 
