@@ -6,6 +6,37 @@ import {accessReserved} from './access-plan.js';
 import {hedgeGeometry} from './hedge-geometry.js';
 import {berthContainers} from './berth-containers.js';
 
+// Two-way fork entrances below the cargo. Runners meet the wet apron at
+// 14.05, with both the strap box and the drums bearing on the deck at 14.34.
+export function berthPallet(kit,x,z){
+  const oak=[0x65523a,0x6a5843,0x75624c,0x604e39,0x867156];
+  for(const dx of [-.62,0,.62]){
+    kit.box(x+dx,14.072,z,.19,.044,1.48,0x443928,0,3);
+    for(const dz of [-.63,0,.63]){
+      kit.box(x+dx,14.165,z+dz,.17,.142,.195,0x504130,0,3);
+    }
+    kit.box(x+dx,14.258,z,.184,.044,1.48,0x594833,0,3);
+  }
+  for(let i=0;i<8;i++){
+    const pz=z+(i-3.5)*.187;
+    kit.box(x,14.31,pz,1.50,.06,.169,oak[(i+3)%5],0,3);
+    for(const dx of [-.62,.62]){
+      kit.add('cylinder',x+dx,14.34,pz,.008,.003,.008,0x423c32,0,null,0);
+    }
+  }
+
+  // The two steel straps wrap around the case, independent of its yaw.
+  const yaw=.2,c=Math.cos(yaw),s=Math.sin(yaw);
+  const box=(u,y,v,w,h,d,color,role=3)=>kit.box(x-.268+u*c+v*s,y,z-u*s+v*c,w,h,d,color,yaw,role);
+  box(0,14.62,0,.724,.54,.722,0x3e342b);
+  for(let i=0;i<4;i++)box(0,14.412+i*.138,0,.744,.133,.745,oak[i]);
+  for(const y of [14.361,14.879])box(0,y,0,.756,.042,.757,oak[4]);
+  for(const dx of [-.242,.242]){
+    box(dx,14.623,0,.034,.57,.772,0x3b4240,0);
+    box(dx,14.757,.391,.055,.06,.017,0x757362,0);
+  }
+}
+
 function berthFreightCrate(kit,x,z){
   // Wet timber skids leave a visible fork gap. The original upper load
   // still seats on the lid at 15.35m.
@@ -262,10 +293,9 @@ export function authoredDetails(scene,kit,data,sign){
   for(const rx of [1180,1200]){kit.box(rx,14.07,205,.18,.04,108,0x3b4346,0,0);}
   berthContainers(kit);
   for(const [px,pz] of [[1175,214],[1184,219],[1191,206],[1173,182]]){
-    kit.box(px,14.20,pz,1.5,.28,1.5,0x766143,0,3);
-    kit.box(px-.2,14.62,pz,.75,.56,.75,0x8f7954,.2,3);
-    kit.add('cylinder',px+.55,14.78,pz+.35,.26,.88,.26,0x7d4537,0,null,0);
-    kit.add('cylinder',px+.55,14.78,pz-.35,.26,.88,.26,0x2e585a,0,null,0);
+    berthPallet(kit,px,pz);
+    kit.add('cylinder',px+.477,14.78,pz+.35,.26,.88,.26,0x7d4537,0,null,0);
+    kit.add('cylinder',px+.477,14.78,pz-.35,.26,.88,.26,0x2e585a,0,null,0);
   }
   sign(scene,'EAST DOCKS · BERTH 4',1175.5,17.2,196,6.5,Math.PI/2,false,true);
   // Long horizontal harbour sheds, stepped towers, colonnades and crooked
