@@ -75,6 +75,14 @@ export const roomLightGLSL=`
     float serviceLight=exp(-dot(serviceLocal,serviceLocal))*(1.-smoothstep(2.02,2.74,h));
     indirect+=vec3(.37,.24,.14)*serviceLight;
    }
+   // R65 interior vertical light hierarchy: window-lit rooms are not evenly
+   // luminous boxes. Ceilings and upper wall corners fall off first, while a
+   // narrow floor/wall contact band keeps furniture and thresholds grounded.
+   vec3 roomGeoN=normalize(vArtNormal);
+   float ceilingFace=smoothstep(.35,.75,-roomGeoN.y);
+   float ceilingBand=smoothstep(uRoomHeight.y-1.05,uRoomHeight.y-.12,h);
+   float floorBand=1.-smoothstep(.08,.62,h);
+   indirect*=1.-ceilingBand*(.10+.16*ceilingFace)-floorBand*.07*(1.-corner);
    float wallFace=step(1.79,vArtMeta.z)*step(vArtMeta.z,9.49);
    float interiorFace=wallFace<.5?1.:max(step(.5,artInRoom),step(.5,artCottageIn));
    float blend=uRoomHeight.w*smoothstep(.08,.22,min(edge.x,edge.y))*interiorFace;
