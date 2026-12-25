@@ -1,5 +1,6 @@
 import {createRoomLight,roomLight} from './room-light.js';
 import {horizonGeometry} from './sun-casters.js';
+import {berthFerry} from './ferry-shell.js';
 import {ferryTopside} from './ferry-topside.js';
 import {ferryQueue} from './ferry-queue.js';
 import {leafLayers} from './leaf-sprays.js';
@@ -795,10 +796,8 @@ function buildLandmarks(scene,kit){
   kit.label({x:970,y:18.4,z:-318.90,w:12.7,h:1.40,text:'NORTHPOINT HOSPITAL',subline:'EMERGENCY / WARD & ADMISSIONS',colour:COLORS.metal});
   // East ferry: pier, mooring posts, hull, cabins, and gangway.
   kit.box(1211,13,300,86,2,24,0x9e9e82,0,14);for(let x=1174;x<1250;x+=8)kit.box(x,14.08,300,.15,.04,24,0x6b7465);
-  kit.box(1250,8,300,25,8,58,0x3d6667);
-  kit.box(1250,12.2,300,26,.7,58,0xb5baa3);
   {
-    const x=1250,cabin=0xd6d0b0,housing=0xd7d0af,green=0x647f77,steel=0x405853,glass=0x263f46;
+    const x=berthFerry(kit,T),cabin=0xd6d0b0,housing=0xd7d0af,green=0x647f77,steel=0x405853,glass=0x263f46;
     kit.box(x,15,298,18,5,31,cabin);
     kit.box(x,18.1,298,20,1,34,green);
     for(const side of [-1,1]){

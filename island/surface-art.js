@@ -764,6 +764,14 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    }else if(vArtRole<.5){
     // A thin film of salt chalks exposed paint. Oxide starts at a seam
     // or chip and washes down that panel, never across adjacent hardware.
+    // Paint breaks across the ferry's formed plates at their rolled edges.
+    if(abs(vArtRole-.375)<.001){
+      float band=vArtUv.x;
+      if(band>3.5)diffuseColor.rgb=vec3(.105,.136,.123);
+      else if(band>2.5)diffuseColor.rgb=vec3(.56,.54,.428);
+      else if(band>1.5)diffuseColor.rgb=vec3(.012,.017,.019);
+      else if(band>.5)diffuseColor.rgb=vec3(.215,.046,.026);
+    }
     if(drum&&n.y<.7)uv=vec2(vArtUv.x*1.76,vArtWorld.y);
     vec2 panel=uv+vec2(vArtInstHash*17.,vArtInstHash*5.);
     float enamel=artField(panel*vec2(2.4,3.1));
