@@ -4,6 +4,7 @@ import {cityInteriorPlan} from './city-interiors.js';
 import {interiorContacts} from './interior-contact.js';
 import {cottageTrim} from './house-shell.js';
 import {keeperChartTools} from './keeper-hatchet.js';
+import {keeperBottleRack} from './keeper-rack.js';
 
 function authoredInterior(k,b,y){
  const x=b.x,z=b.z,wood=0x6b5a43,cream=0xd7d1aa,metal=0x425c56;
@@ -15,7 +16,7 @@ function authoredInterior(k,b,y){
  };
  if(b.id==='lightkeeper'){
   table(x-3,z-3,4,1.4);k.box(x-3,y+1.08,z-3,1.1,.32,.75,metal);for(let j=0;j<4;j++)k.add('cylinder',x-3.35+j*.22,y+1.28,z-3,.055,.06,.055,cream);
-  for(let i=0;i<3;i++){const xx=x+2+i*.6;k.add('cylinder',xx,y+1,z-4,.17,1.7,.17,0x7f8b68);k.box(xx,y+1.9,z-4,.45,.15,.45,cream);}
+  keeperBottleRack(k,x+5.53,y,z-5.39);
   k.box(x+3,y+1.5,z-5.7,4,2,.12,0x525e46);
   k.label({x:x+3,y:y+2.27,z:z-5.62,w:3.7,h:.48,text:'WESTLIGHT SERVICE',large:true,colour:0x394e47});
   const tools=[
