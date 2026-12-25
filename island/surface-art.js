@@ -577,6 +577,8 @@ export function paintArchitecture(material){
     vBoardUv=p*.5+vec2(strip,fract(artHashSeed*37.));
    }
    #endif
+   // The lathe UV follows profile indices. Wear needs physical height.
+   if(abs(artRole-.125)<.001)vArtUv.y=position.y+.5;
    vArtInstHash=artHashSeed;
    vArtWorld=(modelMatrix*artPoint).xyz;
    vArtNormal=normalize(mat3(modelMatrix)*artNorm);
@@ -710,6 +712,12 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    vec3 rawCross=cross(dFdx(vArtWorld),dFdy(vArtWorld));
    nWorld=dot(rawCross,rawCross)>1e-10?normalize(rawCross):normalize(vArtNormal);
    if(dot(nWorld,cameraPosition-vArtWorld)<0.)nWorld=-nWorld;
+   bool drum=abs(vArtRole-.125)<.001;
+   if(drum&&dot(vArtNormal.xz,vArtNormal.xz)>.0001){
+    // Smooth the circumference, retaining the actual slope of the
+    // rolled rims and hoops. Nonuniform instance height cannot skew it.
+    nWorld.xz=normalize(vArtNormal.xz)*length(nWorld.xz);
+   }
    artWorldNormal=nWorld;
    vec3 n=abs(nWorld);
    vec2 uv=n.y>.7?vArtWorld.xz:(n.x>n.z?vArtWorld.zy:vArtWorld.xy);
@@ -755,6 +763,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    }else if(vArtRole<.5){
     // A thin film of salt chalks exposed paint. Oxide starts at a seam
     // or chip and washes down that panel, never across adjacent hardware.
+    if(drum&&n.y<.7)uv=vec2(vArtUv.x*1.76,vArtWorld.y);
     vec2 panel=uv+vec2(vArtInstHash*17.,vArtInstHash*5.);
     float enamel=artField(panel*vec2(2.4,3.1));
     float fadeDetail=1.-smoothstep(.012,.062,length(fwidth(uv)));
@@ -774,6 +783,16 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     diffuseColor.rgb+=vec3(.009,.009,.008)*smoothstep(.58,.80,breach)*(1.-rust);
     artRough=clamp(.48+.28*rust+chalk*.51,.30,.88);
     artMetal=.35-.28*rust;
+    if(drum){
+     float band=abs(vArtUv.y-.5);
+     float rim=1.-smoothstep(.009,.024,min(abs(band-.18),abs(band-.488)));
+     float scuff=rim*smoothstep(.45,.81,breach+.09*grain);
+     float wash=artNoise(panel*vec2(27.,1.9));
+     diffuseColor.rgb*=vec3(.78,.82,.86)*(.82+.24*wash+.13*rim);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.16,.13),scuff*.68);
+     artRough=clamp(.31+.32*rust+.09*wash-.07*rim,.21,.78);
+     artMetal=.12+.48*scuff;
+    }
    }else if(vArtRole<1.5){
     vec2 bCell=floor(vArtWorld.xz/18.);
     float bTone=artHash(bCell);
@@ -1036,7 +1055,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    artDist=length(cameraPosition-vArtWorld);
    float artFade=1.-smoothstep(42.,70.,artDist);
    bool hasNormalDetail=(vArtRole<3.5||vArtRole>6.5)&&abs(vArtRole-.25)>.01&&abs(vArtRole-2.7)>.03&&abs(vArtRole-2.8)>.03;
-   vec4 artDetail=hasNormalDetail?artDetailTap(vArtWorld,nWorld,artLayer,artFade):vec4(.5,.5,artRough,.85);
+   vec4 artDetail=hasNormalDetail?artDetailTap(vArtWorld,nWorld,drum?4.:artLayer,artFade):vec4(.5,.5,artRough,.85);
    if(hasNormalDetail)artWorldNormal=artApplyDetail(artWorldNormal,artDetail,artFade*mix(.95,.35,pbrOn)*(1.-artCityWet*.84));
    artRough=clamp(artRough+(artDetail.b-.5)*mix(.28,.16,pbrOn),.06,.99);
    artMetal=clamp(artMetal*(.42+.58*artDetail.a),0.,1.);
@@ -1106,7 +1125,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    // horizontal falloff + wrapped diffuse so poles, crates, barrels and
    // containers beside a lit streetlamp visibly catch warm amber spill.
    {
-    vec3 aLampD=vec3(0.);
+    vec3 aLampD=vec3(0.),aLampGlint=vec3(0.);
     for(int li=0;li<12;li++){
      if(li>=uLampCount)break;
      vec3 lp=uLampPosRad[li].xyz;float lr=uLampPosRad[li].w;
@@ -1117,8 +1136,13 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
      vec3 ldir=ld/max(d,.001);
      float ndl=clamp(dot(artWorldNormal,ldir)*.68+.32,0.,1.);
      aLampD+=uLampColorInt[li]*atten*ndl;
+     if(abs(vArtRole-.125)<.001&&atten>.002){
+      vec3 h=normalize(normalize(ld)+normalize(cameraPosition-vArtWorld));
+      float spec=pow(saturate(dot(artWorldNormal,h)),mix(92.,16.,artRough));
+      aLampGlint+=uLampColorInt[li]*atten*spec*(1.-artRough);
+     }
     }
-    vec3 aWarm=aLampD*diffuseColor.rgb*2.65;
+    vec3 aWarm=aLampD*diffuseColor.rgb*2.65+aLampGlint*.85;
     float awMax=max(max(aWarm.r,aWarm.g),aWarm.b);
     outgoingLight+=aWarm/(1.+awMax*.45);
    }
@@ -1178,7 +1202,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    if(uArtDebug>.5&&uArtDebug<1.5)gl_FragColor=vec4(artWorldNormal*.5+.5,1.);
    else if(uArtDebug>1.5&&uArtDebug<2.5)gl_FragColor=vec4(vec3(clamp(artRough,0.,1.)),1.);`);
  };
- material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v5';
+ material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v6';
  return material;
 }
 

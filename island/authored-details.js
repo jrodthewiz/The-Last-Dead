@@ -20,7 +20,7 @@ export function berthDrum(kit,x,floor,z,radius,height,paint,yaw=0,slatted=false)
     ];
     kit.geometries['berth-drum']=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),20);
   }
-  kit.add('berth-drum',x,floor+height/2,z,radius,height,radius,paint,yaw,null,0);
+  kit.add('berth-drum',x,floor+height/2,z,radius,height,radius,paint,yaw,null,.125);
   const lid=floor+height*.976;
   for(const side of [-1,1]){
     const r=radius*(side===1?.145:.088),t=side*radius*.685;
