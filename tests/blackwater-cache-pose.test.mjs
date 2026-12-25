@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
-import {layFieldFind} from '../island/loot-visuals.js';
+import {layFieldFind,dressWeaponFinds} from '../island/loot-visuals.js';
+import {WEAPONS} from '../island/armory-state.js';
 import {CACHE_TOP,CACHE_ORIGIN} from '../island/transit-case.js';
 
 test('visible copied parts lie on the padded lid with their smallest axis vertical',()=>{
@@ -18,6 +19,25 @@ test('visible copied parts lie on the padded lid with their smallest axis vertic
   assert.ok(Math.max(Math.abs(b.min.z),Math.abs(b.max.z))<=.21101);
   assert.ok(b.max.y-b.min.y<b.max.z-b.min.z);
   assert.ok(holder.matrixWorld.determinant()>0);
+ }
+});
+
+test('held tool animations do not tilt the pickup or change the live rig',()=>{
+ const models=[];
+ const caches=['chainsaw','pipe','hammer','sword'].map(weapon=>{
+  const model=new T.Group();
+  model.add(new T.Mesh(new T.BoxGeometry(.08,.16,1.27)));
+  model.rotation.set(.43,.80,-.08);
+  models[WEAPONS.findIndex(w=>w.id===weapon)-1]=model;
+  return {weapon,mesh:new T.Group(),model,rotation:model.quaternion.clone()};
+ });
+ dressWeaponFinds(caches,{models});
+ for(const c of caches){
+  assert.ok(c.rotation.equals(c.model.quaternion));
+  const b=new T.Box3().setFromObject(c.display,true);
+  assert.ok(Math.abs(b.max.x-b.min.x-1.1)<1e-6);
+  assert.ok(Math.abs(b.min.y+CACHE_ORIGIN-CACHE_TOP)<1e-6);
+  assert.ok(b.max.y-b.min.y<.08);
  }
 });
 

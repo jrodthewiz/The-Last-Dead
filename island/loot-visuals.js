@@ -129,6 +129,9 @@ export function dressWeaponFinds(cacheVisuals,armory){
  for(const c of cacheVisuals){const index=WEAPONS.findIndex(w=>w.id===c.weapon)-1,model=armory.models[index];if(!model)continue;
   c.mesh.name=c.weapon+' field cache';
   const {mesh}=captureWeaponVisual(model);
+  // The held chainsaw and salvage tools carry an aiming/swing rotation
+  // on the root. Remove it on the detached copy before measuring the lid.
+  if(['chainsaw','sword','hammer','pipe'].includes(c.weapon))mesh.quaternion.identity();
   c.batch=batchFieldWeapon(mesh);
   const stand=layFieldFind(mesh),shadow=contactShadow(1.19,.436);
   shadow.position.y=CACHE_TOP-CACHE_ORIGIN+.002;
