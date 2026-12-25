@@ -29,10 +29,14 @@ test('container corner castings carry the upper load at the roof, clear of the l
 test('all folded ribs and four lock rods stay seated in each rotated frame',()=>{
   const parts=measure();
   for(const [cx,cz,,yaw,course] of berthLoads){
-    const cy=14.05+2.6*(course+.5),c=Math.cos(yaw),s=Math.sin(yaw);
+    const deck=cx===1201&&cz===188?14.70:14.05;
+    const cy=deck+2.6*(course+.5),c=Math.cos(yaw),s=Math.sin(yaw);
     const local=parts.filter(p=>p.yaw===yaw&&Math.abs(p.y-cy)<1e-6).map(p=>({
       ...p,u:(p.x-cx)*c-(p.z-cz)*s,v:(p.x-cx)*s+(p.z-cz)*c
     })).filter(p=>Math.abs(p.u)<1.3&&Math.abs(p.v)<3.2);
+    const supports=parts.filter(p=>p.w===.172&&p.h===.152&&Math.abs(p.x-cx)<1.5
+      &&Math.abs(p.z-cz)<3.1&&Math.abs(p.y-p.h/2-(deck+course*2.6))<1e-6);
+    assert.equal(supports.length,4,'four castings must sit on the supporting deck or roof');
     const rods=local.filter(p=>p.bar),ribs=local.filter(p=>p.w===2.47);
     assert.equal(rods.length,4);
     assert.ok(rods.every(p=>Math.abs(p.v-3.064)<1e-6&&Math.abs(p.u)<.9));
@@ -43,7 +47,8 @@ test('all folded ribs and four lock rods stay seated in each rotated frame',()=>
     assert.ok([p.x,p.y,p.z,p.w,p.h,p.d,p.yaw].every(Number.isFinite));
     assert.ok(p.w>0&&p.h>0&&p.d>0);
     // Nothing projects above the roof of either course.
-    const base=p.y>16.65?16.65:14.05;
+    const onPlatform=p.x>=1176&&p.x<=1204&&Math.abs(p.z-170)<22.5;
+    const base=onPlatform?14.70:p.y>16.65?16.65:14.05;
     assert.ok(p.y+p.h/2<=base+2.6+1e-6&&p.y-p.h/2>=base-1e-6);
   }
 });

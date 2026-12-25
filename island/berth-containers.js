@@ -1,7 +1,9 @@
 import {Color} from '../vendor/three.module.js';
 
-// The apron is level at 14.05. Use courses, so a second load bears on
-// the corner fittings of the first rather than intersecting its doors.
+import {effectFloorHeight,groundHeight} from './data.js';
+
+// The crane deck rises above the apron. Each course bears on the
+// corner fittings of the previous one, starting from the local deck.
 export const berthLoads=[
   [1160,192,0x2e585a,0,0],[1160,192,0x7d4537,0,1],
   [1163.2,193,0x967e46,.08,0],[1195,222,0x3b5b5c,-.06,0],
@@ -11,7 +13,8 @@ export const berthLoads=[
 
 export function berthContainers(kit){
   for(const [cx,cz,paint,yaw,course] of berthLoads){
-    const cy=14.05+2.6*(course+.5),c=Math.cos(yaw),s=Math.sin(yaw);
+    const floor=effectFloorHeight(cx,cz,groundHeight(cx,cz));
+    const cy=floor+2.6*(course+.5),c=Math.cos(yaw),s=Math.sin(yaw);
     const x=(u,v)=>cx+c*u+s*v,z=(u,v)=>cz-s*u+c*v;
     const box=(u,y,v,w,h,d,col)=>kit.box(x(u,v),cy+y,z(u,v),w,h,d,col,yaw,0);
     const tint=f=>new Color(paint).multiplyScalar(f).getHex();
