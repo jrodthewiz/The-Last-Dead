@@ -4,6 +4,7 @@ import {FRONTAGES} from './settlement-plan.js';
 import {boardingCases,caseShell} from './ferry-queue.js';
 import {accessReserved} from './access-plan.js';
 import {hedgeGeometry} from './hedge-geometry.js';
+import {berthContainers} from './berth-containers.js';
 
 function berthFreightCrate(kit,x,z){
   // Wet timber skids leave a visible fork gap. The original upper load
@@ -259,18 +260,7 @@ export function authoredDetails(scene,kit,data,sign){
   }
   // Harbor shipping containers, steel crane rails, drums and timber pallets across the quay apron.
   for(const rx of [1180,1200]){kit.box(rx,14.07,205,.18,.04,108,0x3b4346,0,0);}
-  for(const [cx,cz,cw,cd,ch,col,rot] of [
-    [1160,192,2.5,6.1,2.6,0x2e585a,0],[1160,192,2.5,6.1,2.6,0x7d4537,0],
-    [1163.2,193,2.5,6.1,2.6,0x967e46,.08],[1195,222,2.5,6.1,2.6,0x3b5b5c,-.06],
-    [1198.2,223,2.5,6.1,2.6,0x7d4537,.04],[1201,188,2.5,6.1,2.6,0x49615a,0],
-    [1164,218,2.5,6.1,2.6,0x334e50,.10],
-  ]){
-    const stackY=cx===1160&&col===0x7d4537?16.65:15.35;
-    kit.box(cx,stackY,cz,cw,ch,cd,col,rot,0);
-    kit.box(cx,stackY+ch*.47,cz,cw+.08,.12,cd+.08,0x222c2b,rot,0);
-    kit.box(cx,stackY-ch*.47,cz,cw+.08,.12,cd+.08,0x222c2b,rot,0);
-    for(let k=-2;k<=2;k++)kit.box(cx,stackY,cz+k*1.02,cw+.08,ch-.24,.13,0x263230,rot,0);
-  }
+  berthContainers(kit);
   for(const [px,pz] of [[1175,214],[1184,219],[1191,206],[1173,182]]){
     kit.box(px,14.20,pz,1.5,.28,1.5,0x766143,0,3);
     kit.box(px-.2,14.62,pz,.75,.56,.75,0x8f7954,.2,3);
