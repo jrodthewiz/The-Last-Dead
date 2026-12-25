@@ -1,5 +1,6 @@
 import {createKeeperFuse} from './keeper-fuse.js';
 import {batchFieldCases} from './field-cases.js';
+import {transitCaseFactory} from './transit-case.js';
 import {sleepHiddenBranch,prepareRenderer} from './render-lifecycle.js';
 import {loadGlb} from '../assets/load-glb.js';
 import {createFirstPersonMotion} from './first-person-motion.js';
@@ -285,7 +286,13 @@ function updateVehicle(dt){
   v.root.position.set(v.x,groundHeight(v.x,v.z)+.01,v.z);v.root.rotation.y=v.angle+Math.PI;const slope=(groundHeight(v.x+Math.sin(v.angle)*1.8,v.z-Math.cos(v.angle)*1.8)-groundHeight(v.x-Math.sin(v.angle)*1.8,v.z+Math.cos(v.angle)*1.8))/3.6;v.root.rotation.x=T.MathUtils.damp(v.root.rotation.x,Math.atan(slope),7,dt);v.root.rotation.z=T.MathUtils.damp(v.root.rotation.z,-steer*v.speed*.0018,6,dt);sound.engine(Math.abs(v.speed),true);hearNoise(actors.enemies,v.x,v.z,Math.abs(v.speed)>2?65:12);state.x=v.x;state.z=v.z;state.y=groundHeight(v.x,v.z);state.yaw=v.angle;state.pitch=0;
 }
 function createInteractables(){
-  caches=weaponCaches(data);for(const c of caches){const mesh=new T.Group(),body=new T.Mesh(new T.BoxGeometry(1.3,.22,.48),new T.MeshLambertMaterial({color:0x526551,flatShading:true}));mesh.add(body);for(const x of [-.4,.4]){const band=new T.Mesh(new T.BoxGeometry(.08,.24,.5),new T.MeshLambertMaterial({color:0xc7b16e}));band.position.x=x;mesh.add(band);}mesh.position.set(c.x,supportHeight(data,c.x,c.z)+.2,c.z);scene.add(mesh);cacheVisuals.push({...c,mesh});}
+  const transitCase=transitCaseFactory();
+  const caseFloor=(x,z)=>effectFloorHeight(x,z,supportHeight(data,x,z));
+  caches=weaponCaches(data);
+  for(const c of caches){
+    const mesh=transitCase(c,caseFloor);
+    scene.add(mesh);cacheVisuals.push({...c,mesh});
+  }
 
   supplyVisuals=batchFieldCases(scene,data.supplies,(x,z)=>supportHeight(data,x,z));
   fuseVisual=createKeeperFuse(KEEPER_FUSE,supportHeight(data,KEEPER_FUSE.x,KEEPER_FUSE.z));
