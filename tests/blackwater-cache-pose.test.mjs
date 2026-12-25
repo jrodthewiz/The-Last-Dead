@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
 import {layFieldFind,dressWeaponFinds} from '../island/loot-visuals.js';
 import {WEAPONS} from '../island/armory-state.js';
+import {paintWeaponHero} from '../island/detail-materials.js';
 import {CACHE_TOP,CACHE_ORIGIN} from '../island/transit-case.js';
 
 test('visible copied parts lie on the padded lid with their smallest axis vertical',()=>{
@@ -39,6 +40,28 @@ test('held tool animations do not tilt the pickup or change the live rig',()=>{
   assert.ok(Math.abs(b.min.y+CACHE_ORIGIN-CACHE_TOP)<1e-6);
   assert.ok(b.max.y-b.min.y<.08);
  }
+});
+
+test('copied steel keeps its detail array and uses the opaque world pass independently of the held item',()=>{
+ const steel=paintWeaponHero(new T.MeshStandardMaterial({metalness:.7}),'steel');
+ const model=new T.Group(),cache={weapon:'ossuary',mesh:new T.Group()};
+ model.add(new T.Mesh(new T.BoxGeometry(.1,.2,1),steel));
+ const key=steel.customProgramCacheKey();
+ dressWeaponFinds([cache],{models:[model]});
+ const copy=cache.display.children[0].children[0].material;
+ assert.notEqual(copy,steel);
+ assert.equal(steel.customProgramCacheKey(),key);
+ assert.notEqual(copy.customProgramCacheKey(),key);
+ const compile=m=>{
+  const shader={...T.ShaderLib.standard,uniforms:{}};
+  m.onBeforeCompile(shader);
+  return shader;
+ };
+ const held=compile(steel),world=compile(copy);
+ assert.ok(world.uniforms.uWeaponDetailArray.value.isDataArrayTexture);
+ assert.equal(held.uniforms.uWeaponDetailArray.value,world.uniforms.uWeaponDetailArray.value);
+ assert.doesNotMatch(world.fragmentShader,/gl_FragColor.a = .90/);
+ assert.match(held.fragmentShader,/gl_FragColor.a = .90/);
 });
 
 test('posed field bounds include each visible instance only once',()=>{

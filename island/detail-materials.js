@@ -261,7 +261,7 @@ const WEAPON_PRESETS = {
 // First-person weapon hero finish: object-space dominant-axis walnut/steel/brass
 // DataArrayTexture, stepped 3-band specular, metallic Fresnel coastal sky
 // sheen and rim separation. Uniform-driven so all weapons add at most +2 programs.
-export function paintWeaponHero(material, role = 'steel') {
+export function paintWeaponHero(material, role = 'steel', {field=false}={}) {
   if (!material || material.userData.weaponHeroStyled) return material;
   if (material.transparent || material.opacity < .99 || material.emissive?.getHex?.() !== 0) return material;
   const preset = WEAPON_PRESETS[role] || WEAPON_PRESETS.steel;
@@ -374,6 +374,7 @@ normal = normalize(normal + wTView * wSlope.x + wBView * wSlope.y);`
     shader.fragmentShader = shader.fragmentShader.replace(
       outTarget,
       `${outTarget}
+${field?'vec3 caseLight=outgoingLight;':''}
 vec3 wV = normalize(vViewPosition);
 float wFres = pow(1. - saturate(dot(normal, wV)), 3.2);
 vec3 wUpView = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
@@ -404,16 +405,20 @@ float wNdl = saturate(dot(normal, wL));
 float wSpec = pow(saturate(dot(normal, wH)), mix(10., 68., 1. - wRough));
 // Keep the three painted bands but filter boundaries as the hand turns.
 float wFeather = clamp(fwidth(wSpec) * .65, .045, .19);
-float wBand = dot(smoothstep(vec3(.22,.52,.80)-wFeather,vec3(.22,.52,.80)+wFeather,vec3(wSpec)),vec3(.32,.36,.38));
+float wBand = ${field?'wSpec':'dot(smoothstep(vec3(.22,.52,.80)-wFeather,vec3(.22,.52,.80)+wFeather,vec3(wSpec)),vec3(.32,.36,.38))'};
 vec3 wSpecCol = mix(vec3(.32, .36, .38), uWeaponSpecTint * .98, wMetal);
 outgoingLight += directionalLights[0].color * wSpecCol * wBand * (.20 + .80 * wNdl) * (1. - wRough * .55) * mix(.45, 1.15, wMetal);
 #endif
+// A pickup sits low against its case. Keep the scene's own shaded value
+// dominant and leave the stronger polish on the first-person model.
+${field?'outgoingLight=mix(caseLight,outgoingLight,.54);':''}
 vec3 wNormalWorld = normalize((vec4(normal, 0.) * viewMatrix).xyz);
 if (uArtDebug > .5 && uArtDebug < 1.5) outgoingLight = wNormalWorld * .5 + .5;
 else if (uArtDebug > 1.5 && uArtDebug < 2.5) outgoingLight = vec3(pow(clamp(wRough, 0., 1.), 2.2));`
     );
 
-    shader.fragmentShader = shader.fragmentShader.replace(
+    // Field pickups use the world's opaque pass, without the held-item mask.
+    if(!field)shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `#include <opaque_fragment>
 gl_FragColor.a = .90;`
@@ -421,7 +426,7 @@ gl_FragColor.a = .90;`
   };
 
   const suffix = isPhysical ? '-weapon-hero-std-v2' : '-weapon-hero-lambert-v2';
-  material.customProgramCacheKey = () => previousKey() + suffix;
+  material.customProgramCacheKey = () => previousKey() + suffix + (field?'-field':'');
   material.needsUpdate = true;
   return material;
 }

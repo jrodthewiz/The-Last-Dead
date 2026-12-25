@@ -7,6 +7,7 @@ import {sleepHiddenBranch} from './render-lifecycle.js';
 import {searchLidAngle} from './search-motion.js';
 import {contactShadow} from './contact-shadow.js';
 import {CACHE_TOP,CACHE_ORIGIN} from './transit-case.js';
+import {paintWeaponHero} from './detail-materials.js';
 
 // The closed silhouette teaches the kind of find; the opened contents follow
 // the same saved inventory as the pack. All pieces are built once and batched
@@ -128,7 +129,15 @@ export function layFieldFind(mesh){
 export function dressWeaponFinds(cacheVisuals,armory){
  for(const c of cacheVisuals){const index=WEAPONS.findIndex(w=>w.id===c.weapon)-1,model=armory.models[index];if(!model)continue;
   c.mesh.name=c.weapon+' field cache';
-  const {mesh}=captureWeaponVisual(model);
+  const {mesh,materials}=captureWeaponVisual(model);
+  // Three copies the role marker in userData but omits shader callbacks.
+  // Restore the matching brushed steel, grain and patina on the copy only.
+  for(const m of materials){
+   const role=m.userData.weaponHeroStyled;
+   if(!role)continue;
+   delete m.userData.weaponHeroStyled;
+   paintWeaponHero(m,role,{field:true});
+  }
   // The held chainsaw and salvage tools carry an aiming/swing rotation
   // on the root. Remove it on the detached copy before measuring the lid.
   if(['chainsaw','sword','hammer','pipe'].includes(c.weapon))mesh.quaternion.identity();
