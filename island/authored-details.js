@@ -6,6 +6,28 @@ import {accessReserved} from './access-plan.js';
 import {hedgeGeometry} from './hedge-geometry.js';
 import {berthContainers} from './berth-containers.js';
 
+// A recessed lid and rolled chimes share a single lathed drum shell.
+// All stations reuse the same geometry through the existing tiled Kit.
+export function berthDrum(kit,x,floor,z,radius,height,paint,yaw=0){
+  if(!kit.geometries['berth-drum']){
+    const profile=[
+      [0,-.49],[.92,-.49],[.94,-.5],[.997,-.5],[1,-.479],[.943,-.468],
+      [.943,-.202],[.994,-.19],[1,-.171],[.943,-.158],
+      [.943,.158],[1,.171],[.994,.19],[.943,.202],
+      [.943,.468],[1,.48],[1,.496],[.976,.5],[.917,.5],[.9,.476],[0,.476]
+    ];
+    kit.geometries['berth-drum']=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),20);
+  }
+  kit.add('berth-drum',x,floor+height/2,z,radius,height,radius,paint,yaw,null,0);
+  const lid=floor+height*.976;
+  for(const side of [-1,1]){
+    const r=radius*(side===1?.145:.088),t=side*radius*.685;
+    const cx=x+Math.cos(yaw)*t,cz=z-Math.sin(yaw)*t;
+    kit.add('cylinder',cx,lid+.006,cz,r,.014,r,0x343634,yaw,null,0);
+    kit.add('cylinder',cx,lid+.015,cz,r*.73,.008,r*.73,0x858477,yaw,null,0);
+  }
+}
+
 // Two-way fork entrances below the cargo. Runners meet the wet apron at
 // 14.05, with both the strap box and the drums bearing on the deck at 14.34.
 export function berthPallet(kit,x,z){
@@ -276,12 +298,12 @@ export function authoredDetails(scene,kit,data,sign){
     if(cx===1168)berthFreightCrate(kit,cx,cz);
     else kit.box(cx,14.70,cz,2.2,1.3,3.2,0x7d6c4d,0,3);
     kit.box(cx+.15,15.80,cz-.3,1.5,.9,1.8,0x5a6e64,0,0);
-    kit.add('cylinder',cx-1.35,14.55,cz+.9,.38,.9,.38,0x8b4c39,0,null,0);
-    kit.add('cylinder',cx-1.35,14.55,cz-.8,.38,.9,.38,0x3e5954,0,null,0);
+    berthDrum(kit,cx-1.44,14.05,cz+.9,.306,.9,0x8b4c39,.6);
+    berthDrum(kit,cx-1.44,14.05,cz-.8,.306,.9,0x3e5954,-.35);
   }
   for(const [cx,cz] of [[1170,198],[1201,199]]){
     kit.box(cx,14.32,cz,1.8,.55,3.8,0x746244,0,3);
-    kit.add('cylinder',cx,14.95,cz+1.1,.45,.75,.45,0x475952,0,null,0);
+    berthDrum(kit,cx,14.595,cz+1.1,.36,.75,0x475952,.38);
     kit.add('dial',cx+1.2,14.72,cz-.7,.65,.65,.55,0x66563b,Math.PI/2,null,3);
   }
   for(const z of [222,196,172]){
@@ -294,8 +316,8 @@ export function authoredDetails(scene,kit,data,sign){
   berthContainers(kit);
   for(const [px,pz] of [[1175,214],[1184,219],[1191,206],[1173,182]]){
     berthPallet(kit,px,pz);
-    kit.add('cylinder',px+.477,14.78,pz+.35,.26,.88,.26,0x7d4537,0,null,0);
-    kit.add('cylinder',px+.477,14.78,pz-.35,.26,.88,.26,0x2e585a,0,null,0);
+    berthDrum(kit,px+.477,14.34,pz+.35,.26,.88,0x7d4537,.45);
+    berthDrum(kit,px+.477,14.34,pz-.35,.26,.88,0x2e585a,-.7);
   }
   sign(scene,'EAST DOCKS · BERTH 4',1175.5,17.2,196,6.5,Math.PI/2,false,true);
   // Long horizontal harbour sheds, stepped towers, colonnades and crooked

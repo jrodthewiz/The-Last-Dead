@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {berthPallet} from '../island/authored-details.js';
+import {berthPallet,berthDrum} from '../island/authored-details.js';
 
 const near=(a,b)=>Math.abs(a-b)<1e-6;
 
@@ -26,4 +26,27 @@ test('slatted pallets have open fork pockets and a continuous load path down to 
   assert.ok(foot);
   const halfWidth=(Math.cos(foot.yaw)*foot.w+Math.sin(foot.yaw)*foot.d)/2;
   assert.ok(foot.x-halfWidth>-.75&&foot.x+halfWidth<.477-.26);
+});
+
+test('drum shell and plugs fit their supports and share a closed rolled profile',()=>{
+  const parts=[],kit={geometries:{},add(shape,x,y,z,r,h,d){parts.push({shape,x,y,z,r,h,d});}};
+  for(const [floor,radius,height] of [[14.05,.306,.9],[14.34,.26,.88],[14.595,.36,.75]]){
+    const existing=kit.geometries['berth-drum'];
+    parts.length=0;
+    berthDrum(kit,0,floor,0,radius,height,0x7d4537,.47);
+    const g=kit.geometries['berth-drum'];
+    if(existing)assert.equal(g,existing);
+    g.computeBoundingBox();
+    const [shell,...plugs]=parts;
+    assert.equal(shell.shape,'berth-drum');
+    assert.ok(near(g.boundingBox.min.y*height+shell.y,floor));
+    assert.ok(near(g.boundingBox.max.y*height+shell.y,floor+height));
+    assert.ok(g.attributes.normal.array.every(Number.isFinite));
+    assert.ok(g.parameters.points.some(p=>p.x===0&&p.y>.45),'closed recessed lid');
+    assert.equal(plugs.length,4);
+    for(const p of plugs){
+      assert.ok(Math.hypot(p.x,p.z)+p.r<radius*.9);
+      assert.ok(p.y-p.h/2>=floor+.97*height&&p.y+p.h/2<=floor+height+.002);
+    }
+  }
 });
