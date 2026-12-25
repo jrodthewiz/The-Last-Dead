@@ -15,20 +15,40 @@ export function interiorContacts(b,{pieces,solids}){
   selected.push(s);
  }
  selected.sort((a,c)=>c.w*c.d-a.w*a.d);
- return selected.slice(0,24).flatMap(s=>{
-  const x=s.x-b.x,z=s.z-b.z,pad=.30;
-  const x0=Math.max(-limitX,x-s.w/2-pad),x1=Math.min(limitX,x+s.w/2+pad);
-  const z0=Math.max(-limitZ,z-s.d/2-pad),z1=Math.min(limitZ,z+s.d/2+pad);
-  if(x1<=x0||z1<=z0)return [];
+ const contactY=(x,z,w,d)=>{
   let y=floor;
   for(const p of coverings){
    // Bridge a thin floor finish only when the patch fits on that surface.
-   if(Math.abs(p.x-b.x-(x0+x1)/2)+(x1-x0)/2<=p.w/2&&Math.abs(p.z-b.z-(z0+z1)/2)+(z1-z0)/2<=p.d/2){
-    y=Math.max(y,p.y+p.h/2);
-   }
+   if(Math.abs(p.x-x)+w/2<=p.w/2&&Math.abs(p.z-z)+d/2<=p.d/2)y=Math.max(y,p.y+p.h/2);
   }
-  return [{shape:'room-contact',role:'furniture-contact',x:b.x+(x0+x1)/2,y:y+.004,z:b.z+(z0+z1)/2,w:x1-x0,h:1,d:z1-z0,color:0x292b24}];
+  return y+.004;
+ };
+ const patch=(role,x,z,w,d,color)=>({shape:'room-contact',role,x,y:contactY(x,z,w,d),z,w,h:1,d,color});
+ const contacts=[];
+ // High worktables are composite objects: their slab never reaches the floor
+ // and each leg is too narrow for the solid-footprint test below. Recover the
+ // exact authored leg positions from plan pieces, then separate a faint
+ // under-slab shadow from tight foot contacts. These are visual decals only.
+ const tops=pieces.filter(p=>p.shape==='box'&&p.h>=.075&&p.h<=.22&&p.w>=1.2&&p.d>=.7&&p.y-floor>.55&&p.y-floor<1.25);
+ for(const top of tops){
+  const legs=pieces.filter(p=>{
+   if(p.shape!=='box'||p.w>.22||p.d>.22||p.h<.3)return false;
+   const bottom=p.y-p.h/2,topY=p.y+p.h/2,underside=top.y-top.h/2;
+   return bottom<=floor+.035&&topY>=floor+.3&&underside-topY<=.05&&Math.abs(p.x-top.x)<=top.w/2+.18&&Math.abs(p.z-top.z)<=top.d/2+.18;
+  });
+  if(legs.length<3)continue;
+  contacts.push(patch('under-table-contact',top.x,top.z,Math.min(top.w+.16,limitX*2),Math.min(top.d+.16,limitZ*2),0x686559));
+  for(const leg of legs)contacts.push(patch('table-foot-contact',leg.x,leg.z,.46,.46,0x20241f));
+ }
+ const low=selected.slice(0,24).flatMap(s=>{
+  const x=s.x-b.x,z=s.z-b.z,pad=.22;
+  const x0=Math.max(-limitX,x-s.w/2-pad),x1=Math.min(limitX,x+s.w/2+pad);
+  const z0=Math.max(-limitZ,z-s.d/2-pad),z1=Math.min(limitZ,z+s.d/2+pad);
+  if(x1<=x0||z1<=z0)return [];
+  const cx=b.x+(x0+x1)/2,cz=b.z+(z0+z1)/2,w=x1-x0,d=z1-z0;
+  return [patch('furniture-contact',cx,cz,w,d,0x292b24)];
  });
+ return [...contacts,...low].slice(0,64);
 }
 
 export function createInteriorContactMaterial(T){
