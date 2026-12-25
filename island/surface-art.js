@@ -531,7 +531,7 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
    else if(uArtDebug>1.5&&uArtDebug<2.5)gl_FragColor=vec4(vec3(clamp(artRough,0.,1.)),1.);`);
 }
 
-export function paintArchitecture(material){
+export function paintArchitecture(material,floorLight){
  const physical=!!material.isMeshStandardMaterial;
  const wind={value:0};material.userData.wind=wind;material.userData.artDebug=artDetailDebug;
  const previous=material.onBeforeCompile;
@@ -541,6 +541,7 @@ export function paintArchitecture(material){
   attachDetailUniforms(shader);
   attachPbrUniforms(shader);
   shader.uniforms.uPlankScan=plankScan;
+  shader.uniforms.uCottageFloor={value:floorLight};
   shader.uniforms.uLampPosRad=lampUniforms.posRad;
   shader.uniforms.uLampColorInt=lampUniforms.colorInt;
   shader.uniforms.uLampCount=lampUniforms.count;
@@ -625,7 +626,7 @@ export function paintArchitecture(material){
     }
    }`);
   shader.fragmentShader=`varying vec2 vBoardUv;
-uniform sampler2D uPlankScan,uPlasterD,uPlasterN,uPlasterA,uBrickD,uBrickN,uBrickA;
+uniform sampler2D uCottageFloor,uPlankScan,uPlasterD,uPlasterN,uPlasterA,uBrickD,uBrickN,uBrickA;
 uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
 uniform vec4 uContactCasters[8];uniform int uContactCount;
 uniform vec4 uFootPos[8];uniform vec4 uFootDir[8];uniform int uFootCount;
@@ -1212,13 +1213,19 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    }
    #endif
    ${roomLightGLSL}
+   if(vArtRole>10.5&&vArtRole<12.5&&artWorldNormal.y>.8){
+    vec2 tile=vec2(vArtUv.x,(clamp(vArtUv.y,.004,.996)+step(11.5,vArtRole))*.5);
+    vec2 floorLight=texture2D(uCottageFloor,tile).rg;
+    vec3 windowFill=mix(vec3(.57,.56,.55),vec3(1.13,1.21,1.28),floorLight.g);
+    outgoingLight*=floorLight.r*windowFill;
+   }
    if(uArtDebug>.5&&uArtDebug<1.5)outgoingLight=artWorldNormal*.5+.5;
    else if(uArtDebug>1.5&&uArtDebug<2.5)outgoingLight=vec3(pow(clamp(artRough,0.,1.),2.2));`);
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`#include <opaque_fragment>
    if(uArtDebug>.5&&uArtDebug<1.5)gl_FragColor=vec4(artWorldNormal*.5+.5,1.);
    else if(uArtDebug>1.5&&uArtDebug<2.5)gl_FragColor=vec4(vec3(clamp(artRough,0.,1.)),1.);`);
  };
- material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v7';
+ material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v8';
  return material;
 }
 
