@@ -1257,7 +1257,7 @@ export function createWetCityMaterial(kind='road'){
   shader.uniforms.uReflTime=planarReflUniforms.uReflTime;
   shader.uniforms.uReflEnabled=planarReflUniforms.uReflEnabled;
 
-  shader.vertexShader='uniform mat4 uReflMatrix;\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\nvarying vec4 vReflUv;\n'+shader.vertexShader;
+  shader.vertexShader='varying vec3 vPad;uniform mat4 uReflMatrix;\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\nvarying vec4 vReflUv;\n'+shader.vertexShader;
   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
    mat4 cityM=modelMatrix;
    #ifdef USE_INSTANCING
@@ -1265,6 +1265,7 @@ export function createWetCityMaterial(kind='road'){
    #endif
    vec4 cityWp=cityM*vec4(position,1.);
    vWPos=cityWp.xyz;
+   vPad=vec3(cityWp.x-cityM[3].x,cityM[3].y,cityWp.z-cityM[3].z);
    vWNorm=normalize(mat3(cityM)*normal);
    vReflUv=uReflMatrix*cityWp;`);
 
@@ -1279,6 +1280,7 @@ uniform vec4 uFootPos[8];uniform vec4 uFootDir[8];uniform int uFootCount;
 uniform float uReflTime,uReflEnabled,uWetSurfaceResponse,uInfectedVisible;
 uniform sampler2D tInfected;
 uniform mat4 uInfectedMatrix;
+varying vec3 vPad;
 varying vec3 vWPos;
 varying vec3 vWNorm;
 varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.fragmentShader;
@@ -1328,15 +1330,20 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    wRough=mix(wRough,clamp(mix(.52,.58,uWetSurfaceResponse)+(pA.g-.5)*.34+(stoneGrain-.5)*.18*grainFade,.34,.78),wDamp);
    wRough=mix(wRough,.045,wPuddle);
    `:`
-   vec2 slab=wp*.6;slab.x+=mod(floor(slab.y),2.)*.5;
+   // The heavy crane pads use large concrete pours on a 65 cm rise.
+   // Keep these damp but out of the road-plane mirror below the deck.
+   float craneDeck=step(14.25,vPad.y);
+   vec2 slab=mix(wp*.6,(vPad.xz+vec2(14.,22.5))/vec2(4.,5.),craneDeck);
+   slab.x+=mod(floor(slab.y),2.)*.5*(1.-craneDeck);
    vec2 sf=fract(slab),saa=max(fwidth(slab),vec2(.012));
    float joint=max(1.-smoothstep(.018,.018+saa.x,sf.x),1.-smoothstep(.022,.022+saa.y,sf.y));
+   joint*=mix(1.,.65*wUp,craneDeck);
    float curbWear=(abs(rx)<8.25||abs(rz)<8.25)?.82:1.;
    float slabTilt=(artHash(floor(slab))-.5)*.14;
    float walkNoise=artField(wp*.088+vec2(4.1,1.7))*.58+artNoise(wp*.28)*.28+artNoise(wp*.68)*.14-slabTilt;
    float curbPool=(abs(rx)<9.4||abs(rz)<9.4)?.06:0.;
    wDamp=wUp*smoothstep(.30,.56,walkNoise+curbPool);
-   wPuddle=wUp*smoothstep(.64,.74,walkNoise+curbPool);
+   wPuddle=wUp*smoothstep(.64,.74,walkNoise+curbPool)*(1.-craneDeck);
    diffuseColor.rgb*=mix(.84,1.,curbWear)*(.78+.12*artHash(floor(slab))-.22*joint)*mix(.80,1.22,pLum);
    // Water spreads from recessed edges, with cooler damp concrete
    // and lighter chipped aggregate on the raised lip.
@@ -1348,6 +1355,22 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    diffuseColor.rgb*=1.-edgeWet*.16;
    wDamp=max(wDamp,edgeWet*.46);
    if(wUp<.5)diffuseColor.rgb*=.72;
+   if(craneDeck>.5){
+    // Abraded safety paint on the drop edge. Continue the concrete
+    // aggregate down the riser with runoff and a dark damp foot.
+    vec2 inset=vec2(14.,22.5)-abs(vPad.xz);
+    float lip=min(inset.x,inset.y);
+    float h=vWPos.y-vPad.y;
+    float runAlong=inset.x<inset.y?vPad.z:vPad.x;
+    vec2 edgeUv=vec2(runAlong,wUp>.5?lip:h);
+    float salt=artNoise(edgeUv*vec2(17.,11.))*.63+artNoise(edgeUv*59.)*.37;
+    float stripe=wUp>.5?abs(lip-.135):abs(h-.24);
+    float paint=(1.-smoothstep(.054,.087,stripe))*smoothstep(.26,.58,salt);
+    float drip=artNoise(edgeUv*vec2(6.,.77));
+    float edgeAO=mix(.58,1.,smoothstep(-.29,.04,h));
+    diffuseColor.rgb*=mix((.93+.62*drip+.34*salt)*edgeAO,1.19,wUp);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.52,.295,.055)*(.65+.49*salt),paint*.81);
+   }
    diffuseColor.rgb*=mix(1.,.76,wDamp)*mix(1.,.50,wPuddle);
    wRough=clamp(.66+(pA.g-.5)*.64,.38,.96);
    wRough=mix(wRough,clamp(.48+(pA.g-.5)*.40,.30,.72),wDamp);
@@ -1498,7 +1521,7 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    else if(uArtDebug>1.5&&uArtDebug<2.5)gl_FragColor=vec4(vec3(clamp(wRough,0.,1.)),1.);
   `);
  };
- material.customProgramCacheKey=()=>`blackwater-wet-city-${kind}-v5`;
+ material.customProgramCacheKey=()=>`blackwater-wet-city-${kind}-v6`;
  return material;
 }
 

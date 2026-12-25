@@ -278,7 +278,6 @@ export function authoredDetails(scene,kit,data,sign){
   }
   // Waterfront loading wharf: a horizontal silhouette, dock edge dressing and sheltered alleys.
   for(const z of [170,360]){
-    kit.box(1190,14.35,z,28,.7,45,0xa4a58a);
     for(const x of [1180,1200]){
       for(const side of [-1,1]){kit.box(x,14.7,z+side*5,2,1.4,2.5,0x6b7564);kit.rod([x,15,z+side*5],[x,30,z+side*2],.38,0x7c8569);kit.rod([x,16,z+side*5],[x,27,z-side*2],.14,0x596f5d);}
       kit.box(x,31,z+3,1.3,1.7,24,0x889073);kit.box(x,32.3,z+3,1.5,.25,24,0xa19e7c);

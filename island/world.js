@@ -373,7 +373,8 @@ function buildRoads(scene,kit){
   const roadMesh=new T.Mesh(new T.BoxGeometry(c.w,.06,c.d),createWetCityMaterial('road'));
   roadMesh.position.set(c.x,c.roadY-.03,c.z);roadMesh.receiveShadow=true;wetCityGroup.add(roadMesh);
   const walkGeo=new T.BoxGeometry(c.walkWidth,.16,c.walkWidth),walkMat=createWetCityMaterial('sidewalk');
-  const walks=new T.InstancedMesh(walkGeo,walkMat,c.blocksX*c.blocksZ);let wi=0;
+  const craneDecks=[170,360];
+  const walks=new T.InstancedMesh(walkGeo,walkMat,c.blocksX*c.blocksZ+craneDecks.length);let wi=0;
   for(let col=0;col<=c.blocksX;col++)for(let row=0;row<=c.blocksZ;row++){
     const x=c.originX+col*c.spacing,z=c.originZ+row*c.spacing;
     if(row<c.blocksZ&&col<c.blocksX){dummy.position.set(x+c.spacing/2,c.walkY-.08,z+c.spacing/2);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();walks.setMatrixAt(wi++,dummy.matrix);}
@@ -381,6 +382,12 @@ function buildRoads(scene,kit){
     if(col<10)for(let k=0;k<6;k++)kit.box(x+k*12+6,c.roadY+.015,z,5,.025,.2,0xc4bba0,0,14);
     // Short, legible crosswalks. Empty road ownership is retained at junctions.
     if(col<10&&row<12)for(let k=0;k<5;k++)kit.box(x+10,c.roadY+.022,z-4+k*2,3,.025,.8,0xb4b5a0,0,14);
+  }
+  // Share the wet concrete batch and retain the physical 28 x 45 m deck.
+  const deck=new T.Matrix4().makeScale(28/c.walkWidth,.7/.16,45/c.walkWidth);
+  for(const z of craneDecks){
+    deck.setPosition(1190,groundHeight(1190,z)-.35,z);
+    walks.setMatrixAt(wi++,deck);
   }
   walks.instanceMatrix.needsUpdate=true;walks.computeBoundingSphere();walks.castShadow=true;walks.receiveShadow=true;
   wetCityGroup.add(walks);scene.add(wetCityGroup);return wetCityGroup;
