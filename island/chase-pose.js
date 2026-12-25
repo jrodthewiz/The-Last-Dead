@@ -47,6 +47,13 @@ export function createChasePose(actor){
       rotate(rightArm,right,(heavy?-16:-7)-4*Math.sin(step-.42));
       rotate(leftElbow,right,(fast?-23:-12)+5*Math.sin(step-.92));
       rotate(rightElbow,right,(heavy?-20:-8)-4*Math.sin(step-.53));
+      if(heavy){
+        // Let the wet coat hang clear of the hips throughout the glance.
+        // The imported left arm otherwise swings into the trouser pocket.
+        rotate(left,front,17);
+        rotate(leftElbow,right,-14);
+        rotate(rightArm,front,-5);
+      }
       rotate(leftHand,front,6*Math.sin(step-1.3));
       rotate(rightHand,right,5*Math.sin(step-.94));
       return;
