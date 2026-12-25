@@ -871,22 +871,33 @@ function createSky(scene){
    void main(){vec3 d=normalize(vDir);float h=pow(max(d.y,0.),.55),s=max(dot(d,sun),0.);
     vec3 c=mix(bottom,top,h);
     c+=vec3(.09,.13,.18)*pow(s,6.)+vec3(.14,.17,.22)*pow(s,32.);
-    vec2 p=d.xz/max(.20,d.y+.26)*1.05+vec2(time*.0012,0.);
-    float field=fbm5(p),ridge=fbm5(p*1.9+vec2(3.1,-2.7));
-    float coverage=smoothstep(.32,.74,field*.70+ridge*.30)*smoothstep(.00,.16,d.y);
-    float lit=clamp(.36+(fbm5(p+sun.xz*.16)-field)*4.6+d.y*.18,0.,1.);
+    // R64 marine storm-sky refinement: preserve the heavy coverage and
+    // horizon depth of the original storm while replacing hard noise-marble
+    // shading with softer domain-warped stratus masses. Detail stays low
+    // frequency; the clouds should feel waterlogged, not graphic-novel black.
+    vec2 p=d.xz/max(.20,d.y+.26)*1.02+vec2(time*.0010,0.);
+    vec2 warp=(vec2(fbm5(p*.53+vec2(4.7,1.2)),fbm5(p*.53+vec2(-2.4,6.8)))-.5)*.30;
+    vec2 pw=p+warp;
+    float field=fbm5(pw),ridge=fbm5(pw*1.58+vec2(3.1,-2.7));
+    float density=field*.70+ridge*.30;
+    float coverage=smoothstep(.30,.70,density)*smoothstep(.00,.16,d.y);
+    float thickness=smoothstep(.42,.90,density)*coverage;
+    float lit=clamp(.37+(fbm5(pw+sun.xz*.16)-field)*1.62+d.y*.20-thickness*.08,0.,1.);
     vec3 cloud=mix(cloudShade,cloudLight,lit);
-    cloud+=vec3(.12,.11,.08)*pow(s,9.)*(1.-lit*.4);
+    cloud+=vec3(.075,.066,.045)*pow(s,8.)*(1.-lit*.45);
+    float rim=coverage*(1.-smoothstep(.50,.78,density))*pow(s,3.);
+    cloud+=vec3(.035,.033,.025)*rim;
     float shelfY=smoothstep(.00,.14,d.y)*(1.-smoothstep(.20,.46,d.y));
-    float shelf=shelfY*smoothstep(.40,.72,fbm5(d.xz/max(.30,d.y+.38)*2.1+vec2(-time*.0006,time*.0004)));
+    float shelf=shelfY*smoothstep(.40,.74,fbm5(d.xz/max(.30,d.y+.38)*1.72+vec2(-time*.00055,time*.00035))*.76+field*.24);
     c=mix(c,cloud,coverage*.90);
-    c=mix(c,mix(cloudShade*.80,cloudLight,.52),shelf*.55);
+    c=mix(c,mix(cloudShade*.86,cloudLight,.50),shelf*.50);
     c=mix(c,vec3(.92,.91,.86),smoothstep(.9991,.9996,dot(d,sun))*(1.-coverage*.88));
-    // Cool rain curtains against a broken amber horizon.
-    float curtain=smoothstep(.35,.74,ridge)*(1.-smoothstep(.02,.38,d.y));
-    c=mix(c,vec3(.17,.225,.265),curtain*.37);
+    // Cool rain curtains against a broken amber horizon. Keep them broad and
+    // translucent so they read as distant precipitation rather than stripes.
+    float curtain=smoothstep(.42,.78,ridge)*(1.-smoothstep(.02,.38,d.y));
+    c=mix(c,vec3(.18,.235,.275),curtain*.31);
     float slit=smoothstep(.005,.075,d.y)*(1.-smoothstep(.10,.245,d.y));
-    c+=vec3(.10,.17,.25)*slit*(1.-smoothstep(.35,.68,field));
+    c+=vec3(.085,.145,.215)*slit*(1.-smoothstep(.35,.68,density));
     c=mix(mix(bottom,vec3(.14,.23,.34),.46),c,smoothstep(-.025,.115,d.y));
     // A band of silver daylight below the storm shelf.
     float opening=1.-smoothstep(.055,.55,abs(d.y-.115));
