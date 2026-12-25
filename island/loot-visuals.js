@@ -6,6 +6,7 @@ import {batchFieldWeapon} from './field-weapon-batches.js';
 import {sleepHiddenBranch} from './render-lifecycle.js';
 import {searchLidAngle} from './search-motion.js';
 import {contactShadow} from './contact-shadow.js';
+import {CACHE_TOP,CACHE_ORIGIN} from './transit-case.js';
 
 // The closed silhouette teaches the kind of find; the opened contents follow
 // the same saved inventory as the pack. All pieces are built once and batched
@@ -90,9 +91,49 @@ export function createLootVisuals(scene,containers){
   }
  }};
 }
+// Measure the visible snapshot before attaching it to the tilted case.
+// A hidden attachment or an unscaled rig pivot must not prop up a pickup.
+export function layFieldFind(mesh){
+ const bounds=new T.Box3(),instance=new T.Matrix4(),matrix=new T.Matrix4(),point=new T.Vector3();
+ mesh.updateMatrixWorld(true);
+ mesh.traverseVisible(part=>{
+  if(!part.isMesh)return;
+  const positions=part.geometry.attributes.position;
+  const count=part.isInstancedMesh?part.count:1;
+  for(let i=0;i<count;i++){
+   if(part.isInstancedMesh){
+    part.getMatrixAt(i,instance);
+    matrix.multiplyMatrices(part.matrixWorld,instance);
+   }else matrix.copy(part.matrixWorld);
+   for(let j=0;j<positions.count;j++)bounds.expandByPoint(point.fromBufferAttribute(positions,j).applyMatrix4(matrix));
+  }
+ });
+ const holder=new T.Group();
+ holder.add(mesh);
+ if(bounds.isEmpty())return holder;
+ // Map the longest dimension along the case and the thinnest one
+ // vertically. Preserve handedness even on asymmetrical captured tools.
+ const span=bounds.getSize(new T.Vector3());
+ const [long,wide,thin]=[0,1,2].sort((a,b)=>span.getComponent(b)-span.getComponent(a));
+ const along=new T.Vector3().setComponent(long,1),up=new T.Vector3().setComponent(thin,1);
+ const rotation=new T.Matrix4().makeBasis(along,up,new T.Vector3().crossVectors(along,up)).transpose();
+ holder.quaternion.setFromRotationMatrix(rotation);
+ const scale=Math.min(1.10/Math.max(.001,span.getComponent(long)),.422/Math.max(.001,span.getComponent(wide)));
+ holder.scale.setScalar(scale);
+ holder.position.copy(bounds.getCenter(point)).applyMatrix4(rotation).multiplyScalar(-scale);
+ holder.position.y+=CACHE_TOP-CACHE_ORIGIN+span.getComponent(thin)*scale*.5;
+ return holder;
+}
+
 export function dressWeaponFinds(cacheVisuals,armory){
  for(const c of cacheVisuals){const index=WEAPONS.findIndex(w=>w.id===c.weapon)-1,model=armory.models[index];if(!model)continue;
   c.mesh.name=c.weapon+' field cache';
-  const {mesh}=captureWeaponVisual(model);mesh.updateMatrixWorld(true);const box=new T.Box3().setFromObject(mesh),size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());c.batch=batchFieldWeapon(mesh);const scale=1.1/Math.max(size.x,size.y,size.z);mesh.position.copy(center).multiplyScalar(-scale);mesh.scale.setScalar(scale);const stand=new T.Group();stand.add(mesh);stand.position.y=.29;stand.rotation.set(.1,Math.PI/2,.03);c.mesh.add(stand);c.display=stand;sleepHiddenBranch(c.mesh);
+  const {mesh}=captureWeaponVisual(model);
+  c.batch=batchFieldWeapon(mesh);
+  const stand=layFieldFind(mesh),shadow=contactShadow(1.19,.436);
+  shadow.position.y=CACHE_TOP-CACHE_ORIGIN+.002;
+  c.mesh.add(stand,shadow);
+  c.display=stand;
+  sleepHiddenBranch(c.mesh);
  }
 }
