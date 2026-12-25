@@ -12,6 +12,7 @@ import {terrainHeight,groundHeight,effectFloorHeight,clamp} from './data.js';
 import {walkableLine,createPathQueue} from './navigation.js';
 import {clearShot} from './simulation.js';
 import {stylizeModel} from './retro-materials.js';
+import {softenSkinSeams} from './skin-seams.js';
 import {boundSkin,orderSkinFaces} from './skin-cache.js';
 import {coastalVehicle} from './coastal-vehicle.js';
 import {createParkedVehicleBatches} from './parked-vehicle-batches.js';
@@ -303,7 +304,11 @@ export async function loadActors(scene,data,onProgress){
     if(asset===dockworker)asset.scene.traverse(o=>{
       if(o.isSkinnedMesh&&o.geometry.index?.count>30000)separateDockworkerHands(o);
     });
-    asset.scene.traverse(o=>{if(o.isSkinnedMesh)bakeExposedSkin(o,asset===runner);});
+    asset.scene.traverse(o=>{
+      if(!o.isSkinnedMesh)return;
+      softenSkinSeams(o.geometry);
+      bakeExposedSkin(o,asset===runner);
+    });
     const bounds=new T.Box3().setFromObject(asset.scene);
     // The pose bounds are already needed for scale. Reuse their enclosing
     // sphere on each clone instead of skinning every vertex of every infected
