@@ -7,6 +7,7 @@ import {keeperChartTools} from './keeper-hatchet.js';
 import {keeperBottleRack} from './keeper-rack.js';
 import {keeperToolBoard} from './keeper-tool-board.js';
 import {arrivalStack} from './arrival-stack.js';
+import {evacuationBoard} from './evacuation-board.js';
 
 function authoredInterior(k,b,y){
  const x=b.x,z=b.z,wood=0x6b5a43,cream=0xd7d1aa,metal=0x425c56;
@@ -37,13 +38,7 @@ function authoredInterior(k,b,y){
  }
  if(b.id==='arrival-house'){
   table(x-3,z-3,4,1.6);for(let i=0;i<4;i++)k.box(x-4+i*.7,y+.96,z-3,.5,.035,.7,i%2?cream:0xa7b295);
-  k.box(x,y+1.7,z-6.25,4,2,.12,0x516b5a);k.box(x,y+1.7,z-6.16,3.5,1.5,.025,0xb8b88f);k.box(x,y+1.7,z-6.13,.1,1.2,.02,0x616f57);k.box(x,y+1.7,z-6.13,3,.06,.02,0x616f57);
-  k.label({x,y:y+2.46,z:z-6.10,w:3.5,h:.49,text:'EVACUATION BOARD',large:true,colour:0x425d51});
-  // Pinned slips sit inside the existing grid and leave the board frame readable.
-  for(const [dx,dy,color] of [[-1.1,1.4,cream],[-.55,1.89,0xa6b18a],[.53,1.44,0xbfa575],[1.07,1.81,cream]]){
-   k.box(x+dx,y+dy,z-6.10,.35,.29,.025,color);
-   k.box(x+dx,y+dy+.085,z-6.08,.23,.022,.009,metal);
-  }
+  evacuationBoard(k,x,y,z-b.d/2+.296);
   for(let i=0;i<3;i++){const xx=x+3.7,zz=z-3+i*2.2;k.box(xx,y+.48,zz,2.6,.2,1.1,0x988160);for(const dx of [-1,1])k.box(xx+dx,y+.23,zz,.1,.46,.7,metal);k.box(xx,y+.95,zz-.47,2.6,.8,.12,wood);}
   arrivalStack(k,x-5,y,z+2);return true;
  }
