@@ -54,30 +54,33 @@ export function granite(detail=1){
  return g;
 }
 
-// Two sloping headlands outside the playable coast. Height and aspect
-// control the light on the folds, with a bank of fog at the water line.
+// Offset spurs curl down to the Sound. Both banks share a single opaque
+// draw. The closer bank needs the extra skyline samples across the docks.
 function outerCoast(scene){
- const positions=[],colors=[],indices=[],seed=random(705),steps=672;
+ const positions=[],colors=[],indices=[],seed=random(705);
  const samples=Float32Array.from({length:2048},()=>seed()-.5);
  function noise(value){
    const n=Math.floor(value),f=value-n;
    return T.MathUtils.lerp(samples[n&2047],samples[(n+1)&2047],f*f*(3-2*f));
  }
  for(let row=0;row<2;row++){
-   const start=positions.length/3;
+   const start=positions.length/3,steps=row?672:960;
    for(let i=0;i<=steps;i++){
-     const z=(i-steps/2)*8,u=z+row*651;
-     const mass=84+45*Math.sin(u*.0061)+35*Math.cos(u*.0132)+19*Math.sin(u*.032)+6*Math.sin(u*.097);
-     const crest=mass*.8+row*70+noise(u*.024)*35+noise(u*.083)*14+seed()*6;
+     const s=i/steps*2-1,z=2688*s*(.67+.33*s*s),u=z+row*651;
+     const mass=84+45*Math.sin(u*.0061)+35*Math.cos(u*.0132)+19*Math.sin(u*.032);
+     const crest=Math.max(19,mass*.8+row*70+noise(u*.024)*35+noise(u*.083)*12+noise(u*.27)*6);
      for(let k=0;k<=6;k++){
-       const t=k/6,fold=Math.sin(u*.054+3*t)+.7*Math.sin(u*.14-1.7*t);
-       const h=-9+t*(crest+9)+fold*18*t*(1-t)+seed()*4;
-       const x=1520+row*480+193*t+52*Math.sin(.009*u)+fold*(11+28*(1-t));
+       const t=k/6;
+       const run=u+43*(1-t)*noise(u*.009+26)+12*Math.sin(t*3+u*.018);
+       const fold=noise(run*.024)+.46*noise(run*.074+t)+.20*noise(run*.198);
+       const h=-9+t*(crest+9)+fold*33*t*(1-t);
+       const x=1520+row*480+193*t+52*Math.sin(.009*u)+fold*(39-17*t);
        positions.push(x,h,z);
-       const shadow=noise(u*.014+t)*.037+noise(u*.081+2.1*t)*.026+noise(u*.31+t)*.013;
-       const bank=T.MathUtils.smoothstep(h+fold*7,8,95+row*45);
-       const light=.405+bank*(shadow-.154+row*.062);
-       colors.push(.57*light,.79*light,light);
+       // Broad forested faces below exposed rock, lit from the west.
+       const aspect=noise(run*.017-4)+.48*noise(run*.046)+.26*noise(run*.145);
+       const rock=T.MathUtils.smoothstep(h+fold*22,74,135);
+       const light=.098+.115*row+.056*rock+.088*aspect+.05*fold;
+       colors.push(.55*light,.83*light,light);
        if(i&&k){
          const j=start+i*7+k;
          indices.push(j-8,j-1,j,j-8,j,j-7);
@@ -89,7 +92,29 @@ function outerCoast(scene){
  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
  geo.setIndex(indices);
- const ridge=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:false}));
+ const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:false});
+ material.onBeforeCompile=shader=>{
+   shader.vertexShader='varying vec3 vCoast;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+     '#include <begin_vertex>\nvCoast=position;');
+   shader.fragmentShader='varying vec3 vCoast;\n'+skyNoise+shader.fragmentShader.replace('#include <color_fragment>',`
+     #include <color_fragment>
+     // Horizontal streamers drape over the folds instead of following the
+     // mesh triangles. Anchor both the rock and marine layer in world space.
+     vec2 coast=vCoast.zx;
+     float range=distance(cameraPosition,vCoast);
+     float veil=artField(coast*.008);
+     float level=vCoast.y+44.*(veil-.5)+11.*(artNoise(coast*.034)-.5);
+     float bank=1.-smoothstep(-18.,84.,level);
+     float strand=artField(vec2(coast.x*.011+coast.y*.004,level*.049));
+     float mist=smoothstep(.40,.84,strand)*(1.-smoothstep(48.,135.,level));
+     float grain=artField(vec2(coast.x+coast.y*.35,vCoast.y*.62)*.15);
+     diffuseColor.rgb*=1.+.38*(grain-.5)*(1.-smoothstep(550.,1150.,range));
+     float haze=1.-exp(-max(range-260.,0.)*.00108);
+     float fog=1.-(1.-.83*bank)*(1.-.74*mist)*(1.-.85*haze);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.344,.424)*(.94+.14*veil),fog);
+   `);
+ };
+ const ridge=new T.Mesh(geo,material);
  ridge.name='Outer Sound ridges';scene.add(ridge);
 }
 class Kit {
