@@ -5,7 +5,12 @@ import {interiorContacts} from './interior-contact.js';
 
 function authoredInterior(k,b,y){
  const x=b.x,z=b.z,wood=0x6b5a43,cream=0xd7d1aa,metal=0x425c56;
- const table=(xx,zz,w,d,h=.85)=>{k.box(xx,y+h,zz,w,.15,d,wood);for(const dx of [-w*.4,w*.4])for(const dz of [-d*.35,d*.35])k.box(xx+dx,y+h/2,zz+dz,.12,h,.12,metal);};
+ const table=(xx,zz,w,d,h=.85)=>{
+  const keeper=b.id==='lightkeeper';
+  k.box(xx,y+h,zz,w,.15,d,keeper?0x795638:wood,0,keeper?2.55:undefined);
+  if(keeper)k.lastRole('keeper-worktop');
+  for(const dx of [-w*.4,w*.4])for(const dz of [-d*.35,d*.35])k.box(xx+dx,y+h/2,zz+dz,.12,h,.12,metal);
+ };
  if(b.id==='lightkeeper'){
   table(x-3,z-3,4,1.4);k.box(x-3,y+1.08,z-3,1.1,.32,.75,metal);for(let j=0;j<4;j++)k.add('cylinder',x-3.35+j*.22,y+1.28,z-3,.055,.06,.055,cream);
   for(let i=0;i<3;i++){const xx=x+2+i*.6;k.add('cylinder',xx,y+1,z-4,.17,1.7,.17,0x7f8b68);k.box(xx,y+1.9,z-4,.45,.15,.45,cream);}
@@ -316,10 +321,38 @@ export function interiorPlan(b){
  return {pieces,solids,kind:boat?'boatwright-house':garden?'garden-house':village?'home':b.id==='building-87'?'chandlery':'shop'};
 }
 
+// The skirting, tie bars and shallow drawers all fit within the worktop.
+// Draw them with the existing room instances, outside the movement/loot plan.
+function keeperBenchDetails(kit,{x,y,z,w,h,d},floor){
+ const legX=w*.4,legZ=d*.35,underside=y-h/2;
+ const iron=0x3c514e,foot=0x282e2b,oak=2.55;
+ for(const side of [-1,1]){
+  const end=x+side*legX;
+  kit.box(end,underside-.069,z,.098,.138,legZ*2,iron);
+  kit.box(end,floor+.215,z,.073,.086,legZ*2,iron);
+  for(const edge of [-1,1]){
+   kit.box(end,floor+.026,z+edge*legZ,.166,.052,.164,foot);
+  }
+  // Exposed hardwood lips catch the window light on both long edges.
+  kit.box(x,y+.031,z+side*(d*.5-.005),w-.018,.061,.024,0x976e47,0,oak);
+ }
+ kit.box(x,floor+.215,z-legZ,legX*2,.084,.068,iron);
+ kit.box(x,underside-.064,z-legZ,legX*2,.128,.086,iron);
+ const span=legX*2-.12,face=z+legZ+.018,count=w>3?4:2;
+ kit.box(x,underside-.103,face-.18,span,.206,.354,0x302b23);
+ for(let i=0;i<count;i++){
+  const cx=x-span/2+(i+.5)*span/count;
+  kit.box(cx,underside-.103,face,span/count-.021,.172,.037,i%2?0x865e3d:0x916b49,0,oak);
+  for(const sign of [-1,1])kit.box(cx+sign*.087,underside-.105,face+.038,.026,.042,.047,foot);
+  kit.box(cx,underside-.105,face+.062,.20,.025,.025,0xad8655);
+ }
+}
+
 export function compilePieces(kit,pieces){for(const p of pieces){if(p.shape==='label')kit.label(p);else if(p.shape==='rod')kit.rod(p.a,p.c,p.r,p.color);else kit.add(p.shape,p.x,p.y,p.z,p.w,p.h,p.d,p.color,p.rotation||0,null,p.finish);}}
 export function buildInterior(kit,b){
  const plan=interiorPlan(b);
  compilePieces(kit,plan.pieces);
+ if(b.id==='lightkeeper')for(const p of plan.pieces)if(p.role==='keeper-worktop')keeperBenchDetails(kit,p,b.baseY+.2);
  compilePieces(kit,interiorContacts(b,plan));
 }
 
