@@ -309,7 +309,8 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  // Slivers of sun-bleached grass reveal the folds between the clumps.
  float strawField = artNoise(land*vec2(.53,.32)+gNormal.rg*.65);
  float blade = smoothstep(.38,.74,strawField+.36*(gNormal.r-gNormal.g));
- vec3 bankColour = mix(vec3(.62,.74,.66),vec3(1.78,1.26,.61),blade);
+ // R66 overcast-wet calibration: straw stays olive/tan instead of chartreuse.
+ vec3 bankColour = mix(vec3(.43,.52,.48),vec3(1.12,.91,.55),blade);
  diffuseColor.rgb *= mix(vec3(1.),bankColour,grassAtlasMask*atlasFade);
  float litterMask=smoothstep(.07,.62,vLitter+(artNoise(land*.53)-.5)*.40)*(1.-artRoad)*(1.-roadNear*.75)*(1.-shore*.6)*(1.-exposed*.35);
  vec3 litterCol=mix(${rgb(0x453824)},${rgb(0x5d4c2e)},artNoise(land*.83));
@@ -318,7 +319,7 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  // Reuse the filtered ground samples for broken mats of straw and wet peat.
  float matWeight=grassAtlasMask*(1.-smoothstep(66.,158.,artDist));
  float tussock=smoothstep(.32,.71,strawField*.65+gLum*.55+tuft*.14);
- diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.68,.72,.65),vec3(1.38,1.22,.84),tussock),matWeight);
+ diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.57,.62,.56),vec3(1.06,.96,.72),tussock),matWeight);
  // Warm dead blades matted against the cooler exposed ground.
  float duff=smoothstep(.39,.69,.52*gNormal.x+.32*strawField+.16*heather);
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.174,.063),matWeight*duff*.42);
@@ -835,11 +836,11 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.51,.22),heads*.32);
      diffuseColor.rgb*=mix(vec3(.22,.31,.29),vec3(.94,1.,.96),smoothstep(.34,.85,vArtAO));
     }
-    diffuseColor.rgb *= mix(vec3(.7,.76,.81),vec3(1.53,1.39,1.03),smoothstep(.22,.82,fleck));
+    diffuseColor.rgb *= mix(vec3(.62,.69,.75),vec3(1.20,1.12,.90),smoothstep(.22,.82,fleck));
     float leafDown=1.-clamp(artWorldNormal.y,0.,1.);
     diffuseColor.rgb*=1.-leafDown*leafDown*.34;
     float leafLum=dot(diffuseColor.rgb,vec3(.333));
-    diffuseColor.rgb=mix(vec3(leafLum),diffuseColor.rgb,.86);
+    diffuseColor.rgb=mix(vec3(leafLum),diffuseColor.rgb,.78);
     float leafWet=artNoise(vArtWorld.xz*.75+vArtWorld.y*.85);
     artRough=clamp(.32+.44*leafWet+leafDown*.18,.24,.90);artMetal=0.;
    }else if(vArtRole<5.5){
