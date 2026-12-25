@@ -6,6 +6,7 @@ import {accessReserved} from './access-plan.js';
 import {hedgeGeometry} from './hedge-geometry.js';
 import {berthContainers} from './berth-containers.js';
 import {quayContact} from './berth-contact.js';
+import {craneHoist} from './crane-hoist.js';
 
 // A recessed lid and rolled chimes share a single lathed drum shell.
 // All stations reuse the same geometry through the existing tiled Kit.
@@ -283,7 +284,7 @@ export function authoredDetails(scene,kit,data,sign){
       kit.box(x,31,z+3,1.3,1.7,24,0x889073);kit.box(x,32.3,z+3,1.5,.25,24,0xa19e7c);
       for(let i=-7;i<14;i+=3)kit.rod([x,30.2,z+i],[x,32.1,z+i+3],.10,0x536f5f);
       kit.box(x,29.4,z-6,3,3.2,4,0x6f806b);kit.box(x,30,z-3.95,2.1,1.3,.1,0x385e5b);
-      kit.rod([x,32,z+12],[x,18,z+12],.075,0x465c51);kit.add('rock',x,17.7,z+12,.45,.7,.45,0x485c4e);
+      craneHoist(kit,x,z+12);
     }
     kit.box(1190,29,z-2,21,.8,.8,0x7e8a6c);kit.box(1190,29,z+2,21,.8,.8,0x7e8a6c);
     for(let j=0;j<6;j++){const x=1179+(j%3)*4,zz=z-12+Math.floor(j/3)*7;kit.box(x,15.4,zz,3,2.8,5,0x827658);kit.box(x,15.4,zz,.2,2.9,5.1,0x4f6254);}
