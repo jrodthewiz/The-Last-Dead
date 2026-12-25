@@ -942,11 +942,23 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
      vec2 cell=fract(plank),aa=max(fwidth(plank),vec2(.014));
      vec2 edge=min(cell,1.-cell);
      float joint=max(1.-smoothstep(.021,.021+aa.x,edge.x),1.-smoothstep(.016,.016+aa.y,edge.y));
-     float boards=artHash(floor(plank));
+     vec2 boardId=floor(plank);
+     float boards=artHash(boardId);
      float wear=artNoise(uv*vec2(1.1,.33));
-     diffuseColor.rgb*=.92+boards*.22+wear*.10-joint*.32;
+     // Timber grain follows the long axis of each generated board. Keep the
+     // joints narrow and warm rather than drawing a dark grid over the room.
+     float grainWarp=(artNoise(vec2(plank.y*.23,plank.x*1.9)+boardId*.37)-.5)*1.35;
+     float grain=artNoise(vec2(plank.x*8.5+grainWarp,plank.y*.52+boards*3.1));
+     float fibre=artNoise(vec2(plank.x*34.+grain*2.2,plank.y*1.15+boards*8.));
+     float edgeShade=max(1.-smoothstep(.018,.070,edge.x),1.-smoothstep(.012,.052,edge.y));
+     float keeper=vArtRole>11.5?1.:0.;
+     float tone=mix(.86,.78,keeper)+boards*.14+wear*.055;
+     diffuseColor.rgb*=tone;
+     diffuseColor.rgb*=1.+(grain-.5)*.17+(fibre-.5)*.09;
+     diffuseColor.rgb*=1.-edgeShade*.13-joint*.17;
+     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.91,.96,1.04),keeper*edgeShade*.28);
     }
-    artRough=.60;artMetal=.04;
+    artRough=.66;artMetal=.025;
    }else if(vArtRole>9.5){
     vec3 treadWear=vec3(1.18,1.12,1.04)*(.92+patina*.11);
     diffuseColor.rgb*=n.y>.7?treadWear:vec3(.74,.78,.80);
