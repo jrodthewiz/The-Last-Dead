@@ -737,23 +737,27 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.089,.107,.038)*(.52+crystal),moss*.83);
     artRough=.54+.22*moss+.16*grain.y;
    }else if(vArtRole<.5){
-    // Coastal metal weathers: vertical rust runoff, broad patina variation,
-    // and roughness that follows the corrosion. Shared across outdoor metal —
-    // containers, rails, cranes, posts — which all live in the same wet air.
-    // R44 gravity streaks: rust runs down in warped vertical drips rather
-    // than blotching. Strong x-warp at low frequency makes streaks meander;
-    // the y-squashed noise keeps them elongated. A second finer streak layer
-    // adds the thin dark drip lines water actually leaves.
-    float rustWarp=(artNoise(vec2(uv.x*.31,uv.y*.05))-.5)*2.6;
-    float rustCol=artNoise(vec2(uv.x*1.35+rustWarp*.30,uv.y*.045));
-    float rustDrip=artNoise(vec2(uv.x*3.1+rustWarp*.55,uv.y*.028));
-    float rust=smoothstep(.48,.80,rustCol)*.75+smoothstep(.62,.90,rustDrip)*.45;
-    rust=saturate(rust);
-    float metalPat=artField(uv*.14+2.2);
-    diffuseColor.rgb*=.86+artNoise(vArtWorld.xz*1.1)*.14;
-    diffuseColor.rgb*=1.-smoothstep(.55,.85,metalPat)*.12;
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.17,.10),rust*.42);
-    artRough=.48+rust*.3;artMetal=.45-rust*.28;
+    // A thin film of salt chalks exposed paint. Oxide starts at a seam
+    // or chip and washes down that panel, never across adjacent hardware.
+    vec2 panel=uv+vec2(vArtInstHash*17.,vArtInstHash*5.);
+    float enamel=artField(panel*vec2(2.4,3.1));
+    float fadeDetail=1.-smoothstep(.012,.062,length(fwidth(uv)));
+    float grain=mix(.5,artNoise(panel*37.),fadeDetail);
+    float vertical=1.-smoothstep(.40,.72,n.y);
+    float edgeDepth=min(yMeters,fromTop);
+    float seam=(1.-smoothstep(.008,.09,edgeDepth)) * vertical;
+    float flake=mix(.5,artNoise(panel*vec2(15.,23.)),fadeDetail);
+    float drip=artNoise(vec2(panel.x*18.+.33*enamel,panel.y*.83));
+    float breach=.55*enamel+.24*flake+.21*grain;
+    float run=smoothstep(.61,.91,drip)*vertical*exp(-fromTop*1.24);
+    float rust=smoothstep(.68,.84,breach+seam*.152+run*.21);
+    rust*=mix(.20,1.,fadeDetail)*mix(.38,1.,smoothstep(.09,.34,vArtMeta.w));
+    float chalk=(enamel-.46)*.38+(grain-.5)*.14;
+    diffuseColor.rgb*=.96+chalk-.16*baseGrime-.23*run;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.107,.044,.021)*(.62+.78*flake),rust*.83);
+    diffuseColor.rgb+=vec3(.009,.009,.008)*smoothstep(.58,.80,breach)*(1.-rust);
+    artRough=clamp(.48+.28*rust+chalk*.51,.30,.88);
+    artMetal=.35-.28*rust;
    }else if(vArtRole<1.5){
     vec2 bCell=floor(vArtWorld.xz/18.);
     float bTone=artHash(bCell);
@@ -1149,7 +1153,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    if(uArtDebug>.5&&uArtDebug<1.5)gl_FragColor=vec4(artWorldNormal*.5+.5,1.);
    else if(uArtDebug>1.5&&uArtDebug<2.5)gl_FragColor=vec4(vec3(clamp(artRough,0.,1.)),1.);`);
  };
- material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v2';
+ material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v3';
  return material;
 }
 
