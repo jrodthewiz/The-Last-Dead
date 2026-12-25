@@ -610,7 +610,9 @@ function tree(kit,x,y,z,s=1,kind='pine',rotation=0){
   }else{
     // Broadleaf: trunk splits into angled limbs, canopy is overlapping
     // asymmetric puffs — some drooping low, one satellite drifting outboard.
-    const colors=rotation>3?[0x8c8450,0xa38d55,0x7c7d4a,0x6f7443]:[0x55663f,0x687448,0x7a7a4b,0x8a7d4f];
+    // R69 storm vegetation palette: even autumn broadleaf crowns stay dark
+    // olive/ochre under a marine cloud deck rather than glowing sunny yellow.
+    const colors=rotation>3?[0x4f4a32,0x584b31,0x494f34,0x404832]:[0x35452e,0x404d34,0x4b4c33,0x4c442f];
     const limbs=3+(h1>.5?1:0);
     for(let i=0;i<limbs;i++){
       const a=rotation+i*(6.28/limbs)+h2;
@@ -1020,10 +1022,13 @@ function createLampCones(scene,spots){
    fragmentShader:`varying vec3 vWorld;varying vec3 vN;varying float vH;
     void main(){
      vec3 V=normalize(cameraPosition-vWorld);
-     float body=pow(abs(dot(normalize(vN),V)),1.7);
-     float yFade=pow(clamp(vH,0.,1.),1.45)*smoothstep(1.,0.76,vH);
-     float dFade=1.-smoothstep(55.,135.,distance(cameraPosition,vWorld));
-     float a=body*yFade*dFade*.23;
+     // R67 physically plausible mist scattering: the beam is only visible
+     // when looking across its surface, hugs the lamp, and dissolves well
+     // before the ground instead of reading as a solid translucent triangle.
+     float body=pow(abs(dot(normalize(vN),V)),7.0);
+     float yFade=pow(clamp(vH,0.,1.),1.65)*(1.-smoothstep(.76,1.,vH));
+     float dFade=1.-smoothstep(24.,78.,distance(cameraPosition,vWorld));
+     float a=body*yFade*dFade*.018;
      gl_FragColor=vec4(vec3(1.0,.72,.38)*a,1.);
     }`});
   const mesh=new T.InstancedMesh(geo,mat,spots.length);

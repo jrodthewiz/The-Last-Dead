@@ -360,7 +360,7 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  float aggregate=(mineral-.5)*(1.-smoothstep(.018,.074,roadFootprint));
  float erosion=(artNoise(land*2.35)-.5)*(1.-smoothstep(.12,.48,roadFootprint));
  float pool=smoothstep(.49,.675,rPuddleN+.105*rut+.116*erosion-.10*aggregate)*smoothstep(.15,1.2,rw-rd);
- float wet=artAsphalt*(.36+.58*pool);
+ float wet=artAsphalt*(.16+.74*pool);
  float footprint=roadFootprint;
  float grit=mix(artNoise(land*4.8),.5,smoothstep(.065,.21,footprint));
  float shoulder=1.-smoothstep(.12,1.5,abs(rd-rw)+.36*(tuft-.5));
@@ -390,7 +390,9 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.84,1.05,.88),dampSoil*.7);
  artRough=mix(artRough,.74,dampSoil*.30);
  diffuseColor.rgb*=1.-wet*.46-roadVerge*.14-wetSand*.12;
- artWorldNormal=mix(artWorldNormal,normalize(vGroundNormal),wet*.88);
+ // R68: standing water is optically flat; only the damp aggregate around it
+ // keeps directional texture. This separates level puddles from rough asphalt.
+ artWorldNormal=mix(artWorldNormal,normalize(vGroundNormal),max(wet*.88,pool*.96*artAsphalt));
  artRough=mix(artRough,.22,artPuddle*.74);
  float midPatch=artField(land*.107+2.71)+.3*artNoise(land*.41);
  diffuseColor.rgb*=.83+midPatch*.30;
@@ -471,9 +473,11 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
    }
    reflectedBody*=1.-smoothstep(11.,19.,artDist);
   }
-  float waterFilm=clamp(.11+.52*film+.39*pool+.09*rut-.14*aggregate,0.,1.);
+  // R68: damp asphalt is mostly porous mineral roughness, not a continuous
+  // mirror. Reserve strong sky return for thresholded water films/pools.
+  float waterFilm=clamp(.026+.66*film+.43*pool+.07*rut-.16*aggregate,0.,1.);
   vec3 reflection=mix(vec3(.24,.31,.38),skyReturn,.38);
-  float reflectionWeight=sheen*waterFilm*(.095+.56*artFres)*smoothstep(.03,.84,rw-rd);
+  float reflectionWeight=sheen*waterFilm*(.082+.60*artFres)*smoothstep(.03,.84,rw-rd);
   outgoingLight=mix(outgoingLight,reflection*(1.-.92*reflectedBody),reflectionWeight);
   outgoingLight+=skyReturn*sheen*gloss*.12*(1.-reflectedBody);
   // Resolve individual drops only on nearby wet asphalt.
@@ -1246,7 +1250,10 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    float wheelGrit=tracks*(stoneGrain-.5)*.17;
    float pField=basin+tracks*.07+curbNear-microH-wheelGrit;
    wDamp=wUp*smoothstep(.18,.40,pField);
-   wPuddle=wUp*smoothstep(.465,.605,pField);
+   // R70: puddles are discontinuous pockets trapped in ruts and low basins,
+   // not a citywide mirror sheet. Keep the broad damp halo but reserve the
+   // mirror/roughness collapse for the upper tail of the depression field.
+   wPuddle=wUp*smoothstep(.535,.665,pField);
    float grainFade=(1.-smoothstep(10.,36.,wDist))*(1.-smoothstep(.08,.30,length(fwidth(wp))));
    float grainMod=mix(1.,.74+stoneGrain*.48-crack*.24,grainFade);
    diffuseColor.rgb*=mix(.82,1.14,wear)*grainMod*(1.-rep*.10)*mix(.72,1.28,pLum);
