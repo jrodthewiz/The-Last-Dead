@@ -11,6 +11,7 @@ import {createInteriorContactMaterial} from './interior-contact.js';
 import {keeperToolGeometries} from './keeper-hatchet.js';
 import {printCapeChart} from './cape-chart.js';
 import {serviceBottleGeometry} from './keeper-rack.js';
+import {serviceToolGeometries} from './keeper-tool-board.js';
 import {quayShadowMesh} from './berth-contact.js';
 import {cityIdentity,COASTAL_CAFE_FINISH,isCoastalCafe} from './city-identity.js';
 import {cityForecourtPlan} from './city-forecourts.js';
@@ -138,7 +139,7 @@ class Kit {
     const skyline=new Map(),forward=new T.Vector3(),fogOnly=new T.MeshBasicMaterial();
     const frustum=new T.Frustum(),projection=new T.Matrix4();
     let calls=0,roomContactMaterial=null;const detailMeshes=[],pineTiles=[],sunTiles=[],roomBounds=new Map();
-    Object.assign(this.geometries,keeperToolGeometries(T));
+    Object.assign(this.geometries,keeperToolGeometries(T),serviceToolGeometries(T));
     this.geometries['service-bottle']=serviceBottleGeometry(T);
     const chart=this.geometries['cape-chart']=new T.BoxGeometry(1,1,1);
     // Leave paper edges and the unprinted back a single margin colour.

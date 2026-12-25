@@ -5,6 +5,7 @@ import {interiorContacts} from './interior-contact.js';
 import {cottageTrim} from './house-shell.js';
 import {keeperChartTools} from './keeper-hatchet.js';
 import {keeperBottleRack} from './keeper-rack.js';
+import {keeperToolBoard} from './keeper-tool-board.js';
 
 function authoredInterior(k,b,y){
  const x=b.x,z=b.z,wood=0x6b5a43,cream=0xd7d1aa,metal=0x425c56;
@@ -16,17 +17,9 @@ function authoredInterior(k,b,y){
  };
  if(b.id==='lightkeeper'){
   table(x-3,z-3,4,1.4);k.box(x-3,y+1.08,z-3,1.1,.32,.75,metal);for(let j=0;j<4;j++)k.add('cylinder',x-3.35+j*.22,y+1.28,z-3,.055,.06,.055,cream);
-  keeperBottleRack(k,x+5.53,y,z-5.39);
-  k.box(x+3,y+1.5,z-5.7,4,2,.12,0x525e46);
-  k.label({x:x+3,y:y+2.27,z:z-5.62,w:3.7,h:.48,text:'WESTLIGHT SERVICE',large:true,colour:0x394e47});
-  const tools=[
-   [-1.4,.72,1.34,0x8d9e96],[-.73,.34,1.56,0xbd9b67],
-   [-.05,.18,1.28,0x94a39a],[.63,.48,1.6,0x9a7052],[1.31,.25,1.35,0x8e9f8d],
-  ];
-  for(const [dx,width,height,color] of tools){
-   k.box(x+3+dx,y+height,z-5.58,.09,.76,.06,color);
-   k.box(x+3+dx,y+height+.32,z-5.55,width,.14,.08,color);
-  }
+  keeperBottleRack(k,x+5.64,y,z-5.39);
+  // Centre the board between the two rear windows with its back on the plaster.
+  keeperToolBoard(k,x+b.w/6,y,z-b.d/2+.29);
   table(x+3,z,2.3,1.1);keeperChartTools(k,x+3,y+.925,z);
   // The keeper lived here as well as tending the beacon. A narrow cot stays
   // against the side wall, clear of the supply/fuse and workshop approaches.
