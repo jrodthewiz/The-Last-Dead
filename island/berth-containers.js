@@ -1,5 +1,5 @@
 import {Color} from '../vendor/three.module.js';
-
+import {quayContact} from './berth-contact.js';
 import {effectFloorHeight,groundHeight} from './data.js';
 
 // The crane deck rises above the apron. Each course bears on the
@@ -14,6 +14,7 @@ export const berthLoads=[
 export function berthContainers(kit){
   for(const [cx,cz,paint,yaw,course] of berthLoads){
     const floor=effectFloorHeight(cx,cz,groundHeight(cx,cz));
+    if(!course)quayContact(kit,cx,floor,cz,2.47,6.06,.55,.78,yaw);
     const cy=floor+2.6*(course+.5),c=Math.cos(yaw),s=Math.sin(yaw);
     const x=(u,v)=>cx+c*u+s*v,z=(u,v)=>cz-s*u+c*v;
     const box=(u,y,v,w,h,d,col)=>kit.box(x(u,v),cy+y,z(u,v),w,h,d,col,yaw,0);

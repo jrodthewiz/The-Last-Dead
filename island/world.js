@@ -8,6 +8,7 @@ import {TRAILS,reservedPlace} from './places.js';
 import {placeDetails} from './place-art.js';
 import {buildInterior,compilePieces} from './interior-plan.js';
 import {createInteriorContactMaterial} from './interior-contact.js';
+import {quayShadowMesh} from './berth-contact.js';
 import {cityIdentity,COASTAL_CAFE_FINISH,isCoastalCafe} from './city-identity.js';
 import {cityForecourtPlan} from './city-forecourts.js';
 import {civicCraftPlan} from './civic-craft.js';
@@ -1266,7 +1267,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
     }
     if(i%5===0&&(!arrivalHouse||entranceHeight(arrivalHouse,x,z)===null))kit.add('shingle',x,y+.22,z,.6,.38,.6,0x738657,0,null,.25);
   }
-  const stats=kit.finish();stats.botany=botany;stats.routes=routes;const contactShadows=addContactShadows(scene,data);const movingRoots=new Set([sky.sky,rain.mesh,sun,sun.target,settlement.boat]);for(const root of scene.children)if(!root.isCamera&&!movingRoots.has(root))freezeLocalTransforms(root);const coastalMotion=createCoastalMotion(scene),life=createSettlementLife(scene,data);
+  const stats=kit.finish();stats.botany=botany;stats.routes=routes;const contactShadows=addContactShadows(scene,data,kit.quayContacts);const movingRoots=new Set([sky.sky,rain.mesh,sun,sun.target,settlement.boat]);for(const root of scene.children)if(!root.isCamera&&!movingRoots.has(root))freezeLocalTransforms(root);const coastalMotion=createCoastalMotion(scene),life=createSettlementLife(scene,data);
   const birds=new T.Group();const birdMat=new T.MeshBasicMaterial({color:0x3e5754});for(let i=0;i<12;i++){const geo=surface([-1,0,0,0,.25,0,0,0,.3,0,.25,0,1,0,0,0,0,.3]);const bird=new T.Mesh(geo,birdMat);bird.userData.phase=i*.52;birds.add(bird);}scene.add(birds);
   const reflHide=[{obj:water.water},{obj:rain.mesh},{obj:lampCones},{obj:lampPools},{obj:birds},{obj:wetCityGroup,cityOnly:true},{obj:terrainMesh,cityOnly:true},{obj:accessMesh,cityOnly:true},...contactShadows.map(obj=>({obj})),...stats.detailRoots.map(obj=>({obj}))].filter(e=>e.obj);
   const updateRoomLight=createRoomLight(data.buildings);
@@ -1277,8 +1278,13 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   return worldObj;
 }
 
-function addContactShadows(scene,data){
+function addContactShadows(scene,data,quayContacts){
   const shadows=[];
+  if(quayContacts?.length){
+    const freight=quayShadowMesh(quayContacts);
+    scene.add(freight);
+    shadows.push(freight);
+  }
   const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const c=canvas.getContext('2d'),gradient=c.createRadialGradient(32,32,2,32,32,32);gradient.addColorStop(0,'rgba(24,34,26,.36)');gradient.addColorStop(.45,'rgba(24,34,26,.18)');gradient.addColorStop(1,'rgba(24,34,26,0)');c.fillStyle=gradient;c.fillRect(0,0,64,64);const texture=new T.CanvasTexture(canvas),material=new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
   const urbanTrees=data.trees.filter(t=>t.urban);
   if(urbanTrees.length){

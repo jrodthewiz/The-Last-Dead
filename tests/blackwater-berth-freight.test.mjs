@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {berthPallet,berthDrum} from '../island/authored-details.js';
 
+import {berthContainers} from '../island/berth-containers.js';
+import {quayShadowMesh} from '../island/berth-contact.js';
+
 const near=(a,b)=>Math.abs(a-b)<1e-6;
 
 test('slatted pallets have open fork pockets and a continuous load path down to the quay',()=>{
@@ -49,4 +52,32 @@ test('drum shell and plugs fit their supports and share a closed rolled profile'
       assert.ok(p.y-p.h/2>=floor+.97*height&&p.y+p.h/2<=floor+height+.002);
     }
   }
+});
+
+test('only supported cargo casts a quay contact, with upward faces and a transparent edge',()=>{
+  const kit={geometries:{},box(){},add(){}};
+  berthContainers(kit);
+  assert.equal(kit.quayContacts.length,6,'the upper course has no second ground shadow');
+  assert.equal(kit.quayContacts.filter(c=>c.floor===14.7).length,1);
+  berthPallet(kit,1175,214);
+  assert.equal(kit.quayContacts.length,10,'three skids and a softer deck shadow');
+  berthDrum(kit,1175.477,14.34,214.35,.26,.88,0x7d4537,.45,true);
+  assert.equal(kit.quayContacts.length,10,'a round decal would hover across the slat gaps');
+  berthDrum(kit,1166.56,14.05,212.9,.306,.9,0x8b4c39);
+  assert.equal(kit.quayContacts.length,11);
+  const m=quayShadowMesh(kit.quayContacts),g=m.geometry;
+  const {position:p,color}=g.attributes;
+  assert.equal(m.material.depthWrite,false);
+  assert.equal(m.material.transparent,true);
+  assert.equal(p.count,color.count);
+  const index=g.index.array;
+  for(let i=0;i<index.length;i+=3){
+    const a=index[i],b=index[i+1],c=index[i+2];
+    const area=(p.getZ(b)-p.getZ(a))*(p.getX(c)-p.getX(a))-(p.getX(b)-p.getX(a))*(p.getZ(c)-p.getZ(a));
+    assert.ok(area>0,'reversed or degenerate triangle');
+    assert.ok(p.getY(a)===p.getY(b)&&p.getY(a)===p.getY(c));
+  }
+  assert.equal(color.getW(p.count-1),0);
+  assert.ok(color.getW(0)>.5&&color.getW(0)<1);
+  g.dispose();m.material.dispose();
 });
