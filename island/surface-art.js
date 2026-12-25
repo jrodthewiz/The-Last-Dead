@@ -962,30 +962,32 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     }
     artRough=.82+artNoise(vArtWorld.xz*.6)*.10;artMetal=0.;
    }else if(vArtRole>10.5){
-    if(n.y>.7){
-     vec2 plank=vArtRole<11.5?vArtWorld.xz:vArtWorld.zx;
-     plank*=vec2(2.15,.25);
-     plank.y+=mod(floor(plank.x),3.)*.33;
-     vec2 cell=fract(plank),aa=max(fwidth(plank),vec2(.014));
-     vec2 edge=min(cell,1.-cell);
-     float joint=max(1.-smoothstep(.021,.021+aa.x,edge.x),1.-smoothstep(.016,.016+aa.y,edge.y));
-     vec2 boardId=floor(plank);
-     float boards=artHash(boardId);
-     float wear=artNoise(uv*vec2(1.1,.33));
-     // Timber grain follows the long axis of each generated board. Keep the
-     // joints narrow and warm rather than drawing a dark grid over the room.
-     float grainWarp=(artNoise(vec2(plank.y*.23,plank.x*1.9)+boardId*.37)-.5)*1.35;
-     float grain=artNoise(vec2(plank.x*8.5+grainWarp,plank.y*.52+boards*3.1));
-     float fibre=artNoise(vec2(plank.x*34.+grain*2.2,plank.y*1.15+boards*8.));
-     float edgeShade=max(1.-smoothstep(.018,.070,edge.x),1.-smoothstep(.012,.052,edge.y));
-     float keeper=vArtRole>11.5?1.:0.;
-     float tone=mix(.86,.78,keeper)+boards*.14+wear*.055;
-     diffuseColor.rgb*=tone;
-     diffuseColor.rgb*=1.+(grain-.5)*.17+(fibre-.5)*.09;
-     diffuseColor.rgb*=1.-edgeShade*.13-joint*.17;
-     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.91,.96,1.04),keeper*edgeShade*.28);
-    }
     artRough=.66;artMetal=.025;
+    if(n.y>.7){
+     // The cottages run in different directions. One strip of the scan
+     // covers a 22 cm board. Take gradients before staggering the joints,
+     // so a new strip never forces a blurry mip along a board edge.
+     vec2 along=vArtRole<11.5?vArtWorld.xz:vArtWorld.zx;
+     vec2 plank=along*vec2(4.5,.31);
+     vec2 aa=max(fwidth(plank),vec2(.0001));
+     vec2 continuous=plank*vec2(.104,1.61);
+     vec2 dx=dFdx(continuous),dy=dFdy(continuous);
+     plank.y+=artHash(vec2(floor(plank.x),7.4));
+     vec2 id=floor(plank),cell=fract(plank);
+     float boards=artHash(id);
+     vec2 scanUv=vec2(floor(boards*9.)/9.,artHash(id+7.))+vec2((cell.x-.5)*.104,cell.y*1.61);
+     vec3 oak=textureGrad(uPlankScan,scanUv,dx,dy).rgb;
+     float grain=clamp((dot(oak,vec3(.2126,.7152,.0722))-.056)*8.,-.39,.42);
+     vec2 edge=min(cell,1.-cell);
+     vec2 seam=1.-smoothstep(vec2(.006,.0007),vec2(.006,.0007)+aa*.63,edge);
+     seam*=1.-smoothstep(vec2(.055,.009),vec2(.49,.10),aa);
+     float joint=max(seam.x,seam.y);
+     float keeper=vArtRole>11.5?1.:0.;
+     float tone=mix(.86,.78,keeper)+boards*.14+patina*.055;
+     diffuseColor.rgb*=tone*(1.+grain)*(1.-joint*.37);
+     diffuseColor.rgb*=mix(vec3(1.),vec3(.93,.97,1.03),keeper);
+     artRough=clamp(.66+.21*grain+.11*joint,.48,.86);
+    }
    }else if(vArtRole>9.5){
     vec3 treadWear=vec3(1.18,1.12,1.04)*(.92+patina*.11);
     diffuseColor.rgb*=n.y>.7?treadWear:vec3(.74,.78,.80);
@@ -1176,7 +1178,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    if(uArtDebug>.5&&uArtDebug<1.5)gl_FragColor=vec4(artWorldNormal*.5+.5,1.);
    else if(uArtDebug>1.5&&uArtDebug<2.5)gl_FragColor=vec4(vec3(clamp(artRough,0.,1.)),1.);`);
  };
- material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v4';
+ material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v5';
  return material;
 }
 
