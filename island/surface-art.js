@@ -1357,6 +1357,26 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
       cBestLamp=atten;
       if(hl>.05)cShadowDir=-ld.xz/hl;
      }
+     // Only a nearby lamp casts a distinct shadow. Trace from the pavement
+     // toward that lamp through the ankle and lower shin. Keep sky return,
+     // reflections and other lamps independent of this light's visibility.
+     if(uFootCount>0&&wUp>.5&&wDist<18.&&d2<100.&&ld.y>1.){
+      vec2 slope=ld.xz/ld.y;
+      float block=0.;
+      for(int fi=0;fi<8;fi++){
+       if(fi>=uFootCount)break;
+       vec4 sole=uFootPos[fi];
+       vec3 delta=sole.xyz-vWPos;
+       if(abs(delta.y)>.24||dot(delta.xz,delta.xz)>2.25)continue;
+       vec2 ankle=delta.xz-uFootDir[fi].xy*.062;
+       float bottom=max(0.,delta.y+sole.w+.045);
+       float h=clamp(dot(ankle,slope)/max(dot(slope,slope),.0001),bottom,bottom+.64);
+       float penumbra=.032+.17*h;
+       float shade=1.-smoothstep(.045,.09+penumbra,length(ankle-slope*h));
+       block=max(block,shade*(1.-smoothstep(.23,.74,h-bottom)));
+      }
+      atten*=1.-.86*block*(1.-smoothstep(10.,18.,wDist))*(1.-smoothstep(60.,100.,d2));
+     }
      vec3 ldir=ld/max(d,.001);
      float ndl=saturate(dot(wN,ldir));
      cLampD+=uLampColorInt[li]*atten*ndl;
@@ -1425,7 +1445,7 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    else if(uArtDebug>1.5&&uArtDebug<2.5)gl_FragColor=vec4(vec3(clamp(wRough,0.,1.)),1.);
   `);
  };
- material.customProgramCacheKey=()=>`blackwater-wet-city-${kind}-v4`;
+ material.customProgramCacheKey=()=>`blackwater-wet-city-${kind}-v5`;
  return material;
 }
 
