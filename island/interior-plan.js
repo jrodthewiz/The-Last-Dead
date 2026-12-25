@@ -6,6 +6,7 @@ import {cottageTrim} from './house-shell.js';
 import {keeperChartTools} from './keeper-hatchet.js';
 import {keeperBottleRack} from './keeper-rack.js';
 import {keeperToolBoard} from './keeper-tool-board.js';
+import {arrivalStack} from './arrival-stack.js';
 
 function authoredInterior(k,b,y){
  const x=b.x,z=b.z,wood=0x6b5a43,cream=0xd7d1aa,metal=0x425c56;
@@ -44,7 +45,7 @@ function authoredInterior(k,b,y){
    k.box(x+dx,y+dy+.085,z-6.08,.23,.022,.009,metal);
   }
   for(let i=0;i<3;i++){const xx=x+3.7,zz=z-3+i*2.2;k.box(xx,y+.48,zz,2.6,.2,1.1,0x988160);for(const dx of [-1,1])k.box(xx+dx,y+.23,zz,.1,.46,.7,metal);k.box(xx,y+.95,zz-.47,2.6,.8,.12,wood);}
-  for(let j=0;j<3;j++)k.box(x-5,y+.4+j*.65,z+2,1.6,.55,1.3,j%2?0x788464:0xa59873);return true;
+  arrivalStack(k,x-5,y,z+2);return true;
  }
  return false;
 }
