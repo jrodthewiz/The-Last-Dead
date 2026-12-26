@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.js';
 import {batchFieldWeapon} from './field-weapon-batches.js';
+import {walnutStock,carveStock} from './walnut-stock.js';
 import {rolledBox} from './prop-finish.js';
 import {gaitLift,shoulderSwing} from './first-person-motion.js';
 import {weaponResponse,weaponDraw,reloadWeight} from './weapon-response.js';
@@ -14,10 +15,14 @@ export function makeRifle(camera){
   const root=new T.Group(),gun=new T.Group();root.add(gun);camera.add(root);
   const material=(color)=>new T.MeshLambertMaterial({color,flatShading:false});
   const m={steel:material(0x4e5c55),edge:material(0x778379),wood:material(0x8e5d36),end:material(0x423e30),skin:material(0xc59a72),glove:material(0x57604a),cloth:material(0x7a8060),seam:material(0x464f3c)};
-  // Small painted maps support the large forms at console resolution.
-  for(const kind of ['wood','steel']){const c=document.createElement('canvas');c.width=c.height=32;const ctx=c.getContext('2d');ctx.fillStyle=kind==='wood'?'#b3a18a':'#b6bcb9';ctx.fillRect(0,0,32,32);
-    for(let i=0;i<18;i++){ctx.strokeStyle=kind==='wood'?'rgba(47,34,20,.22)':'rgba(244,243,221,.12)';ctx.beginPath();const y=(i*13)%32;ctx.moveTo(0,y);ctx.lineTo(16,y+Math.sin(i)*2);ctx.lineTo(32,y+Math.cos(i)*2);ctx.stroke();}
-    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;m[kind].map=map;consoleMaterial(m[kind],{textureSize:32});}
+  // Preserve the small enamel map. The stock uses continuous filtered UVs.
+  m.wood.map=walnutStock();
+  {
+    const c=document.createElement('canvas');c.width=c.height=32;
+    const ctx=c.getContext('2d');ctx.fillStyle='#b6bcb9';ctx.fillRect(0,0,32,32);
+    for(let i=0;i<18;i++){ctx.strokeStyle='rgba(244,243,221,.12)';ctx.beginPath();const y=(i*13)%32;ctx.moveTo(0,y);ctx.lineTo(16,y+Math.sin(i)*2);ctx.lineTo(32,y+Math.cos(i)*2);ctx.stroke();}
+    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;m.steel.map=map;consoleMaterial(m.steel,{textureSize:32});
+  }
   // The oilskin's stitched panels and rescue chevrons follow the sleeve UVs.
   const oilskin=document.createElement('canvas');
   oilskin.width=oilskin.height=256;
@@ -39,7 +44,7 @@ export function makeRifle(camera){
   }
   m.cloth.map=new T.CanvasTexture(oilskin);m.cloth.map.colorSpace=T.SRGBColorSpace;
   consoleMaterial(m.cloth,{textureSize:256});
-  m.wood.color.setHex(0xbe854e);m.cloth.color.setHex(0x77939c);m.glove.color.setHex(0x60503a);
+  m.wood.color.setHex(0x9f917e);m.cloth.color.setHex(0x77939c);m.glove.color.setHex(0x60503a);
   // Worn blue enamel with pale salt scratches, painted into the shared map.
   const enamel=m.steel.map.image.getContext('2d');
   for(let i=0;i<44;i++){
@@ -57,7 +62,7 @@ export function makeRifle(camera){
   paintWeaponHero(m.steel,'steel');paintWeaponHero(m.edge,'edge');paintWeaponHero(m.wood,'wood');
   paintWeaponHero(m.end,'panel');paintWeaponHero(m.cloth,'cloth');paintWeaponHero(m.glove,'glove');paintWeaponHero(m.seam,'panel');
   for(const key of ['steel','edge','wood','end','skin','glove','cloth','seam'])paintViewmodelWeathering(m[key]);
-  function mesh(parent,geo,mat,x=0,y=0,z=0){const o=new T.Mesh(geo,m[mat]);o.position.set(x,y,z);parent.add(o);return o;}
+  function mesh(parent,geo,mat,x=0,y=0,z=0){if(mat==='wood')carveStock(geo);const o=new T.Mesh(geo,m[mat]);o.position.set(x,y,z);parent.add(o);return o;}
   function box(parent,x,y,z,w,h,d,mat){return mesh(parent,rolledBox(w,h,d),mat,x,y,z);}
   function profile(parent,points,width,mat){
     const shape=new T.Shape();points.forEach(([z,y],i)=>i?shape.lineTo(z,y):shape.moveTo(z,y));shape.closePath();

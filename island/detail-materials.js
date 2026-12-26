@@ -331,7 +331,7 @@ vec2 wFilter=1.-smoothstep(vec2(.18),vec2(.5),fwidth(wThread));
 float wWeave=dot(sin(wThread*6.2831853),wFilter)*.048;
 float wGrowth=(vWeaponLocal.x+.57*vWeaponLocal.y)*740.+wTap.a*4.+sin(vWeaponLocal.z*27.)*1.4+sin(vWeaponLocal.y*118.+wTap.b*4.)*1.6;
 float wStain=.5+.5*sin(wGrowth*.32+.6*sin(wGrowth*.81));
-diffuseColor.rgb*=mix(vec3(1.),vec3(.89,.71,.53)*(.68+.58*wStain),wTimber);
+diffuseColor.rgb*=mix(vec3(1.),vec3(.92,.84,.74)*(.89+.22*wStain),wTimber);
 float wGrain=sin(wGrowth)*(1.-smoothstep(1.,3.,fwidth(wGrowth)));
 diffuseColor.rgb*=1.+wFabric*(wWeave+(wTap.b-.5)*.21)+wTimber*(.115*wGrain+.17*(wTap.a-.5));
 float wMetal = clamp(uWeaponParams.y * (.78 + .22 * wTap.a), 0., 1.);
@@ -348,6 +348,7 @@ diffuseColor.rgb *= mix(vec3(1.),vec3(.61,.69,.78)+vec3(.64,.59,.48)*patina,wMet
 float wRub=smoothstep(.55,.78,wTap.a*.58+wTap.b*.42);
 diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.61,.71,.78),vec3(1.23,1.15,.96),wRub),wMetal);
 float wRough = clamp(uWeaponParams.z + (wTap.b - .45) * .22, .12, .96);
+wRough-=wTimber*(.045+.082*wStain);
 diffuseColor.rgb *= mix(1., .60, wMetal) * (.90 + wTap.a * .16);`
     );
 
@@ -398,6 +399,8 @@ vec3 wReflectance=mix(wF0,vec3(1.),wFres*(1.-wRough));
 float wOcclusion=.62+.38*wTap.a;
 outgoingLight*=1.-.25*wMetal;
 outgoingLight+=wEnv*wReflectance*wOcclusion*(1.-.78*wRough);
+// Oiled wood picks up a narrow amber sheen across the comb.
+outgoingLight+=wTimber*wEnv*vec3(.112,.08,.059)*(.18+.82*wStain)*(.34+.66*wFres);
 outgoingLight+=wFabric*diffuseColor.rgb*wFres*.24;
 #if NUM_DIR_LIGHTS > 0
 vec3 wL=directionalLights[0].direction;
