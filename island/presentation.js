@@ -45,7 +45,7 @@ export function createPresentation(renderer){
     ${bloomKernel}
     gl_FragColor=vec4(c,1.);
    }`});
- const uniforms={picture:{value:target.texture},texel:{value:new T.Vector2(1,1)},strength:{value:0},glow:{value:0},finish:{value:1},horizonY:{value:.5},reflEnable:{value:1},wetRefl:{value:1},bloomTex:{value:bloomA.texture},bloomStrength:{value:.22},raw:{value:0},sat:{value:1.025},contrast:{value:1.045},warm:{value:.28},lift:{value:.78}};
+ const uniforms={picture:{value:target.texture},texel:{value:new T.Vector2(1,1)},strength:{value:0},glow:{value:0},finish:{value:1},horizonY:{value:.5},reflEnable:{value:1},wetRefl:{value:1},bloomTex:{value:bloomA.texture},bloomStrength:{value:.22},raw:{value:0},sat:{value:.973},contrast:{value:1.043},warm:{value:.52},lift:{value:.54}};
  const material=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,
   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader:`uniform sampler2D picture;uniform vec2 texel;uniform float strength;uniform float glow;uniform float finish;uniform float horizonY;uniform float reflEnable;uniform float wetRefl;uniform sampler2D bloomTex;uniform float bloomStrength;uniform float raw;uniform float sat;uniform float contrast;uniform float warm;uniform float lift;varying vec2 vUv;
@@ -83,7 +83,16 @@ export function createPresentation(renderer){
     // Protect the black floor while separating mist from warm windows.
     float mid = 4.*l*(1.-l);
     float amber = smoothstep(.035,.32,c.r-c.b);
-    graded += mid*mix(vec3(-.012,.002,.009),vec3(.021,.006,-.014),amber);
+    // Separate silver sky light and warmer timber without a blue cast on
+    // the black floor. Reduce chroma as bright surfaces approach white.
+    float silver=smoothstep(.31,.88,l);
+    float leaf=smoothstep(.015,.123,c.g-c.b)*smoothstep(.01,.077,c.g-c.r);
+    graded += mid*mix(vec3(-.003,.002,.006),vec3(.021,.007,-.013),amber);
+    float tone=dot(graded,vec3(.2126,.7152,.0722));
+    graded=mix(graded,vec3(tone),.28*silver+.21*leaf);
+    graded+=mid*(vec3(.031,.024,.014)*silver+vec3(.006,.004,.003));
+    graded+=mid*vec3(.010,.004,-.008)*leaf;
+    graded+=mid*vec3(.055,.047,.033)*smoothstep(.10,.59,l);
     graded += (.006-.003*smoothstep(.04,.25,l));
     float edge=smoothstep(.24,.76,length(vUv-.5));
     graded*=1.-edge*.11;
