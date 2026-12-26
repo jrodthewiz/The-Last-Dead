@@ -892,6 +892,7 @@ function buildLandmarks(scene,kit){
     if(p.type==='camp'){const gy=groundHeight(p.x,p.z);kit.add('cylinder',p.x,gy+.1,p.z,1.4,.2,1.4,0x686a57);for(let i=0;i<5;i++)kit.box(p.x+Math.cos(i*1.25)*.5,gy+.3,p.z+Math.sin(i*1.25)*.5,.3,.3,1.3,0x5a4a35,i);}
   }
 }
+import {fitShop} from './shop-awnings.js';
 function streetDetails(scene,kit,data,lampSpots){
   const rng=random(843);
   const hasLamp=(col,row)=>col>=0&&col<10&&row>=0&&row<12&&!(Math.abs(400+col*76-740)<65&&Math.abs(-448+row*76)<90);
@@ -927,6 +928,7 @@ function streetDetails(scene,kit,data,lampSpots){
     const name=cafe||b.id==='building-79'?cityIdentity(b).name:b.id==='building-87'?'MORROW MARITIME':fallback;
     if(FRONTAGES[b.id])continue;
     const w=Math.min(b.w-2,cafe||b.id==='building-79'?10:15),z=b.z+b.d/2+.22;
+    if(b.id!=='building-79')fitShop(kit,b,name);
     if(!fronts.has(name))fronts.set(name,[]);
     fronts.get(name).push({x:b.x,z,w});boards.push({x:b.x,z,w});
   }

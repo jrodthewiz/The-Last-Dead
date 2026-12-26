@@ -41,3 +41,24 @@ test('street trim clears the door, stays local and never crosses a window openin
  }
  assert.ok(count<85000,count+' trim pieces');
 });
+import {fitShop} from '../island/shop-awnings.js';
+test('shop signs face the outer street and fit between floors above a walkable awning',()=>{
+ for(const b of blocks.filter(b=>b.district==='oldtown')){
+  const labels=[],count={panels:0};
+  const check=(x,y,z,w,h,d)=>{
+   assert.ok(Math.abs(x-b.x)>=b.w/2);
+   assert.ok(Math.abs(z-b.z)+d/2<=b.d/2);
+   assert.ok(y-h/2>=b.baseY+2.1);
+  };
+  fitShop({
+   label:p=>labels.push(p),rod:(a,c)=>{for(const p of [a,c])assert.ok(p[1]>b.baseY+2.1);},
+   box:check,add:(shape,...args)=>{if(shape==='box')count.panels++;check(...args);}
+  },b,b.id);
+  assert.ok([2,34].includes(count.panels));
+  assert.equal(labels.length,1);
+  const [p]=labels;
+  assert.equal(p.text,b.id);
+  assert.ok(p.y-p.h/2>b.baseY+2.725&&p.y+p.h/2<b.baseY+4.475);
+  assert.ok((p.x-b.x)*Math.sin(p.rotation)>0);
+ }
+});
