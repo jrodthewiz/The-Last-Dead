@@ -986,7 +986,7 @@ if(uOralPart>.5){
           #include <roughnessmap_fragment>
           float autoGlass=1.-step(.5,abs(vFinish-1.));
           float autoPaint=1.-step(.5,abs(vFinish-2.));
-          float autoTire=1.-step(.5,abs(vFinish-3.));
+          float autoTire=max(1.-step(.5,abs(vFinish-3.)),step(5.5,vFinish));
           float autoBright=1.-step(.5,abs(vFinish-5.));
           roughnessFactor=mix(.63,.24,autoGlass)-.25*autoPaint+.17*autoTire-.32*autoBright;
           roughnessFactor+=.11*(eClothGrain-.5)*(1.-autoGlass);
@@ -1053,6 +1053,38 @@ if(uOralPart>.5){
           float lacquer=(.14+.51*grazing)*(1.-grime)*(.67+.48*wet);
           outgoingLight+=env*lacquer+vec3(.027,.033,.036)*bead;
           outgoingLight=mix(outgoingLight,vec3(.11,.064,.034),grime*smoothstep(.64,.88,runoff)*.52);
+        }
+        // Diffuse black rubber on the bumper and arch lips. Keep the
+        // clear-coat glint off the unpainted trim in low sun.
+        if(vFinish<.5 && max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b))<.026)
+          outgoingLight/=1.+outgoingLight*11.;
+        if(abs(vFinish-3.)<.5 || vFinish>5.5){
+          // Local metres survive both the parked tile merge and truck motion.
+          float radius=vFinish>5.5?.402:.36;
+          vec2 hub=vEntRestP.yz-vec2(radius,vEntRestP.z<0.?-1.46:1.47);
+          float d=length(hub),ax=abs(vEntRestP.x)-.823;
+          float footprint=max(.0008,length(fwidth(hub)));
+          float nearWheel=1.-smoothstep(.012,.044,footprint);
+          float ring=1.-smoothstep(.003,.007+footprint,abs(d-.214));
+          float lip=1.-smoothstep(.002,.004+footprint,abs(d-.237));
+          float angle=atan(hub.x,hub.y+.00001);
+          float hole=length(vec2((d-.157)*.77,sin(angle*6.)*.08));
+          float vent=(1.-smoothstep(.014,.018+footprint,hole))*nearWheel;
+          float bolt=length(vec2(d-.068,sin(angle*2.5)*.025));
+          float nuts=(1.-smoothstep(.008,.011+footprint,bolt))*nearWheel;
+          float boss=1.-smoothstep(.034,.039+footprint,d);
+          float sidewall=smoothstep(.090,.112,ax);
+          float tread=1.-smoothstep(.002,.006+footprint,abs(abs(ax)-.046));
+          float blocks=smoothstep(.51,.84,cos(56.*angle+100.*abs(ax)));
+          vec3 rubber=outgoingLight*(.47+.15*wet)+env*(.064+.13*grazing);
+          rubber*=1.-.68*nearWheel*max(tread,blocks*.59)*(1.-sidewall);
+          rubber+=vec3(.035,.029,.023)*lip*sidewall*nearWheel;
+          vec3 alloy=(vec3(.076,.078,.072)+.96*env+.043*eClothGrain)*
+            (.52+.48*smoothstep(-.22,.123,hub.x));
+          alloy*=1.-.91*vent-.67*nuts-.47*boss;
+          alloy+=vec3(.137,.132,.109)*nearWheel*(ring+.65*nuts+.33*boss);
+          alloy*=.48+.32*wet+.16*runoff;
+          outgoingLight=mix(rubber,alloy,sidewall*(1.-smoothstep(.219,.226,d)));
         }
         if(abs(vFinish-4.)<.5&&vEntRestP.z<0.){
           vec2 ribs=vEntRestP.xy*vec2(110.,42.);

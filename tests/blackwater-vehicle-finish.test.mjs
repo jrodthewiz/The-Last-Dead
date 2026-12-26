@@ -54,3 +54,21 @@ test('car-space finish stays in metres through the terrain translation and rigid
   assert.deepEqual(v.array.slice(s.array.length),s.array);
  }finally{if(old===undefined)delete globalThis.document;else globalThis.document=old;}
 });
+
+test('turned rims stay inside the shoulder and all four tread bands touch the ground',()=>{
+ for(const pickup of [false,true]){
+  const g=coastalVehicle(pickup).scene.children[0].geometry;
+  const {vehicleSurface:s,position:p}=g.attributes;
+  const radius=pickup?.402:.36;
+  const wheels=new Set();
+  for(let i=0;i<p.count;i++){
+   if(s.getW(i)!==(pickup?6:3))continue;
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+   const d=Math.hypot(y-radius,z-(z<0?-1.46:1.47));
+   assert.ok(d<=radius+.0001&&Math.abs(x)<.98);
+   if(y<.0001)wheels.add(Math.sign(x)+','+Math.sign(z));
+  }
+  assert.equal(wheels.size,4);
+  assert.ok(g.attributes.position.count<4600);
+ }
+});

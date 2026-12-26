@@ -15,7 +15,7 @@ export function coastalVehicle(pickup){
    // Use the same eight bytes as the primitive UVs. There is no atlas on
    // these shells. Keep signed local metres after the parking tile merge.
    const surface=new Int16Array(p.count*4);
-   const finish=c===glass?1:c===paint?2:c===0x171b1d?3:c===0xc7ba93||c===0x991f16?4:c===steel?5:0;
+   const finish=c===glass?1:c===paint?2:c===0x171b1d?(pickup?6:3):c===0xc7ba93||c===0x991f16?4:c===steel?5:0;
    for(let i=0;i<p.count;i++){
      surface[i*4]=Math.round(p.getX(i)*8192);
      surface[i*4+1]=Math.round(p.getY(i)*8192);
@@ -89,6 +89,9 @@ export function coastalVehicle(pickup){
    box(s*.647,base-.14,2.25,.422,.207,.082,seal);
    box(s*.651,base-.138,2.294,.358,.154,.014,steel);
    box(s*.64,base-.134,2.303,.32,.125,.016,0xc7ba93);
+   // Separate the two reflectors and wrap the bead around their bezel.
+   box(s*.641,base-.136,2.317,.015,.138,.016,seal);
+   box(s*.654,base-.217,2.297,.40,.016,.026,steel);
    box(s*.84,base-.138,2.288,.068,.14,.031,0xc3752e);
    box(s*.641,.548,2.365,.239,.084,.014,0x3d4544);
    box(s*.641,.548,2.375,.183,.047,.012,0x9e9271);
@@ -116,15 +119,19 @@ export function coastalVehicle(pickup){
    }
    for(const z of [-1.46,1.47]){
      const r=pickup?.402:.36;
-     const disc=(radius,x,d,c,n=20)=>add(new T.CylinderGeometry(radius,radius,d,n),c,s*x,r,z,Math.PI/2);
-     disc(r,.823,.261,0x171b1d,28);disc(r*.68,.959,.022,steel);
-     disc(r*.56,.975,.017,0x384044);disc(.089,.989,.038,steel,10);
-     for(let i=0;i<6;i++){
-       const a=i*Math.PI/3;
-       add(new T.CylinderGeometry(.034,.033,.02,5),seal,s*.991,r+.15*Math.sin(a),z+.15*Math.cos(a),Math.PI/2);
-     }
-     const arch=new T.TorusGeometry(r+.026,.048,5,18,Math.PI);
+     // One turned profile instead of stacked discs and overlapping caps.
+     // Local Y is distance from the axle centre towards the outside face.
+     // Shared radii describe the rolled shoulder, rim lip and dished wheel.
+     const section=[[.07,-.11],[r-.033,-.122],[r,-.083],[r,.082],
+       [r-.021,.115],[.242,.131],[.214,.142],[.192,.112],
+       [.109,.119],[.083,.151],[0,.152]];
+     const turned=new T.LatheGeometry(section.map(([a,b])=>new T.Vector2(a,b)),20);
+     add(turned,0x171b1d,s*.823,r,z,-s*Math.PI/2);
+     const arch=new T.TorusGeometry(r+.026,.043,3,14,Math.PI);
      arch.rotateY(Math.PI/2);add(arch,seal,s*.895,r,z);
+     // The mud flap sits behind the tread, with a folded fixing strip.
+     box(s*.804,.275,z-r-.056,.228,.284,.032,seal,0,-.10);
+     box(s*.804,.389,z-r-.069,.239,.042,.041,0x434640);
    }
  }
  if(!pickup){
@@ -150,6 +157,13 @@ export function coastalVehicle(pickup){
    box(0,.548,s*2.264,1.84,.166,.203,seal);
    box(0,.619,s*2.361,1.78,.026,.024,steel);
    if(s>0||pickup)box(0,.53,s*2.372,.441,.109,.024,0xb5ae8a);
+ }
+ // A recessed air intake below the impact strip, clear of the plate.
+ box(0,.416,2.181,1.655,.147,.229,paint);
+ box(0,.399,2.30,.854,.079,.012,seal);
+ for(const s of [-1,1]){
+   box(s*.607,.402,2.307,.235,.063,.016,0x313a3a);
+   box(s*.653,base+.054,1.72,.049,.019,.95,paint,0,.033);
  }
  box(0,base-.168,2.257,.91,.272,.078,seal);
  for(let j=0;j<5;j++)box(0,base-.062-j*.052,2.308,.877,.014,.023,steel);
