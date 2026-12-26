@@ -183,7 +183,14 @@ class Kit {
         shape==='manifest-page'?manifestMaterial(T):this.material;
       const mesh=new T.InstancedMesh(geometry,material,items.length);
       for(let i=0;i<items.length;i++){const p=items[i];dummy.position.set(p.x,p.y,p.z);dummy.scale.set(p.sx,p.sy,p.sz);dummy.rotation.set(0,p.ry,0);if(p.q)dummy.quaternion.copy(p.q);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,new T.Color(p.color));}
-      mesh.computeBoundingSphere();mesh.receiveShadow=!contact;mesh.castShadow=!contact&&shape!=='fern'&&shape!=='tuft'&&shape!=='meadow'&&shape!=='sedge';this.scene.add(mesh);
+      mesh.computeBoundingSphere();
+      // The instanced fronds carry their own stems. Keep the root transforms
+      // for the leaf batch, but never draw an opaque second set of stalks.
+      if(shape==='fern'){
+        calls+=leaves.add(shape,mesh);
+        continue;
+      }
+      mesh.receiveShadow=!contact;mesh.castShadow=!contact&&shape!=='fern'&&shape!=='tuft'&&shape!=='meadow'&&shape!=='sedge';this.scene.add(mesh);
       let bounds=mesh.boundingSphere;
       mesh.userData.kitShape=shape;if(!contact)sunTiles.push(mesh);
       calls+=leaves.add(shape,mesh);

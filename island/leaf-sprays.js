@@ -8,7 +8,7 @@ const outerRange={pine:392,crown:288};
 const species={
   pine:{map:'pine',seed:13977,count:82,range:SPRAY_RANGE},
   crown:{map:'oak',seed:491,count:30,range:SPRAY_RANGE},
-  fern:{seed:108,count:7,range:42}
+  fern:{seed:108,count:7,range:65}
 };
 
 // Draw once per grove. Alternating pinnae leave real gaps between the
@@ -48,32 +48,7 @@ export function needleBough(texture){
 }
 
 function fernMap(){
-  const canvas=document.createElement('canvas');
-  canvas.width=256;canvas.height=512;
-  const ctx=canvas.getContext('2d'),rng=random(728);
-  const stem=t=>128+9*Math.sin(t*4.3);
-  ctx.lineCap='round';
-  for(let i=0;i<20;i++){
-    const t=i/20;
-    ctx.beginPath();ctx.moveTo(stem(t),512*(1-t));
-    ctx.lineTo(stem(t+.05),512*(.95-t));
-    ctx.lineWidth=6-4*t;ctx.strokeStyle='#b8b8b8';ctx.stroke();
-  }
-  for(let i=0;i<32;i++){
-    const t=.065+i*.028,side=i%2?-1:1;
-    const length=(31+82*Math.sin(Math.PI*t))*(.88+.12*rng());
-    const rise=Math.min((1-t)*482,28+length*.24);
-    ctx.save();ctx.translate(stem(t),512*(1-t));ctx.scale(side,1);
-    ctx.beginPath();ctx.moveTo(-2,2);
-    ctx.bezierCurveTo(length*.27,-rise*.11,length*.68,-rise*.25,length,-rise);
-    ctx.quadraticCurveTo(length*.35,-rise*.78,-2,-3);
-    const l=130+Math.round(54*t+22*rng());
-    ctx.fillStyle='rgb('+l+','+l+','+l+')';ctx.fill();
-    ctx.strokeStyle='rgba(236,242,201,.55)';ctx.lineWidth=1.7;
-    ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(length*.49,-rise*.43,length,-rise);ctx.stroke();
-    ctx.restore();
-  }
-  return new T.CanvasTexture(canvas);
+  return new T.TextureLoader().load(new URL('../assets/pbr/forest-fronds.webp',import.meta.url).href);
 }
 
 export function sprayGeometry(shape,distant=false){
@@ -91,9 +66,14 @@ export function sprayGeometry(shape,distant=false){
     const offset=positions.length/3;
     for(const [x,y] of [[0,0],[1,0],[0,1],[1,1]]){
       // Tuck the card heel into the leader instead of crossing nearby sprays.
-      const v=(y?tip:base).clone().addScaledVector(side,(x-.5)*(y?1:shape==='pine'?.65:shape==='fern'?.38:1));
+      const v=(y?tip:base).clone().addScaledVector(side,(x-.5)*(y?1:shape==='pine'?.65:shape==='fern'?.61:1));
       positions.push(v.x,v.y,v.z);
-      uv.push(x,y);
+      // Four shoots share a texture and a single draw. Reverse alternate
+      // shoots about the rachis without moving their roots in the wind.
+      if(shape==='fern'){
+        const stem=offset/4;
+        uv.push(((stem%4)+(stem>3?1-x:x))*.25,y);
+      }else uv.push(x,y);
       const k=light*(y?1.2:.54);
       if(shape==='pine'){
         // Cool, sheltered inner needles give way to sunlit yellow-green
@@ -149,9 +129,9 @@ export function sprayGeometry(shape,distant=false){
     }else{
       // Older, low, arching fronds break up the skirt under the upright shoots.
       const low=i%2===0;
-      const tip=radial.clone().multiplyScalar(low?.47+.22*rng():.22+.24*rng()).addScaledVector(up,low?.12+.16*rng():.38+.32*rng());
+      const tip=radial.clone().multiplyScalar(low?.56+.28*rng():.28+.28*rng()).addScaledVector(up,low?.12+.21*rng():.44+.37*rng());
       side.applyAxisAngle(radial,(rng()-.5)*1.65);
-      spray(new T.Vector3(),tip,side.multiplyScalar(.28+.11*rng()),low?.7+.18*rng():.87+.22*rng());
+      spray(new T.Vector3(),tip,side.multiplyScalar(.20+.067*rng()),low?.7+.18*rng():.87+.22*rng());
     }
   }
   const g=new T.BufferGeometry();
@@ -180,6 +160,7 @@ export function leafLayers(scene,wind){
         float gust=sin(groveTime*1.25+dot(origin.xz,vec2(.08,.06)));
         float flutter=sin(groveTime*3.6+position.y*4.+origin.z);
         vec3 transformed=position;
+        ${shape==='fern'?'transformed.y*=fade;':''}
         vec2 pivot=${shape==='pine'?'vec2(.34*smoothstep(2.,6.8,position.y),0.)':'vec2(0.)'};
         transformed.xz=pivot+(position.xz-pivot)*fade;
         ${outer?'transformed.xz=pivot+(transformed.xz-pivot)*smoothstep(68.,108.,d)*1.13;':''}
@@ -199,6 +180,8 @@ export function leafLayers(scene,wind){
         float value=dot(leaf.rgb,vec3(.25,.65,.10));
         ${shape==='pine'
           ? 'diffuseColor.rgb*=vec3(.88,.98,1.04)*(.31+value*3.25);'
+          : shape==='fern'
+          ? 'diffuseColor.rgb*=(vec3(.14,.185,.12)+leaf.rgb*vec3(4.15,4.32,5.2));'
           : 'diffuseColor.rgb*=vec3(.86,1.,.97)*(.22+value*2.25);'}
         diffuseColor.a*=leaf.a;
       `);

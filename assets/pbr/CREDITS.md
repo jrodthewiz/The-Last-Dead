@@ -19,3 +19,7 @@ Both pairs use the 1K sRGB diffuse and linear OpenGL normal textures from Poly H
 
 - [Forrest Ground 01](https://polyhaven.com/a/forrest_ground_01) supplies the fallen needles and damp stems in `pine-duff`.
 - [Grass Path 2](https://polyhaven.com/a/grass_path_2) supplies exposed earth and stones in `track-grit`.
+
+## Blackwater understory
+
+- [Fern 02](https://polyhaven.com/a/fern_02) from Poly Haven, [CC0](https://polyhaven.com/license). The four fronds in `forest-fronds.webp` use the 1K diffuse and opacity maps, cropped and packed root down with transparent gutters. The greener lower shoot occupies the third slot.
