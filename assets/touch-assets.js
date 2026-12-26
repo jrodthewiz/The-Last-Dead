@@ -2,7 +2,7 @@ import {files} from './touch/files.js';
 
 const coarse=globalThis.matchMedia?.('(pointer:coarse)').matches;
 const models=Object.keys(files).filter(key=>key.endsWith('.glb'));
-const expected=models.reduce((sum,key)=>sum+files[key][1],0);
+const expected=models.flatMap(key=>files[key]).reduce((sum,part)=>sum+part[1],0);
 const pending=new Map();
 let received=0,progress;
 export function onGearProgress(callback){
@@ -10,16 +10,23 @@ export function onGearProgress(callback){
   if(received)progress?.(received/expected);
 }
 
+const urlFor=name=>new URL('./touch/'+name,import.meta.url).href;
+
 export function touchURL(key){
-  if(coarse&&Object.hasOwn(files,key))return new URL('./touch/'+files[key][0],import.meta.url).href;
+  if(coarse&&Object.hasOwn(files,key))return urlFor(files[key][0][0]);
 }
 
 // Begin transferring the two largest rigs while the module graph loads.
 // Keep compressed bytes only until the matching consumer takes ownership.
-async function download(key){
-  const response=await fetch(touchURL(key),{priority:'low'});
+function download(key){
+  // Promise.all preserves the manifest order even when cache hits finish first.
+  return Promise.all(files[key].map(readPart));
+}
+
+async function readPart([name,size]){
+  const response=await fetch(urlFor(name),{priority:'low'});
   if(!response.ok||!response.body)throw Error('Touch pack unavailable');
-  const bytes=new Uint8Array(files[key][1]);
+  const bytes=new Uint8Array(size);
   const reader=response.body.getReader();
   let offset=0;
   for(;;){
@@ -49,8 +56,8 @@ export async function touchModel(url){
   if(!models.includes(key))return;
   const request=pending.get(key)??download(key);
   pending.delete(key);
-  const bytes=await request;
-  if(!bytes)return;
-  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const parts=await request;
+  if(!parts)return;
+  const stream=new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(stream).arrayBuffer();
 }

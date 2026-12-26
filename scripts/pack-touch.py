@@ -40,10 +40,17 @@ files = {}
 
 
 def emit(name, payload, extension):
-    digest = hashlib.sha256(payload).hexdigest()[:16]
-    filename = f'{Path(name).stem}.{digest}.{extension}'
-    files[name] = [filename, len(payload)]
-    (OUT / filename).write_bytes(payload)
+    # A single 7 MB response was not retained by Chromium's mobile cache.
+    # Keep each transfer below 2.25 MB without splitting the logical rig.
+    parts = []
+    limit = 2_250_000
+    for start in range(0, len(payload), limit):
+        part = payload[start:start + limit]
+        digest = hashlib.sha256(part).hexdigest()[:16]
+        filename = f'{Path(name).stem}.{digest}.{extension}'
+        parts.append([filename, len(part)])
+        (OUT / filename).write_bytes(part)
+    files[name] = parts
 
 
 def pack(path):

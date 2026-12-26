@@ -20,12 +20,19 @@ function model(bytes){
 
 test('mobile payload stays under 17 MB and keeps desktop topology, skeletons and motion',()=>{
   let total=0,models=0;
-  for(const [key,[name,length]] of Object.entries(files)){
-    const bytes=readFileSync(asset('touch/'+name));
-    assert.equal(bytes.length,length);
-    assert.equal(name.split('.')[1],createHash('sha256').update(bytes).digest('hex').slice(0,16));
-    total+=length;
-    if(!name.endsWith('.bin'))continue;
+  for(const [key,parts] of Object.entries(files)){
+    const bytes=Buffer.concat(parts.map(([name,length])=>{
+      const part=readFileSync(asset('touch/'+name));
+      assert.equal(part.length,length);
+      assert.ok(length<=2_250_000);
+      assert.equal(name.split('.')[1],createHash('sha256').update(part).digest('hex').slice(0,16));
+      return part;
+    }));
+    total+=bytes.length;
+    if(!key.endsWith('.glb')){
+      assert.equal(parts.length,1);
+      continue;
+    }
     models++;
     const compact=model(gunzipSync(bytes)),original=model(readFileSync(asset(key)));
     for(const field of ['meshes','nodes','skins','animations','scenes']){
@@ -45,7 +52,7 @@ test('mobile payload stays under 17 MB and keeps desktop topology, skeletons and
 });
 
 test('only content-addressed successful downloads are cached across visits',async()=>{
-  for(const [name,status,cache] of [[files['survivor/fps-arms-v5.glb'][0],200,true],['files.js',200,false],['missing.1234567890123456.bin',404,false]]){
+  for(const [name,status,cache] of [[files['survivor/fps-arms-v5.glb'][0][0],200,true],['files.js',200,false],['missing.1234567890123456.bin',404,false]]){
     const response=await worker.fetch(new Request('https://thelastdead.jrod.download/assets/touch/'+name),
       {ASSETS:{fetch:()=>new Response('test',{status})}});
     assert.equal(response.headers.get('Cache-Control')?.includes('immutable')??false,cache);
@@ -74,6 +81,7 @@ test('touch downloads start once, provide byte progress and retry original files
     assert.ok(gltf.scene.children.length);
   }
   assert.ok(fraction>.8&&fraction<1);
-  assert.equal(requests.length,8);
+  assert.equal(requests.length,11);
+  assert.equal(new Set(requests).size,requests.length);
   assert.equal(requests.filter(r=>r.endsWith('.glb')).length,1);
 });
