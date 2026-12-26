@@ -169,7 +169,7 @@ class Kit {
       const roles=new Float32Array(items.length),meta=new Float32Array(items.length*4);
       for(let i=0;i<items.length;i++){
         const p=items[i],r=p.role;roles[i]=r;
-        const isWall=r===1,isFoundation=r===7,isRoom=!!roomTile||p.roomTag>.1;
+        const isWall=r>=1&&r<1.5,isFoundation=r===7,isRoom=!!roomTile||p.roomTag>.1;
         const topAO=isRoom?.70:isWall?.46:isFoundation?.60:1.;
         const botAO=isRoom?.66:(isWall||isFoundation)?.50:r===2?.76:1.;
         const tag=p.roomTag>0?p.roomTag:(roomTile?.5:0);
@@ -494,7 +494,9 @@ function towerCrown(kit,b,y,tier){
   }
 }
 
+import {streetFinish} from './street-facades.js';
 function compileBuilding(kit,b,arrivalTreads){
+  const finish=streetFinish(b);
   const y=b.baseY,rng=random(b.seed),roomHeight=b.interiorHeight||3.4;kit.surface=1;
   kit.box(b.x,(y+b.foundationBottom)/2,b.z,b.w+.5,y-b.foundationBottom,b.d+.5,0x858d78,0,7);
   if(b.enterable){
@@ -530,14 +532,14 @@ function compileBuilding(kit,b,arrivalTreads){
   for(const tier of b.tiers){
     const yy=y+tier.y,oldtown=b.district==='oldtown';
     if(b.enterable&&tier.y===0){
-      if(tier.h>roomHeight)kit.box(b.x,yy+roomHeight+(tier.h-roomHeight)/2,b.z,tier.w,tier.h-roomHeight,tier.d,b.color);
+      if(tier.h>roomHeight)kit.box(b.x,yy+roomHeight+(tier.h-roomHeight)/2,b.z,tier.w,tier.h-roomHeight,tier.d,b.color,0,finish);
       const floorRole=b.id==='arrival-house'?11:b.id==='lightkeeper'?12:kit.surface;
       const floorColor=floorRole===11?0xb5a281:floorRole===12?0x998164:0xb6aa85;
       const baseTag=oldtown?1.5:.5;
       kit.box(b.x,yy+.10,b.z,b.w,.2,b.d,floorColor,0,floorRole,baseTag);
       for(let floor=0;floor<roomHeight/3.4;floor++)for(const w of houseShell({...b,upper:floor>0}).walls){
         const wallTag=floor===0?(oldtown?(w.w===.4?(w.x>0?4:5):(w.z>0?2:3)):(w.w===.4?(w.x>0?8:9):(w.z>0?6:7))):0;
-        kit.box(b.x+w.x,yy+w.y+w.h/2+floor*3.4,b.z+w.z,w.w,w.h,w.d,b.color,0,kit.surface,wallTag);
+        kit.box(b.x+w.x,yy+w.y+w.h/2+floor*3.4,b.z+w.z,w.w,w.h,w.d,b.color,0,finish,wallTag);
       }
       kit.box(b.x,yy+roomHeight-.08,b.z,b.w-.4,.16,b.d-.4,0xb8b496,0,kit.surface,baseTag);
       // Furniture and room linings have a shorter spatial budget than the
@@ -545,7 +547,7 @@ function compileBuilding(kit,b,arrivalTreads){
       // and partitions, while distant opaque buildings hide their contents.
       kit.surface=0;kit.roomTag=oldtown?1.5:.5;kit.interior=`${Math.floor(b.x/90)},${Math.floor(b.z/90)}`;
       try{buildInterior(kit,b);}finally{kit.interior=false;kit.roomTag=0;kit.surface=1;}
-    }else kit.box(b.x,yy+tier.h/2,b.z,tier.w,tier.h,tier.d,b.color);
+    }else kit.box(b.x,yy+tier.h/2,b.z,tier.w,tier.h,tier.d,b.color,0,finish);
     // Four exposed surfaces with dimensional floor and bay rhythms.
     for(const side of [0,1,2,3]){
       const along=side<2?tier.w:tier.d,count=Math.floor(along/3.4),span=along/count;

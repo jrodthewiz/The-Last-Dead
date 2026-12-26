@@ -1,3 +1,4 @@
+import {streetMasonry} from './street-facades.js';
 import {roomLight,roomLightGLSL} from './room-light.js';
 import * as T from '../vendor/three.module.js';
 import {SPRAY_RANGE,pineProfile} from './coastal-canopy.js';
@@ -1208,8 +1209,11 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    vec4 pbrD=vec4(1.),pbrN=vec4(.5,.5,1.,1.),pbrA=vec4(1.,.8,0.,1.);
    // The outside of village shells carries lapped cedar. All cut pieces
    // in a bay use the same world-space courses, including above windows.
-   bool siding=artTag>5.5&&artCottageIn<.5&&(artTag<7.5?n.z:n.x)>.9;
-   if(siding){
+   bool streetWall=vArtRole>1.04&&vArtRole<1.48&&n.y<.4&&artInRoom<.5&&artCottageIn<.5;
+   bool siding=vArtRole<1.04&&artTag>5.5&&artCottageIn<.5&&(artTag<7.5?n.z:n.x)>.9;
+   if(streetWall){
+${streetMasonry}
+   }else if(siding){
     vec2 board=uv*vec2(.29,5.7);
     float row=floor(board.y);
     float phase=artHash(vec2(row,17.));
