@@ -217,9 +217,6 @@ export function makeRifle(camera){
   const firingGlove=rescueGlove(gun,1,m.glove,m.seam);
   const foreGlove=rescueGlove(gun,-1,m.glove,m.seam);
   const trigger=firingGlove.hand;trigger.position.set(.028,-.06,.10);trigger.rotation.set(-.45,0,.27);
-  trigger.attach(rod(gun,[.05,-.05,.095],[.059,-.034,.060],.009,'glove',.008));
-  trigger.attach(rod(gun,[.059,-.034,.060],[.025,-.043,.030],.008,'glove',.007));
-  trigger.attach(rod(gun,[.025,-.043,.030],[.007,-.048,.024],.007,'glove',.006));
   const support=foreGlove.hand;support.position.set(-.037,-.012,-.29);support.rotation.z=-1.1;
   // Sleeves connect wrists to elbows, rather than floating rectangular cuffs.
   function arm(side){
@@ -332,6 +329,8 @@ export function makeRifle(camera){
   // siblings, keeping both hands, their wrists and moving props independent.
   bakeWeaponVertexMeta(gun);
   const exclude=new Set([left.wrist,right.wrist,flash]);
-  for(const part of [gun,trigger,support,magazine,bolt,foreGlove.fingers,firingGlove.fingers])batchFieldWeapon(part,{directOnly:true,exclude});
+  for(const part of [gun,trigger,support,magazine,bolt,
+    foreGlove.fingers,firingGlove.fingers,foreGlove.index,firingGlove.index,
+    foreGlove.opposition,firingGlove.opposition])batchFieldWeapon(part,{directOnly:true,exclude});
   api.update(0,false,0,0,-1,true);return api;
 }

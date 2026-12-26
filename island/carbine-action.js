@@ -35,8 +35,8 @@ export function createCarbineAction({support,trigger,magazine,bolt,foreGlove,fir
     knob.copy(boltGrip);knob.z+=bolt.position.z;
     trigger.position.copy(firingHand).lerp(knob,charging);
     const open=4*out*(1-out)+4*back*(1-back);
-    foreGlove?.open(reachArc+returnArc);
-    firingGlove?.open(open);
+    foreGlove?.open(reachArc+returnArc,release>0?release:take);
+    firingGlove?.open(open,back>0?back:out,p<0?MathUtils.clamp(shotTravel/.04,0,1):0);
     trigger.position.x+=.055*open;
     trigger.rotation.set(-.45+.28*charging,-.39*charging,.27-.71*charging);
   };

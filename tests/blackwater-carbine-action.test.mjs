@@ -68,3 +68,22 @@ test('gloves release below the grip and return exactly on magazine and bolt cont
     assert.ok(glove.fingers.quaternion.equals(hold));
   }
 });
+
+test('thumb and index articulate from fixed knuckles and recover on interruption',()=>{
+ for(const side of [-1,1]){
+  const glove=rescueGlove(new Group(),side);
+  const {index,opposition,fingers}=glove;
+  const bind=index.quaternion.clone(),anchor=index.position.clone(),web=opposition.position.clone();
+  glove.open(.8,.2);
+  const early=index.quaternion.angleTo(bind);
+  assert.ok(early>.29&&opposition.quaternion.angleTo(bind)>.25);
+  assert.ok(opposition.quaternion.angleTo(fingers.quaternion)>.44);
+  glove.open(.8,.8);
+  assert.ok(index.quaternion.angleTo(bind)<early);
+  assert.ok(anchor.equals(index.position)&&web.equals(opposition.position));
+  glove.open(0,1);
+  assert.ok(index.quaternion.equals(bind)&&opposition.quaternion.equals(bind));
+  glove.open(0,0,1);
+  assert.equal(index.quaternion.equals(bind),side<0);
+ }
+});

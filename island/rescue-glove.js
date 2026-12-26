@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.js';
 
 // Work in the bind pose of the grip, so every joint is specified relative
-// to the stock. One hinge per set of fingers survives rigid batching.
+// to the stock. Keep the opposition and index joints through batching.
 export function rescueGlove(parent,side,leather,reinforcement){
   const hand=new T.Group(),fingers=new T.Group();
   parent.add(hand);hand.add(fingers);
@@ -9,11 +9,22 @@ export function rescueGlove(parent,side,leather,reinforcement){
   const bind=new T.Quaternion().setFromEuler(left?new T.Euler(0,0,-1.1):new T.Euler(-.45,0,.27));
   const inverse=bind.clone().invert();
   const joint=left?new T.Vector3(-.013,-.012,0):new T.Vector3(.016,-.008,0);
-  fingers.position.copy(joint).applyQuaternion(inverse);
-  fingers.quaternion.copy(inverse);
+  const index=new T.Group(),opposition=new T.Group();
+  hand.add(index,opposition);
+  const pivots=new Map();
+  function hinge(part,pivot){
+    pivots.set(part,pivot);
+    part.position.copy(pivot).applyQuaternion(inverse);
+    part.quaternion.copy(inverse);
+  }
+  hinge(fingers,joint);
+  hinge(index,left?new T.Vector3(-.024,.001,-.027):new T.Vector3(.022,.010,-.005));
   function stitch(part,geometry,mat=leather){
     if(part===hand)geometry.applyQuaternion(inverse);
-    else geometry.translate(-joint.x,-joint.y,-joint.z);
+    else{
+      const anchor=pivots.get(part);
+      geometry.translate(-anchor.x,-anchor.y,-anchor.z);
+    }
     const surface=new T.Mesh(geometry,mat);
     part.add(surface);
     return surface;
@@ -48,8 +59,9 @@ export function rescueGlove(parent,side,leather,reinforcement){
     const points=[[side*.024,.001,z],[side*.021,-.015,z],
       [side*.003,-drop,z-.002],[-side*(wrap*.66),-drop+.001,z-.003],
       [-side*wrap,-drop+.013,z-.004]];
-    piping(fingers,points,.0097-.00043*i);
-    stitch(fingers,new T.SphereGeometry(.0097-.00043*i,10,6).translate(...points[4]));
+    const hingeGroup=i===0?index:fingers;
+    piping(hingeGroup,points,.0097-.00043*i);
+    stitch(hingeGroup,new T.SphereGeometry(.0097-.00043*i,10,6).translate(...points[4]));
   }
   for(const d of [-1,1]){
     piping(hand,[[side*.024,d*.018,.032],[side*.032,d*.022,.015],
@@ -58,11 +70,33 @@ export function rescueGlove(parent,side,leather,reinforcement){
   const thumb=left?[[-.02,.014,.032],[-.023,.029,.008],[-.016,.033,-.017],[-.011,.026,-.038]]:
     [[.009,.008,.025],[-.004,.020,.016],[-.020,.017,.013],[-.029,.004,.012]];
   const tip=thumb[3];
-  piping(hand,thumb,.0118);
-  pad(tip,[.010,.011,.012]);
-  piping(hand,[thumb[0],thumb[1],thumb[2]].map(([x,y,z])=>[x+side*.011,y+.004,z]),.002,reinforcement);
-  return {hand,fingers,open(value){
+  hinge(opposition,new T.Vector3(...thumb[0]));
+  piping(opposition,thumb,.0118);
+  stitch(opposition,new T.SphereGeometry(1,14,9).scale(.010,.011,.012).translate(...tip));
+  piping(opposition,[thumb[0],thumb[1],thumb[2]].map(([x,y,z])=>[x+side*.010,y+.004,z]),.0018,reinforcement);
+  if(!left){
+    // In the closed pose the fingertip rests inside the guard. Hinge from
+    // the first knuckle so the finger can lift clear before charging.
+    const path=[[.022,.010,-.005],[.031,.026,-.040],[-.003,.017,-.070],[-.021,.012,-.076]];
+    piping(index,path,.0075,leather,13);
+    stitch(index,new T.SphereGeometry(.0075,10,7).translate(...path[3]));
+  }
+  return {hand,fingers,index,opposition,open(value,travel=.5,press=0){
+    // Open the web early, let the index find the new contact first, then
+    // close the remaining fingers. Travel always runs from zero to one.
+    const lead=value*(1.29-.58*travel);
     fingers.quaternion.copy(inverse);
     fingers.rotateZ(side*value*.71);
+    index.quaternion.copy(inverse);
+    if(left){
+      index.rotateZ(-.80*lead);
+      index.rotateX(.19*value);
+    }else{
+      index.rotateY(-.54*lead+.077*press);
+      index.rotateX(.11*lead);
+    }
+    opposition.quaternion.copy(inverse);
+    opposition.rotateZ(-side*.47*lead);
+    opposition.rotateX(.19*value);
   }};
 }
