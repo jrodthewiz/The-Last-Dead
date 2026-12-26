@@ -601,7 +601,8 @@ vEntWN = normalize(mat3(modelMatrix) * objectNormal);
       }
       shader.vertexShader='attribute float exposedSkin; varying float vSkinWeight;\n'+shader.vertexShader.replace(
         'vEntRestY = position.y;', 'vEntRestY = position.y; vSkinWeight = exposedSkin;');
-      shader.fragmentShader='varying float vSkinWeight;\n'+shader.fragmentShader;
+      shader.uniforms.uWitness={value:this.name==='Afterlife_Material_1'?1:0};
+      shader.fragmentShader='uniform float uWitness; varying float vSkinWeight;\n'+shader.fragmentShader;
     }
     // R63 character material readability: bind-pose-locked worn scuffed leather
     // boots and weathered dark charcoal-umber trousers with visible grime/fabric
@@ -700,6 +701,30 @@ ${mode==='zombie'?`
   tint*=1.-(.18+.32*bruise)*veins*fine;
   tint*=1.+(pore-.5)*.55*fine+(capillary-.5)*.25;
   outgoingLight*=mix(vec3(1.),tint,eNearFlesh);
+ }
+ #endif
+ #ifdef USE_MAP
+ // Measured on the witness's tilted bind pose, in millimetres. Keep the
+ // pale cornea within the lids and project daylight only onto the wet arc.
+ if(uWitness>.5 && eFace>.1 && skinMM<7.){
+  vec3 eyeMM=vEntRestP*1000.-vec3(46.95,1751.35,90.8);
+  float along=dot(eyeMM.xy,vec2(.858,-.514));
+  float side=sign(along);
+  vec2 lid=vec2(along-side*23.26,dot(eyeMM.xy,vec2(.514,.858)));
+  lid.y+=.012*lid.x*lid.x;
+  float rim=length(lid*vec2(.101,.20));
+  float depth=1.-smoothstep(4.,10.,abs(eyeMM.z+2.3*side));
+  float coverage=(1.-smoothstep(.69,1.14,rim))*depth*(1.-smoothstep(3.,7.,skinMM));
+  vec2 iris=lid-vec2(.41*side,-.48);
+  float radius=length(iris);
+  float limbus=smoothstep(3.,4.15,radius)*(1.-smoothstep(4.15,5.4,radius));
+  float pupil=1.-smoothstep(1.05,2.45,radius);
+  vec3 pearl=mix(vec3(.088,.102,.094),vec3(.053,.074,.076),1.-smoothstep(3.7,5.,radius));
+  pearl*=1.-.50*limbus-.79*pupil;
+  pearl*=.46+.54*smoothstep(-4.,1.,lid.y);
+  vec2 glint=iris-vec2(-1.15,1.55);
+  pearl+=vec3(.27,.31,.34)*(1.-smoothstep(.23,1.55,length(glint)));
+  outgoingLight=mix(outgoingLight,pearl*(.53+eSkyWrap*.74),coverage);
  }
  #endif
  // Thin areas carry a subdued warm return from behind the moving plane.
@@ -836,7 +861,7 @@ ${mode==='zombie'?`
   };
 
   const suffix = isPhysical ? '-stylized-entity-std-v6' : '-stylized-entity-lambert-v6';
-  material.customProgramCacheKey = () => previousKey() + suffix + (mode==='zombie'?'-skin-soft-key-pigment':mode==='vehicle'||mode==='wreck'?'-fleet':'');
+  material.customProgramCacheKey = () => previousKey() + suffix + (mode==='zombie'?'-skin-soft-key-pigment-eye':mode==='vehicle'||mode==='wreck'?'-fleet':'');
   material.needsUpdate = true;
   return material;
 }
