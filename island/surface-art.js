@@ -1595,6 +1595,24 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    float paint=max(line,max(crossing,stopLine))*street*(.32+.66*tooth)*(.94-.36*tracks);
    vec3 dye=mix(vec3(.67,.63,.52),vec3(.76,.473,.134),line);
    diffuseColor.rgb=mix(diffuseColor.rgb,dye*(.51+.51*grit),paint);
+   // Interrupted parallel parking tees. Use the same road coordinates,
+   // wear field and derivative footprint as the crossing paint.
+   float bayEdge=abs(mod(way.y-14.+3.,6.)-3.);
+   float apron=smoothstep(13.75,14.05,way.y)*(1.-smoothstep(37.94,38.,way.y));
+   float tee=(1.-smoothstep(.054-aaLine,.054+aaLine,abs(way.x-4.88)+stripeEdge))*
+             (1.-smoothstep(.56-aaEnd,.56+aaEnd,bayEdge));
+   float tick=(1.-smoothstep(.051-aaEnd,.051+aaEnd,bayEdge+stripeEdge))*
+              smoothstep(4.79,4.93,way.x)*(1.-smoothstep(5.83,6.08,way.x));
+   float shoulder=max(tee,tick)*apron*(1.-smoothstep(.08,.31,aaEnd));
+   float parkPaint=shoulder*street*tooth*(.87-.36*tracks);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.575,.551,.463)*(.55+.45*grit),parkPaint);
+   // A damp sweep of grit and tannin follows the curb, collecting before
+   // the drains. Do not carry the dark strip through the intersection.
+   float wash=smoothstep(6.59,7.53,way.x+.37*(grit1-.5)+.57*(wear-.5))*
+              smoothstep(8.32,10.,way.y)*street;
+   diffuseColor.rgb*=1.-.54*wash;
+   float drift=wash*smoothstep(.56,.84,grit2*.72+grit1*.28)*grainFade;
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.143,.052)*(.47+.71*grit3),drift);
    // Recessed drain with an iron perimeter and daylight between slats.
    vec2 grate=abs(way-vec2(7.15,13.2));
    float rim=1.-smoothstep(.96,1.03,max(grate.x/.296,grate.y/.56));

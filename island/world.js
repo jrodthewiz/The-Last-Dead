@@ -903,7 +903,7 @@ function buildLandmarks(scene,kit){
     if(p.type==='camp'){const gy=groundHeight(p.x,p.z);kit.add('cylinder',p.x,gy+.1,p.z,1.4,.2,1.4,0x686a57);for(let i=0;i<5;i++)kit.box(p.x+Math.cos(i*1.25)*.5,gy+.3,p.z+Math.sin(i*1.25)*.5,.3,.3,1.3,0x5a4a35,i);}
   }
 }
-import {fitJunction} from './junction.js';
+import {fitJunction,crossingSpan,fitCrossingSpan} from './junction.js';
 import {fitShop,fitPortCorner,shopBlade} from './shop-awnings.js';
 function streetDetails(scene,kit,data,lampSpots){
   const rng=random(843);
@@ -920,6 +920,7 @@ function streetDetails(scene,kit,data,lampSpots){
     const x=400+col*76,z=-448+row*76;
     kit.add('cylinder',x,17.4,z,.12,6.6,.12,COLORS.metal);kit.box(x+1,20.65,z,2.4,.17,.2,COLORS.metal);kit.box(x+2,20.5,z,.8,.18,.5,0xead5a2,0,6);
     fitJunction(kit,x,z,col,row);
+    fitCrossingSpan(kit,crossingSpan(data.buildings,CITY_GROUND,col,row),lampSpots);
     lampSpots.push([x+2,20.4,z,6.1]);
     if((col+row)%2===0&&hasLamp(col+1,row))sagWire(x,z,x+76,z);
     if((col+row)%2===1&&hasLamp(col,row+1))sagWire(x,z,x,z+76);
