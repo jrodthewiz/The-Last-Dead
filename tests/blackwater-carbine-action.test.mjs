@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Vector3} from '../vendor/three.module.js';
 import {rescueGlove} from '../island/rescue-glove.js';
-import {createCarbineAction,createSleevePose} from '../island/carbine-action.js';
+import {createCarbineAction,createSleevePose,createForearmResponse} from '../island/carbine-action.js';
 
 const rig=()=>{
   const parts={support:new Group(),trigger:new Group(),magazine:new Group(),bolt:new Group()};
@@ -85,5 +85,28 @@ test('thumb and index articulate from fixed knuckles and recover on interruption
   assert.ok(index.quaternion.equals(bind)&&opposition.quaternion.equals(bind));
   glove.open(0,0,1);
   assert.equal(index.quaternion.equals(bind),side<0);
+ }
+});
+
+test('forearm rotation follows the grip transfer without moving wrist seats or aim',()=>{
+ const sample=createForearmResponse();
+ const {pose,arms}=rig();
+ for(let i=0;i<=480;i++){
+  const p=i/480;
+  const r=sample(p,Math.sin(p*Math.PI),i*.08,.83,0,5,true);
+  pose(p);
+  for(const [j,{arm,hand,set,length}] of arms.entries()){
+   set(j?r.right:r.left,j?r.turnRight:r.turnLeft);
+   const wrist=new Vector3(0,-.014,.058).applyMatrix4(hand.matrix);
+   const top=new Vector3(0,length/2,0).applyQuaternion(arm.g.quaternion).add(arm.g.position);
+   assert.ok(wrist.distanceTo(top)<1e-6);
+   assert.ok(Math.abs(j?r.turnRight:r.turnLeft)<.95);
+  }
+ }
+ assert.ok(sample(.38,1,0,1,0,5,true).turnLeft<-.50);
+ assert.ok(sample(.83,1,0,1,0,5,true).turnRight>.4);
+ assert.ok(sample(-1,0,0,1,1,.075,true).turnLeft<-.10);
+ for(const x of [sample(-1,0,.6,1,1,5,true),sample(-1,0,1,1,0,.07,false)]){
+  assert.ok(Object.values(x).every(v=>v===0));
  }
 });

@@ -4,7 +4,7 @@ import {walnutStock,carveStock} from './walnut-stock.js';
 import {rolledBox} from './prop-finish.js';
 import {gaitLift,shoulderSwing} from './first-person-motion.js';
 import {weaponResponse,weaponDraw,reloadWeight} from './weapon-response.js';
-import {createCarbineAction,createSleevePose} from './carbine-action.js';
+import {createCarbineAction,createSleevePose,createForearmResponse} from './carbine-action.js';
 import {rescueGlove} from './rescue-glove.js';
 import {rescueWatch} from './rescue-watch.js';
 import {oilskinMap,oilskinShell} from './rescue-sleeve.js';
@@ -292,6 +292,7 @@ export function makeRifle(camera){
     mark.rotation.x=-.25;
   }
   const tickWatch=rescueWatch(left.g);
+  const forearms=createForearmResponse();
   const leftPose=createSleevePose(left,support,-1);
   const rightPose=createSleevePose(right,trigger,1);
   const action=createCarbineAction({support,trigger,magazine,bolt,foreGlove,firingGlove});
@@ -318,9 +319,10 @@ export function makeRifle(camera){
       root.rotation.set(kick*.062-tilt*.12,tilt*.12,-tilt*.30+firePose.roll);
       root.position.x+=swayX*(1-aim*.8)+drawPose.x;root.position.y+=swayY*(1-aim*.8)+drawPose.y;root.position.z+=drawPose.z;root.rotation.x+=drawPose.pitch;root.rotation.z+=swayX*.6+drawPose.roll+roll*.009;root.position.x+=roll*.006;
       action(p,(shotSequence===null?recoil:firePose.pulse)*.04);
-      leftPose(tilt*.039);
+      const arms=forearms(p,tilt,phase,weight,aim,shotAge,motion);
+      leftPose(arms.left,arms.turnLeft);
       tickWatch(time);
-      rightPose(tilt*.012);
+      rightPose(arms.right,arms.turnRight);
       const flareAge=shotSequence===null?(recoil>.78?0:1):shotAge;
       flash.visible=flareAge<.23;muzzleFlare.update(flareAge,shotSequence??0);
     }

@@ -42,6 +42,28 @@ export function createCarbineAction({support,trigger,magazine,bolt,foreGlove,fir
   };
 }
 
+// A little forearm rotation precedes a grip transfer. The returning
+// sleeve settles after the hand has stopped. Translations displace only
+// the elbow pole, never the wrist anchors or the sight line.
+export function createForearmResponse(){
+  const motion={left:0,right:0,turnLeft:0,turnRight:0};
+  return function sample(p,tilt,phase,weight,aim,shotAge,enabled){
+    const catchGrip=ease(p,.002,.155)-ease(p,.686,.911);
+    const charge=ease(p,.676,.782)-ease(p,.878,.997);
+    const lower=ease(p,.202,.381)-ease(p,.478,.652);
+    const seat=ease(p,.573,.655)-ease(p,.655,.742);
+    const open=ease(p,.048,.122)-ease(p,.122,.219);
+    const swing=enabled?Math.sin(.5*phase-.79)*weight*(1-aim)*(1-tilt):0;
+    const recoil=enabled&&p<0?ease(shotAge,.005,.076)-ease(shotAge,.076,.217):0;
+    const recover=enabled&&p<0?ease(shotAge,.069,.132)-ease(shotAge,.132,.286):0;
+    motion.left=.039*tilt+.044*open+.033*lower-.017*seat+.021*swing+.016*recoil;
+    motion.right=.012*tilt+.061*charge-.016*swing-.018*recover;
+    motion.turnLeft=-.38*catchGrip-.27*open-.21*lower+.13*seat+.078*swing-.125*recoil+.07*recover;
+    motion.turnRight=.44*charge+.085*tilt-.079*swing+.105*recoil-.056*recover;
+    return motion;
+  };
+}
+
 // The elbow follows an arc around the wrist. Solve in gun space before
 // presentation offsets so recoil, wall clearance and ADS move both contacts.
 export function createSleevePose(arm,hand,side){
@@ -53,7 +75,7 @@ export function createSleevePose(arm,hand,side){
   const length=bind.distanceTo(pole);
   arm.sleeve.scale.y=length-.025;
   arm.cuff.position.y=length*.5-.017;
-  return function pose(follow=0){
+  return function pose(follow=0,twist=0){
     hand.updateMatrix();
     palm.set(0,-.012,.030).applyMatrix4(hand.matrix);
     wrist.set(0,-.014,.058).applyMatrix4(hand.matrix);
@@ -64,6 +86,7 @@ export function createSleevePose(arm,hand,side){
     axis.normalize();
     arm.g.position.copy(wrist).addScaledVector(axis,-length*.5);
     arm.g.quaternion.setFromUnitVectors(up,axis);
+    arm.g.rotateY(twist);
     join.copy(wrist).addScaledVector(axis,-.018);
     arm.wrist.position.copy(join).lerp(palm,.5);
     axis.copy(palm).sub(join);
