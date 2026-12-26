@@ -16,19 +16,18 @@ export function createViewBatches(scene,tiles){
     if(!foliage&&!stone&&!trim&&shape!=='sphere')continue;
     // All remaining Kit instances are stationary. Trim and fixtures often
     // share one tile across several rooms, usually behind the viewer.
-    for(const level of shape==='pine'?['near','far']:['all']){
-      const key=shape+level;
-      if(!groups.has(key))groups.set(key,{level,tiles:[],total:0});
-      const group=groups.get(key);
-      group.tiles.push({mesh,inView:false,whole:false,selected:new Uint8Array(mesh.count)});group.total+=mesh.count;
-    }
+    // In the eye pass the cutout sprays already supply both ranges of
+    // fine needles. Preserve each full fan on its sun and mirror source.
+    if(!groups.has(shape))groups.set(shape,{tiles:[],total:0});
+    const group=groups.get(shape);
+    group.tiles.push({mesh,inView:false,whole:false,selected:new Uint8Array(mesh.count)});group.total+=mesh.count;
   }
   // Sprays have a live prefix that changes as the player moves. Only
   // combine layers sharing their actual template and material.
   for(const mesh of scene.children){
     if(!mesh.userData.sprayLayer)continue;
     const key=mesh.geometry.uuid+mesh.material.uuid;
-    if(!groups.has(key))groups.set(key,{level:'all',tiles:[],total:0,spray:true});
+    if(!groups.has(key))groups.set(key,{tiles:[],total:0,spray:true});
     const group=groups.get(key);
     group.tiles.push({mesh,inView:false,version:-1,whole:false,selected:new Uint8Array(mesh.instanceMatrix.count)});
     group.total+=mesh.instanceMatrix.count;
@@ -41,7 +40,7 @@ export function createViewBatches(scene,tiles){
       g.setAttribute(name,attr.isInstancedBufferAttribute?
         new T.InstancedBufferAttribute(new Float32Array(capacity*attr.itemSize),attr.itemSize):attr);
     }
-    if(group.level==='far')g.setDrawRange(0,source.geometry.userData.coreCount);
+    if(source.userData.kitShape==='pine'&&source.geometry.userData.coreCount)g.setDrawRange(0,source.geometry.userData.coreCount);
     const batch=group.batch=new T.InstancedMesh(g,source.material,capacity);
     batch.instanceColor=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3);
     batch.visible=false;batch.frustumCulled=false;batch.receiveShadow=true;
@@ -107,11 +106,11 @@ export function createViewBatches(scene,tiles){
     prepare(camera){
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth);
       for(const group of groups.values()){
-        const {tiles,batch,level,attributes}=group;
+        const {tiles,batch,attributes}=group;
         let dirty=group.overflow,count=0;
         for(const tile of tiles){
           const m=tile.mesh;
-          const visible=m.visible&&(level==='all'||(level==='near')===(m.geometry.drawRange.count===Infinity))&&frustum.intersectsSphere(m.boundingSphere);
+          const visible=m.visible&&frustum.intersectsSphere(m.boundingSphere);
           if(visible!==tile.inView){dirty=true;tile.inView=visible;}
           if(visible&&group.spray&&tile.version!==m.instanceMatrix.version){
             tile.version=m.instanceMatrix.version;tile.refresh=true;dirty=true;

@@ -127,6 +127,10 @@ for(const shape of ['trunk','crown','pine']){
    const rendered=scene.children.filter(m=>m.visible);
    assert.equal(rendered.length,1);
    const batch=rendered[0];
+   if(shape==='pine'){
+    assert.equal(batch.geometry.drawRange.count,12);
+    assert.equal(tile.geometry.drawRange.count,Infinity);
+   }
    assert.equal(batch.count,roles.length);
    assert.deepEqual([...batch.geometry.attributes.artRole.array.slice(0,batch.count)],roles);
    view.restore();
