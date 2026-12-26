@@ -937,16 +937,28 @@ function createSky(scene){
     float density=field*.70+ridge*.30;
     float coverage=smoothstep(.30,.70,density)*smoothstep(.00,.16,d.y);
     float thickness=smoothstep(.42,.90,density)*coverage;
-    float lit=clamp(.37+(fbm5(pw+sun.xz*.16)-field)*1.62+d.y*.20-thickness*.08,0.,1.);
+    // Look sunward through the same storm field. An opening lights the
+    // near edge of a cloud, while a denser neighbour shades the underside.
+    float upSun=fbm5(pw+sun.xz*.16);
+    float slope=field-upSun;
+    float lit=clamp(.38+slope*1.52+d.y*.20-thickness*.28,0.,1.);
     vec3 cloud=mix(cloudShade,cloudLight,lit);
-    cloud+=vec3(.075,.066,.045)*pow(s,8.)*(1.-lit*.45);
-    float rim=coverage*(1.-smoothstep(.50,.78,density))*pow(s,3.);
-    cloud+=vec3(.035,.033,.025)*rim;
+    float thin=1.-smoothstep(.43,.76,density);
+    float scatter=s*s;scatter*=scatter;scatter*=scatter;
+    float rim=thin*smoothstep(-.025,.135,slope+.08*(ridge-field));
+    cloud+=vec3(.38,.35,.31)*rim*(.24+1.5*scatter);
+    cloud+=vec3(.156,.138,.115)*scatter*thin;
     float shelfY=smoothstep(.00,.14,d.y)*(1.-smoothstep(.20,.46,d.y));
     float shelf=shelfY*smoothstep(.40,.74,fbm5(d.xz/max(.30,d.y+.38)*1.72+vec2(-time*.00055,time*.00035))*.76+field*.24);
     c=mix(c,cloud,coverage*.90);
-    c=mix(c,mix(cloudShade*.86,cloudLight,.50),shelf*.50);
-    c=mix(c,vec3(.92,.91,.86),smoothstep(.9991,.9996,dot(d,sun))*(1.-coverage*.88));
+    c=mix(c,mix(cloudShade*.81,cloudLight,.28+.34*lit),shelf*.63);
+    // Preserve the HDR headroom of the solar disc. Let the same cloud
+    // thickness attenuate the tight forward lobe and its broader halo.
+    float transmission=1.-coverage*(.56+.43*(1.-thin));
+    float aureole=scatter*scatter;
+    aureole*=aureole;
+    c+=vec3(.55,.46,.33)*transmission*aureole*(.24+1.65*aureole*aureole);
+    c+=vec3(3.6,3.35,2.93)*smoothstep(.99983,.99994,s)*transmission;
     // Cool rain curtains against a broken amber horizon. Keep them broad and
     // translucent so they read as distant precipitation rather than stripes.
     float curtain=smoothstep(.42,.78,ridge)*(1.-smoothstep(.02,.38,d.y));
@@ -961,7 +973,9 @@ function createSky(scene){
     float sheet=fbm5(vec2(d.x+d.z,d.y*3.6)*4.+vec2(time*.0017,0.));
     c=mix(c,vec3(.48,.61,.72),gap*(.65+.60*sheet));
     c*=1.-.34*smoothstep(.12,.47,d.y)*smoothstep(.21,.63,ridge);
-    c+=vec3(.048,.052,.059)*slit*smoothstep(.4,.63,sheet);
+    float curtainLight=smoothstep(.38,.66,sheet-.18*ridge+.10*(1.-shelf));
+    c+=vec3(.134,.141,.15)*slit*curtainLight*(1.-.82*coverage);
+    c*=1.-.24*curtain*smoothstep(.035,.265,d.y);
     gl_FragColor=vec4(c,1.);
    }`});
   const sky=new T.Mesh(new T.SphereGeometry(4200,24,12),material);sky.frustumCulled=false;sky.renderOrder=10;scene.add(sky);return {sky,uniforms};
