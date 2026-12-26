@@ -1,5 +1,27 @@
 import * as T from '../vendor/three.module.js';
 
+// Combine the two storm glow radii before they reach the GPU. The original
+// kernels used texel steps of one and two. One linear sample between adjacent
+// texels reproduces both weights, and symmetry handles the opposite side.
+export function bloomTaps(){
+ const impulse=new Float64Array(37);
+ let sum=0;
+ for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++){
+   const weight=Math.exp(-(i*i+j*j)/14);
+   impulse[18+i+2*j]+=weight;sum+=weight;
+ }
+ const taps=[[0,impulse[18]/sum]];
+ for(let i=1;i<18;i+=2){
+   const a=impulse[18+i],b=impulse[19+i];
+   taps.push([i+b/(a+b),(a+b)/sum]);
+ }
+ return taps;
+}
+const bloomKernel=bloomTaps().map(([x,k])=>x===0?
+ 'vec3 c=texture2D(picture,vUv).rgb*'+k.toFixed(10)+';':
+ 'c+=(texture2D(picture,vUv+dir*'+x.toFixed(8)+').rgb+texture2D(picture,vUv-dir*'+x.toFixed(8)+').rgb)*'+k.toFixed(10)+';'
+).join('\n');
+
 // Crisp low-poly geometry with a restrained film finish. The scene stays HDR
 // until this one output pass; the HUD is never blurred or colour-graded.
 export function createPresentation(renderer){
@@ -15,10 +37,14 @@ export function createPresentation(renderer){
  const passQuad=new T.Mesh(new T.PlaneGeometry(2,2),null);passScene.add(passQuad);
  const brightMat=new T.ShaderMaterial({uniforms:{picture:{value:null},dir:{value:new T.Vector2()},threshold:{value:1.18},knee:{value:.30}},depthTest:false,depthWrite:false,
   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader:`uniform sampler2D picture;uniform float threshold;uniform float knee;varying vec2 vUv;void main(){vec3 c=texture2D(picture,vUv).rgb;if(any(isnan(c))||any(isinf(c)))c=vec3(0.);c=clamp(c,vec3(0.),vec3(48.));float l=dot(c,vec3(.2126,.7152,.0722));gl_FragColor=vec4(c*smoothstep(threshold-knee,threshold+knee,l),1.);}`});
+  fragmentShader:`uniform sampler2D picture;uniform float threshold;uniform float knee;varying vec2 vUv;void main(){vec3 c=texture2D(picture,vUv).rgb;if(any(isnan(c))||any(isinf(c)))c=vec3(0.);c=clamp(c,vec3(0.),vec3(32.));float l=dot(c,vec3(.2126,.7152,.0722));gl_FragColor=vec4(c*smoothstep(threshold-knee,threshold+knee,l),1.);}`});
  const blurMat=new T.ShaderMaterial({uniforms:{picture:{value:null},dir:{value:new T.Vector2()}},depthTest:false,depthWrite:false,
   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader:`uniform sampler2D picture;uniform vec2 dir;varying vec2 vUv;void main(){vec3 c=vec3(0.);float w=0.;for(int i=-6;i<=6;i++){float k=exp(-float(i*i)/14.);vec3 s=texture2D(picture,vUv+dir*float(i)).rgb;if(any(isnan(s))||any(isinf(s)))s=vec3(0.);c+=clamp(s,vec3(0.),vec3(32.))*k;w+=k;}gl_FragColor=vec4(c/max(w,.001),1.);}`});
+  fragmentShader:`uniform sampler2D picture;uniform vec2 dir;varying vec2 vUv;
+   void main(){
+    ${bloomKernel}
+    gl_FragColor=vec4(c,1.);
+   }`});
  const uniforms={picture:{value:target.texture},texel:{value:new T.Vector2(1,1)},strength:{value:0},glow:{value:0},finish:{value:1},horizonY:{value:.5},reflEnable:{value:1},wetRefl:{value:1},bloomTex:{value:bloomA.texture},bloomStrength:{value:.22},raw:{value:0},sat:{value:1.025},contrast:{value:1.045},warm:{value:.28},lift:{value:.78}};
  const material=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,
   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -73,7 +99,18 @@ export function createPresentation(renderer){
   render(world,view){renderer.info.reset();if(!this.enabled){renderer.setRenderTarget(null);renderer.render(world,view);return;}
    renderer.setRenderTarget(target);renderer.render(world,view);
    const pictureTexture=target.texture;uniforms.picture.value=pictureTexture;
-   const bw=Math.max(1,bloomA.width),bh=Math.max(1,bloomA.height);passQuad.material=brightMat;brightMat.uniforms.picture.value=pictureTexture;renderer.setRenderTarget(bloomA);renderer.render(passScene,passCamera);passQuad.material=blurMat;for(let i=0;i<2;i++){blurMat.uniforms.picture.value=bloomA.texture;blurMat.uniforms.dir.value.set((1+i)/bw,0);renderer.setRenderTarget(bloomB);renderer.render(passScene,passCamera);blurMat.uniforms.picture.value=bloomB.texture;blurMat.uniforms.dir.value.set(0,(1+i)/bh);renderer.setRenderTarget(bloomA);renderer.render(passScene,passCamera);}renderer.setRenderTarget(null);renderer.render(scene,camera);
+   const bw=bloomA.width,bh=bloomA.height;
+   passQuad.material=brightMat;
+   brightMat.uniforms.picture.value=pictureTexture;
+   renderer.setRenderTarget(bloomA);renderer.render(passScene,passCamera);
+   passQuad.material=blurMat;
+   blurMat.uniforms.picture.value=bloomA.texture;
+   blurMat.uniforms.dir.value.set(1/bw,0);
+   renderer.setRenderTarget(bloomB);renderer.render(passScene,passCamera);
+   blurMat.uniforms.picture.value=bloomB.texture;
+   blurMat.uniforms.dir.value.set(0,1/bh);
+   renderer.setRenderTarget(bloomA);renderer.render(passScene,passCamera);
+   renderer.setRenderTarget(null);renderer.render(scene,camera);
   }
  };
 }

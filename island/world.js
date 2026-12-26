@@ -1,6 +1,6 @@
 import {createCoastalRain} from './coastal-rain.js';
 import {storm,stormLight} from './storm-sky.js';
-import {createRoomLight,roomLight} from './room-light.js';
+import {createRoomLight} from './room-light.js';
 import {horizonGeometry} from './sun-casters.js';
 import {ferryPier} from './ferry-pier.js';
 import {berthFerry,EAST_FERRY_X,hullDistanceGLSL} from './ferry-shell.js';
