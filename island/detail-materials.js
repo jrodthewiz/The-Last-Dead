@@ -980,7 +980,8 @@ if(uOralPart>.5){
       shader.vertexShader='attribute vec4 vehicleSurface;varying float vFinish;\n'+shader.vertexShader
         .replace('vEntRestY = position.y;','vEntRestY = vehicleSurface.y/8192.; vFinish=vehicleSurface.w;')
         .replace('vEntRestP = position;','vEntRestP = vehicleSurface.xyz/8192.;');
-      shader.fragmentShader='varying float vFinish;\n'+shader.fragmentShader;
+      shader.uniforms.uWheelTurn=this.userData.wheelTurn||{value:0};
+      shader.fragmentShader='uniform float uWheelTurn;varying float vFinish;\n'+shader.fragmentShader;
       if(isPhysical){
         shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
           #include <roughnessmap_fragment>
@@ -1067,7 +1068,7 @@ if(uOralPart>.5){
           float nearWheel=1.-smoothstep(.012,.044,footprint);
           float ring=1.-smoothstep(.003,.007+footprint,abs(d-.214));
           float lip=1.-smoothstep(.002,.004+footprint,abs(d-.237));
-          float angle=atan(hub.x,hub.y+.00001);
+          float angle=atan(hub.x,hub.y+.00001)+uWheelTurn;
           float hole=length(vec2((d-.157)*.77,sin(angle*6.)*.08));
           float vent=(1.-smoothstep(.014,.018+footprint,hole))*nearWheel;
           float bolt=length(vec2(d-.068,sin(angle*2.5)*.025));

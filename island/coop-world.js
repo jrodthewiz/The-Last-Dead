@@ -1,3 +1,4 @@
+import {presentVehicle} from './coastal-vehicle.js';
 import * as T from '../vendor/three.module.js';
 import {ExpeditionConnection} from './coop-client.js';
 import {createCoopUI} from './coop-ui.js';
@@ -74,10 +75,10 @@ export function createCoopWorld({scene,gltf,actors,rifle,armory,getState,getGrid
     if(event.kind==='grab'&&remotePose){const e=enemyMap.get(event.enemy),candidate=crimsonCandidate({...remotePose,stamina:100},actors.enemies,getGrid()),accepted=!!e&&candidate===e&&!e.finisherHeld;grabDecision={id:event.id,accepted};if(accepted){releaseGrab();e.finisherHeld=true;e.attackTimer=0;e.root.rotation.y=Math.atan2(remotePose.x-e.x,remotePose.z-e.z);remoteGrab={enemy:e,expires:performance.now()+2500};}}
     if(event.kind==='release'&&remoteGrab?.enemy.id===event.enemy)releaseGrab();
     if(event.kind==='vehicle-claim'&&remotePose){const index=event.index,car=actors.vehicles[index],allowed=Number.isInteger(index)&&!!car&&getVehicle()!==index&&(vehicleOwner<0||vehicleOwner===index)&&Math.hypot(remotePose.x-car.x,remotePose.z-car.z)<6;vehicleGrant={id:event.id,index,allowed,at:performance.now()};if(allowed)vehicleOwner=index;}
-    if(event.kind==='vehicle-release'&&event.index===vehicleOwner){const car=actors.vehicles[vehicleOwner],v=event.pose;if(v&&[v.x,v.z,v.angle].every(Number.isFinite)&&Math.hypot(v.x-car.x,v.z-car.z)<15){Object.assign(car,v);car.root.position.set(car.x,getGrid().floorAt(car.x,car.z)+.1,car.z);car.root.rotation.y=car.angle+Math.PI;}vehicleOwner=-1;}
+    if(event.kind==='vehicle-release'&&event.index===vehicleOwner){const car=actors.vehicles[vehicleOwner],v=event.pose;if(v&&[v.x,v.z,v.angle].every(Number.isFinite)&&Math.hypot(v.x-car.x,v.z-car.z)<15){Object.assign(car,v);presentVehicle(car,getGrid().floorAt(car.x,car.z)+.01);}vehicleOwner=-1;}
     if(event.kind==='progress'&&event.value&&remotePose){const v=event.value,s=getState();if(v.fuse)s.fuse=true;if(v.generatorReady)s.generatorReady=true;s.relays=union(s.relays,(v.relays||[]).filter(id=>['lighthouse','ridge','hospital'].includes(id)));if(v.won&&allRelaysRestored(s))s.won=true;}
    }
-   const v=net.vehicle;if(v&&v.index===vehicleOwner&&Number.isInteger(v.index)&&v.index>=0&&v.index<actors.vehicles.length&&Number.isFinite(v.x)&&Number.isFinite(v.z)&&Number.isFinite(v.angle)&&Math.abs(v.x)<1400&&Math.abs(v.z)<900&&v.seq>=vehicleAck){vehicleAck=v.seq;const car=actors.vehicles[v.index];Object.assign(car,{x:v.x,z:v.z,angle:v.angle});car.root.position.set(car.x,getGrid().floorAt(car.x,car.z)+.1,car.z);car.root.rotation.y=car.angle+Math.PI;}
+   const v=net.vehicle;if(v&&v.index===vehicleOwner&&Number.isInteger(v.index)&&v.index>=0&&v.index<actors.vehicles.length&&Number.isFinite(v.x)&&Number.isFinite(v.z)&&Number.isFinite(v.angle)&&Math.abs(v.x)<1400&&Math.abs(v.z)<900&&v.seq>=vehicleAck){vehicleAck=v.seq;const car=actors.vehicles[v.index];Object.assign(car,{x:v.x,z:v.z,angle:v.angle});presentVehicle(car,getGrid().floorAt(car.x,car.z)+.01);}
   }else{
    if(Number.isSafeInteger(net.ack))events=events.filter(e=>e.id>net.ack);
    if(net.vehicleGrant&&vehicleRequest===net.vehicleGrant.id){const decision=net.vehicleGrant;vehicleRequest=null;if(decision.allowed)enterVehicle(decision.index);else notify('Your partner is already using that truck.');}
@@ -123,7 +124,7 @@ export function createCoopWorld({scene,gltf,actors,rifle,armory,getState,getGrid
     targets.set(e.id,row);e.remoteHeld=!!row[8];
     if(!e.finisherHeld){e.health=row[5];e.alive=e.health>0;e.crimsonWindow=row[7];setEnemyAction(e,state);}
    }
-   for(const [i,row]of(net.vehicles||[]).entries()){if(i===remoteVehicle||i===lastDriven?.index||!actors.vehicles[i]||!row.every(Number.isFinite))continue;const car=actors.vehicles[i];Object.assign(car,{x:row[0],z:row[1],angle:row[2]});car.root.position.set(car.x,getGrid().floorAt(car.x,car.z)+.1,car.z);car.root.rotation.y=car.angle+Math.PI;}
+   for(const [i,row]of(net.vehicles||[]).entries()){if(i===remoteVehicle||i===lastDriven?.index||!actors.vehicles[i]||!row.every(Number.isFinite))continue;const car=actors.vehicles[i];Object.assign(car,{x:row[0],z:row[1],angle:row[2]});presentVehicle(car,getGrid().floorAt(car.x,car.z)+.01);}
   }
  }
  function event(kind,value,urgent=false){if(!connection.playing||connection.role!=='guest')return null;if(events.length>=64){notify('Radio busy. Wait for contact before acting again.');return null;}const id=++eventId;events.push({id,kind,...value});if(urgent)connection.flush();return id;}

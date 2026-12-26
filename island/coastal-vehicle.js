@@ -197,3 +197,21 @@ export function coastalVehicle(pickup){
  body.name=pickup?'Harbour pickup':'Coastal sedan';scene.add(body);
  return {scene};
 }
+
+// Simulation yaw is clockwise from north (-Z). The model faces +Z,
+// so increasing yaw must subtract from the Three.js rotation. Apply
+// pitch and roll in the local chassis frame after the heading is set.
+export function presentVehicle(v,y,pitch=0,roll=0,reset=false){
+ const {root,x,z,angle,wheelTurn}=v;
+ if(wheelTurn){
+  const dx=x-root.position.x,dz=z-root.position.z;
+  const distance=dx*Math.sin(angle)-dz*Math.cos(angle);
+  // The wheel face is a surface detail on an axially symmetric mesh.
+  // Use signed displacement, including partial steps into a wall.
+  if(reset)wheelTurn.value=0;
+  else if(dx*dx+dz*dz<25)wheelTurn.value=(wheelTurn.value+distance/v.wheelRadius)%(2*Math.PI);
+ }
+ root.position.set(x,y,z);
+ root.rotation.set(pitch,Math.PI-angle,roll,'YXZ');
+ v.updateContact();
+}

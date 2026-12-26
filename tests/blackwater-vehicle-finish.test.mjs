@@ -72,3 +72,21 @@ test('turned rims stay inside the shoulder and all four tread bands touch the gr
   assert.ok(g.attributes.position.count<4600);
  }
 });
+
+import {presentVehicle} from '../island/coastal-vehicle.js';
+test('pickup nose follows travel on every compass heading, wheels turn with distance and reverse',()=>{
+ let contacts=0;
+ const car={x:0,z:0,root:new T.Group(),wheelTurn:{value:0},wheelRadius:.4,updateContact(){contacts++;}};
+ for(let i=0;i<16;i++){
+  const a=car.angle=i*Math.PI/8,dx=Math.sin(a),dz=-Math.cos(a);
+  presentVehicle(car,14,0,0,true);
+  const p=new T.Vector3(0,0,1).applyQuaternion(car.root.quaternion);
+  assert.ok(p.distanceTo(new T.Vector3(dx,0,dz))<1e-6);
+  for(const d of [1,0,-1]){
+   car.x+=d*dx;car.z+=d*dz;presentVehicle(car,14,-.1,.05);
+   assert.ok(Math.abs(car.wheelTurn.value-(d<0?0:2.5))<1e-6);
+   assert.ok(p.set(0,0,1).applyQuaternion(car.root.quaternion).y>0);
+  }
+ }
+ assert.equal(contacts,64);
+});

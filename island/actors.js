@@ -364,10 +364,12 @@ export async function loadActors(scene,data,onProgress){
   function vehicle(template,x,z,angle,drive=false){
     const model=template.scene.clone(true),box=new T.Box3().setFromObject(model),s=4.8/Math.max(box.max.x-box.min.x,box.max.z-box.min.z);model.scale.setScalar(s);model.position.set(-(box.max.x+box.min.x)*s/2,-box.min.y*s,-(box.max.z+box.min.z)*s/2);
     stylizeModel(model,{entity:'vehicle'});const root=new T.Group();root.add(model);
-    root.position.set(x,carFloor(x,z)+.01,z);root.rotation.y=angle+Math.PI;
+    root.position.set(x,carFloor(x,z)+.01,z);root.rotation.set(0,drive?Math.PI-angle:Math.PI+angle,0,'YXZ');
     const updateContact=mountVehicleContact(root,carFloor);
     scene.add(root);if(!drive)freezeLocalTransforms(root);
-    return {root,x,z,angle,speed:0,drive,home:{x,z,angle},updateContact};
+    const wheelTurn=drive?{value:0}:null;
+    if(drive)model.traverse(o=>{if(o.isMesh)o.material.userData.wheelTurn=wheelTurn;});
+    return {root,x,z,angle,speed:0,drive,home:{x,z,angle},updateContact,wheelTurn,wheelRadius:.402*s};
   }
   const vehicles=[vehicle(truck,-690,260,1.76,true),vehicle(truck,752,76,Math.PI/2,true)];
   const parked=createParkedVehicleBatches(scene,sedan,[...data.wrecks.map(w=>({...w,wreck:true})),...data.parkedCars],carFloor);
