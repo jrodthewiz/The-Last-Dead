@@ -722,7 +722,24 @@ ${mode==='zombie'?`
   vec3 tint=mix(vec3(1.05,.985,.91),vec3(.68,.47,.58),bruise);
   tint*=1.-(.18+.32*bruise)*veins*fine;
   tint*=1.+(pore-.5)*.55*fine+(capillary-.5)*.25;
+  // Broad pigmented return under a neutral film. A wet temple catches
+  // the sky, while the cheek turns through a warmer band into shadow.
+  // Keep the lobe on the posed normal and break up the film in rest space.
+  float ndv=clamp(dot(eWN,eVW),0.,1.);
+  vec3 specDir=reflect(-eVW,eWN);
+  float shine=smoothstep(.23,.76,.54*flush+.28*pore+.18*capillary);
+  float key=saturate(dot(specDir,vec3(-.518,.738,.432)));
+  float slick=smoothstep(.27,.57,specDir.y)*(1.-smoothstep(.57,.88,specDir.y));
+  float highlight=pow(key,18.)*(.56+1.31*shine)+.53*slick;
+  float fres=.12+.38*(1.-ndv)*(1.-ndv);
+  float tissueDepth=smoothstep(.19,.62,eSkyWrap)*(1.-smoothstep(.62,.96,eSkyWrap));
+  vec3 scattered=vec3(1.,.835,.77)*(.67+.39*eSkyWrap);
+  vec3 turn=mix(vec3(.72,.782,.79),vec3(1.12,1.085,1.02),smoothstep(.21,.87,eSkyWrap));
+  tint*=turn*mix(vec3(1.),scattered,tissueDepth*.38);
   outgoingLight*=mix(vec3(1.),tint,eNearFlesh);
+  vec3 thinLight=vec3(.049,.021,.012)*tissueDepth*(.23+.77*flush);
+  vec3 clear=vec3(.54,.675,.76)*fres*highlight*(.19+.68*shine);
+  outgoingLight+=eNearFlesh*(clear+thinLight);
  }
  #endif
  #ifdef USE_MAP
