@@ -101,3 +101,31 @@ test('spray batches follow the live prefix and refresh without moving the camera
   view.prepare(camera);assert.equal(batch.instanceMatrix.array[28],2);view.restore();
   assert.ok(layers.every(m=>m.visible));
 });
+
+test('spray culling refreshes the active prefix when it changes sides or grows',()=>{
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.1,60);
+ const layer=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial(),5);
+ layer.userData.sprayLayer=true;
+ scene.add(layer);
+ const view=createViewBatches(scene,[]),batch=scene.children.at(-1);
+ camera.updateMatrixWorld();
+ for(const positions of [[12,-9],[-12,9,-17],[-12,-9],[-14,9,13,-17],[12,-8]]){
+  layer.count=positions.length;
+  positions.forEach((z,i)=>{
+    layer.setMatrixAt(i,new T.Matrix4().makeTranslation(0,0,z));
+    layer.setColorAt(i,new T.Color(i/8,.25,.5));
+  });
+  layer.instanceMatrix.needsUpdate=true;
+  layer.computeBoundingSphere();
+  view.prepare(camera);
+  assert.equal(batch.count,positions.filter(z=>z<0).length);
+  let k=0;
+  positions.forEach((z,i)=>{
+   if(z>=0)return;
+   assert.equal(batch.instanceMatrix.array[16*k+14],z);
+   assert.equal(batch.instanceColor.getX(k++),i/8);
+  });
+  view.restore();
+  assert.ok(layer.visible);
+ }
+});

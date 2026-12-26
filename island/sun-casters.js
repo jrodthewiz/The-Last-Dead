@@ -26,9 +26,9 @@ export function createViewBatches(scene,tiles){
   for(const mesh of scene.children){
     if(!mesh.userData.sprayLayer)continue;
     const key=mesh.geometry.uuid+mesh.material.uuid;
-    if(!groups.has(key))groups.set(key,{level:'all',tiles:[],total:0,spray:true});
+    if(!groups.has(key))groups.set(key,{level:'all',tiles:[],total:0,spray:true,individual:true});
     const group=groups.get(key);
-    group.tiles.push({mesh,inView:false,version:-1});
+    group.tiles.push({mesh,inView:false,version:-1,whole:false,selected:new Uint8Array(mesh.instanceMatrix.count)});
     group.total+=mesh.instanceMatrix.count;
   }
   for(const group of groups.values()){
@@ -62,13 +62,18 @@ export function createViewBatches(scene,tiles){
   function selectInstances(tile){
     const {mesh,selected}=tile;
     let changed=false;
-    // These Kit transforms are immutable. Only allocate bounds for
-    // tiles crossing the boundary of the view.
-    if(!tile.bounds){
-      tile.bounds=new Float64Array(mesh.count*4);
+    // Only tiles crossing a frustum plane need individual bounds. Static
+    // Kit transforms keep them for life. Refresh spray bounds in place
+    // when the live prefix changes, even while the whole tile is in view.
+    if(!tile.bounds||tile.refresh){
+      tile.bounds??=new Float64Array(mesh.instanceMatrix.count*4);
+      tile.refresh=false;
       for(let i=0;i<mesh.count;i++){
         mesh.getMatrixAt(i,matrix);
-        sphere.copy(mesh.geometry.boundingSphere).applyMatrix4(matrix);
+        sphere.copy(mesh.geometry.boundingSphere);
+        // Match the local-space wind envelope used by leafLayers.update.
+        if(mesh.userData.sprayLayer)sphere.radius+=1.6;
+        sphere.applyMatrix4(matrix);
         sphere.center.toArray(tile.bounds,i*4);
         tile.bounds[i*4+3]=sphere.radius+2; // cover wind and blade bend on shared batches
       }
@@ -88,8 +93,10 @@ export function createViewBatches(scene,tiles){
       mesh.getMatrixAt(i,matrix);
       batch.setMatrixAt(at,matrix);
       batch.instanceColor.copyAt(at,mesh.instanceColor,i);
-      dst.artRole.copyAt(at,src.artRole,i);
-      dst.artMeta.copyAt(at,src.artMeta,i);
+      if(!mesh.userData.sprayLayer){
+        dst.artRole.copyAt(at,src.artRole,i);
+        dst.artMeta.copyAt(at,src.artMeta,i);
+      }
       at++;
     }
     return at;
@@ -105,7 +112,7 @@ export function createViewBatches(scene,tiles){
           const visible=m.visible&&(level==='all'||(level==='near')===(m.geometry.drawRange.count===Infinity))&&frustum.intersectsSphere(m.boundingSphere);
           if(visible!==tile.inView){dirty=true;tile.inView=visible;}
           if(visible&&group.spray&&tile.version!==m.instanceMatrix.version){
-            tile.version=m.instanceMatrix.version;dirty=true;
+            tile.version=m.instanceMatrix.version;tile.refresh=true;dirty=true;
           }
           if(visible&&group.individual){
             const whole=entirelyInside(m.boundingSphere);
