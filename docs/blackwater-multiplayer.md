@@ -62,6 +62,9 @@ HTML/API modules from the canonical root sources. It builds in the dedicated
 `dist/sites-stage` subfolder, removes hosting exclusions there, then moves the
 prepared tree into `public`. Across filesystems it copies the tree and removes
 the stage after a successful copy. The local game's main dist stays intact.
+CI passes `--build-portable` to build once in `dist`. It copies the runtime
+into `public` with the hosting exclusions applied only to the copy. The
+portable artifact and the generated site modules share one source revision.
 The Sites wrapper is a Vinext Worker with an ASSETS binding and D1 `DB`.
 Install/build and publication use the Sites plugin's official helpers.
 On Windows, put Git's `bin` directory ahead of System32 when invoking the
