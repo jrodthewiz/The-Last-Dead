@@ -5,6 +5,7 @@ import {rolledBox} from './prop-finish.js';
 import {gaitLift,shoulderSwing} from './first-person-motion.js';
 import {weaponResponse,weaponDraw,reloadWeight} from './weapon-response.js';
 import {createCarbineAction,createSleevePose} from './carbine-action.js';
+import {oilskinMap,oilskinShell} from './rescue-sleeve.js';
 import {createLookSway} from './look-sway.js';
 import {consoleMaterial} from './retro-materials.js';
 import {paintWeaponHero,paintViewmodelWeathering,bakeWeaponVertexMeta} from './detail-materials.js';
@@ -24,45 +25,9 @@ export function makeRifle(camera){
     for(let i=0;i<18;i++){ctx.strokeStyle='rgba(244,243,221,.12)';ctx.beginPath();const y=(i*13)%32;ctx.moveTo(0,y);ctx.lineTo(16,y+Math.sin(i)*2);ctx.lineTo(32,y+Math.cos(i)*2);ctx.stroke();}
     const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;m.steel.map=map;consoleMaterial(m.steel,{textureSize:32});
   }
-  // The oilskin's stitched panels and rescue chevrons follow the sleeve UVs.
-  const oilskin=document.createElement('canvas');
-  oilskin.width=oilskin.height=256;
-  const cloth=oilskin.getContext('2d');
-  cloth.fillStyle='#b4b9b5';cloth.fillRect(0,0,256,256);
-  for(let x=0;x<256;x+=64){
-    cloth.fillStyle='#6a7774';cloth.fillRect(x,0,6,256);
-    cloth.fillStyle='#ece0ba';
-    for(let y=0;y<256;y+=7)cloth.fillRect(x+1,y,2,4);
-    cloth.fillStyle='#697a79';cloth.fillRect(x+10,120,50,51);
-    for(const y of [129,142]){
-      cloth.beginPath();cloth.moveTo(x+16,y+10);cloth.lineTo(x+35,y);cloth.lineTo(x+54,y+10);
-      cloth.lineWidth=6;cloth.strokeStyle='#fff1c2';cloth.stroke();
-    }
-  }
-  for(let i=0;i<256;i++){
-    cloth.fillStyle='rgba(24,36,43,.14)';
-    cloth.fillRect(i*19%256,i*i*13%251,1+i%8,1);
-  }
-  // Broken salt lines gather just inside the stitched panel. The weave
-  // and chalking live on the sleeve map, so they travel with the wrist.
-  for(let row=0;row<256;row++){
-    cloth.fillStyle=row%2?'rgba(39,45,46,.08)':'rgba(240,228,199,.058)';
-    cloth.fillRect(0,row,256,1);
-    for(let col=0;col<256;col+=64){
-      const grain=(row*13+col*7)%29;
-      cloth.fillStyle='rgba(37,44,39,.28)';
-      cloth.fillRect(col+6,row,2+grain*.18,1);
-      if(grain>12){
-        cloth.fillStyle='rgba(221,210,177,.21)';
-        cloth.fillRect(col+9+grain*.1,row,grain*.25,1);
-      }
-    }
-  }
-  m.cloth.map=new T.CanvasTexture(oilskin);m.cloth.map.colorSpace=T.SRGBColorSpace;
-  consoleMaterial(m.cloth,{textureSize:256});
-  m.cloth.map.magFilter=T.LinearFilter;
-  m.cloth.map.anisotropy=4;
-  m.wood.color.setHex(0x9f917e);m.cloth.color.setHex(0x77939c);m.glove.color.setHex(0x60503a);
+  m.cloth.map=oilskinMap();
+  m.cloth.vertexColors=true;
+  m.wood.color.setHex(0x9f917e);m.cloth.color.setHex(0xb4bebe);m.glove.color.setHex(0x60503a);
   // Worn blue enamel with pale salt scratches, painted into the shared map.
   const enamel=m.steel.map.image.getContext('2d');
   for(let i=0;i<44;i++){
@@ -238,9 +203,11 @@ export function makeRifle(camera){
   trigger.attach(rod(gun,[.025,-.043,.030],[.007,-.048,.024],.007,'glove',.006));
   const support=hand(gun,-1);support.position.set(-.037,-.012,-.29);support.rotation.z=-1.1;
   // Sleeves connect wrists to elbows, rather than floating rectangular cuffs.
-  function arm(){const g=new T.Group();gun.add(g);const rings=[[-.89,.074],[-.73,.079],[-.62,.068],[-.56,.071],[-.5,.059],[-.39,.066],[-.23,.063],[-.16,.059],[-.12,.056],[-.095,.062],[-.061,.055],[-.032,.057],[.016,.054],[.046,.059],[.077,.054],[.12,.052],[.17,.052],[.198,.051],[.223,.054],[.255,.047],[.29,.049],[.334,.044],[.358,.047],[.39,.041],[.44,.044],[.5,.037]].map(([y,r])=>new T.Vector2(r,y));const sleeve=mesh(g,new T.LatheGeometry(rings,28),'cloth');sleeve.scale.z=.90;
+  function arm(side){
+    const g=new T.Group();gun.add(g);
+    const sleeve=mesh(g,oilskinShell(side),'cloth');
     const cuff=mesh(g,new T.LatheGeometry([new T.Vector2(.039,-.019),new T.Vector2(.042,-.012),new T.Vector2(.039,.006),new T.Vector2(.034,.013)],24),'seam');const wrist=mesh(g,new T.CapsuleGeometry(.027,.012,5,18),'glove');gun.add(wrist);return {g,sleeve,cuff,wrist};}
-  const right=arm(),left=arm();
+  const right=arm(1),left=arm(-1);
   // Tarred canvas, a reflective rescue stripe and a gathered wrist.
   // Attach to the sleeve so folds stretch with each authored hand pose.
   m.tape=material(0x9a4d30);
@@ -250,24 +217,11 @@ export function makeRifle(camera){
       const g=new T.LatheGeometry(profile.map(([h,r])=>new T.Vector2(radius+r,y+h*width)),28);
       mesh(sleeve,g,kind);
     };
-    band(.15,.117,.061,'seam');
-    band(.15,.072,.062,'tape');
-    band(.15,.022,.063,'trim');
-    band(.32,.051,.052,'seam');
-    const {position:p,uv}=sleeve.geometry.attributes;
-    // LatheGeometry advances V per ring. Map by sleeve length instead,
-    // so extra fold rings cannot stretch the seams or stack the insignia.
-    for(let i=0;i<p.count;i++){
-      const y=p.getY(i),a=Math.atan2(p.getX(i),p.getZ(i));
-      uv.setY(i,(y+.62)/1.12);
-      // Bias-cut folds cinch at the bands and ease towards the elbow.
-      const ridge=Math.sin(3*a+19*y)+.57*Math.cos(5*a-9*y);
-      const loose=1.-T.MathUtils.smoothstep(y,.34,.48);
-      const fold=loose*(.012*ridge+.009*Math.sin(2*a+34*y));
-      const across=1+loose*(.041*Math.sin(6*a+17*y)+.031*Math.cos(3*a-38*y));
-      p.setXYZ(i,p.getX(i)*across,y+fold,p.getZ(i)*across);
-    }
-    sleeve.geometry.computeVertexNormals();
+    band(.15,.090,.059,'seam');
+    band(.15,.065,.060,'tape');
+    band(.15,.022,.061,'trim');
+    band(.32,.058,.052,'seam');
+
   }
   // Wrap the painted prop in worn canvas. The layered edging follows
   // the loft instead of intersecting the silhouette at an angle.
