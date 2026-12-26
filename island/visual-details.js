@@ -165,6 +165,42 @@ export function coastalUnderstory(kit,data){
  return count;
 }
 
+// Road cuts are too steep for the open meadow placement rules. Place
+// small rooted groups along the contour, including the shaded face of a cut.
+export function cutBankPlants(kit,data){
+ const rng=random(982344);
+ let count=0;
+ for(let i=0;i<662;i++){
+  const cx=-787+rng()*226,cz=180+rng()*167;
+  const edge=roadAt(cx,cz),offset=edge.distance-edge.width*.5;
+  if(offset<1.5||offset>28)continue;
+  const dx=terrainHeight(cx+.5,cz)-terrainHeight(cx-.5,cz);
+  const dz=terrainHeight(cx,cz+.5)-terrainHeight(cx,cz-.5);
+  const yaw=Math.atan2(dz,dx)+.45*rng();
+  const size=(.72+rng()*.76)*(offset<3?.68:1);
+  const dry=rng()<.34;
+  for(let n=0;n<11;n++){
+   const along=(n-5)*.64,across=(rng()-.5)*2.55;
+   const x=cx+Math.sin(yaw)*along+Math.cos(yaw)*across;
+   const z=cz-Math.cos(yaw)*along+Math.sin(yaw)*across;
+   const h=terrainHeight(x,z),road=roadAt(x,z);
+   const margin=road.distance-road.width*.5;
+   if(margin<1.45||h<3.4||reservedPlace(x,z,1.1)||settlementReserved(x,z,1.1)||
+      accessReserved(data.accessPaths||[],x,z,1.1)||
+      data.buildings.some(b=>Math.abs(x-b.x)<b.w*.5+3&&Math.abs(z-b.z)<b.d*.5+3))continue;
+   const slope=Math.hypot(terrainHeight(x+.5,z)-terrainHeight(x-.5,z),terrainHeight(x,z+.5)-terrainHeight(x,z-.5));
+   if(slope>1.15)continue;
+   const s=(1.58-.124*Math.abs(n-5))*size*(.76+.47*rng());
+   const fern=margin>2.1&&!dry&&n%3!==0;
+   const colour=fern?[0x648044,0x708543,0x465d36,0x829249]:dry?[0x958357,0x83764a,0x7d8148,0x73753a]:[0x616f3a,0x808941,0x7a8642,0x5a673a];
+   const q=bankRotation(x,z,yaw+6*rng());
+   kit.add(fern?'fern':'sedge',x,h-(fern?.037:.056),z,s,fern?s*.94:s*.86,s*.87,colour[n%4],0,q,fern?4:4.02);
+   count++;
+  }
+ }
+ return count;
+}
+
 export function coastalBotany(kit,data){
  kit.geometries.sedge=sedgePatch();kit.geometries.meadow=meadowPatch();kit.geometries.fern=fernGeometry();kit.geometries.tuft=tuftGeometry();const rng=random(26016);let count=0,shrubs=0,saplings=0,deadfall=0,meadows=0;
  const ground=(x,z,margin=.7)=>{const y=terrainHeight(x,z),r=roadAt(x,z);if(y<4||y>85||reservedPlace(x,z,margin)||settlementReserved(x,z,margin)||accessReserved(data.accessPaths||[],x,z,margin)||r.distance<r.width/2+1.6+margin)return null;
@@ -314,7 +350,7 @@ export function coastalBotany(kit,data){
    count++;
   }
  }
- return {understory:coastalUnderstory(kit,data),ferns:count,shrubs,saplings,deadfall,meadows,forestPatches,scrub:landingScrub(kit,data),verge:coastalVerge(kit,data)};
+ return {banks:cutBankPlants(kit,data),understory:coastalUnderstory(kit,data),ferns:count,shrubs,saplings,deadfall,meadows,forestPatches,scrub:landingScrub(kit,data),verge:coastalVerge(kit,data)};
 }
 
 export function streetCraft(kit,data){
