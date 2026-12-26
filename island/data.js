@@ -223,6 +223,13 @@ export function regionAt(x,z) {
   if(x<-660&&z<170)return 'The Old Orchard';
   return x<-630?'Mariner’s Rest':x>-260?'East Headland':'Alder Village';
 }
+// Surveyed along the high verge. Keep visible shafts and collision on the
+// same triangulated bank, away from the route and Mariner's Rest sign.
+export const coastPoles=[
+  [-761,282.3],[-715,266.55],[-679,255.3],[-644,248],[-605,239.85],
+  [-567,231.1],[-524,211.4],[-480,191.1]
+].map(([x,z])=>({x,z,y:terrainHeight(x,z),h:8.3}));
+
 export function createColliders(data) {
   const colliders=[];const box=(x,z,w,d,y,h,id)=>colliders.push({x,z,w,d,y,h,id});
   for(const b of data.buildings){const y=b.baseY;
@@ -231,6 +238,7 @@ export function createColliders(data) {
     else {const h=b.interiorHeight||3.4;box(b.x,b.z,b.w-.4,b.d-.4,y+h-.16,.16,b.id+'-ceiling');for(let floor=0;floor<h/3.4;floor++)for(const w of houseShell({...b,upper:floor>0}).walls)box(b.x+w.x,b.z+w.z,w.w,w.d,y+w.y+floor*3.4,w.h,b.id);if(b.height>h)box(b.x,b.z,b.w,b.d,y+h,b.height-h,b.id);colliders.push(...interiorPlan(b).solids,...cityForecourtPlan(b,groundHeight).solids);}
   }
   for(const tree of data.trees)box(tree.x,tree.z,.7*tree.scale,.7*tree.scale,tree.y,9,'tree');
+  for(const {x,y,z,h} of coastPoles)box(x,z,.316,.316,y,h,'coast-pole');
   colliders.push(...bridgeAbutments);
   for(let i=0;i<30;i++){const x=75+i*10;for(const z of [-11.4,11.4])box(x,z,10,.45,bridgeHeight(x),2,'bridge-rail');}
   box(-820,-260,7,7,terrainHeight(-820,-260),30,'lighthouse');

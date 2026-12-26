@@ -39,7 +39,8 @@ import {FRONTAGES,settlementReserved} from './settlement-plan.js';
 import {accessSurface,accessReserved} from './access-plan.js';
 import {treeContactShadowGeometry} from './tree-contact-shadows.js';
 import * as T from '../vendor/three.module.js';
-import {TERRAIN,CITY_GROUND,ROADS,LANDMARKS,HOSPITAL_GENERATOR,random,terrainHeight,baseHeight,bridgeHeight,bridgeAbutments,roadAt,clamp,groundHeight,stationPosition,entranceHeight} from './data.js';
+import {coastLine} from './coast-line.js';
+import {coastPoles,TERRAIN,CITY_GROUND,ROADS,LANDMARKS,HOSPITAL_GENERATOR,random,terrainHeight,baseHeight,bridgeHeight,bridgeAbutments,roadAt,clamp,groundHeight,stationPosition,entranceHeight} from './data.js';
 
 import {authoredDetails} from './authored-details.js';
 
@@ -1270,6 +1271,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   kit.geometries.trunk=coastalTrunk();kit.geometries.pine=shorePine();kit.geometries.crown=broadCrown();
   for(const t of data.trees)tree(kit,t.x,t.y,t.z,t.scale,t.kind,t.rotation);
   for(const r of data.rocks)kit.add('granite',r.x,r.y+r.s*.35,r.z,r.s,r.s*.7,r.s*.8,0x75796e,r.r,null,.25);
+  coastLine(kit,coastPoles);
   buildBridge(scene,kit);buildLandmarks(scene,kit);compilePieces(kit,civicCraftPlan().pieces);streetDetails(scene,kit,data,lampSpots);authoredDetails(scene,kit,data,sign);placeDetails(scene,kit,data,sign);streetCraft(kit,data);const botany=coastalBotany(kit,data);
   for(const z of [222,196,172])lampSpots.push([1171.95,19.45,z,5.4]);
   lampSpots.push([HOSPITAL_GENERATOR.x,17.85,HOSPITAL_GENERATOR.z-3,3.8]);
