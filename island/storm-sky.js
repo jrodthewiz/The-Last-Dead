@@ -22,14 +22,23 @@ export const stormLight=`
    vec3 film=textureLod(uStorm,uv,blur).rgb;
    float lum=dot(film,vec3(.2126,.7152,.0722));
    float slit=1.-smoothstep(.025,.26,d.y);
-   vec3 cold=mix(film,vec3(lum),.59)*vec3(.57,.76,1.);
+   // The overcast retains a blue shoulder. A thinner edge near the
+   // horizon admits low, amber skylight into both wet stone and water.
+   vec3 cold=mix(film,vec3(lum),.68)*vec3(.55,.74,.91);
    vec3 backlight=vec3(.80,.74,.61)*smoothstep(.31,.98,lum);
    vec3 sky=cold*(.39+lum*.92)+backlight*(.92+.51*slit);
-   sky+=vec3(.105,.151,.18)*slit*(.45+lum);
+   float low=1.-smoothstep(.035,.41,d.y);
+   float breakLight=smoothstep(.062,.45,lum)*low;
+   float sunFacing=max(0.,dot(dir,vec3(-.5999,.7042,.3756)));
+   float forward=sunFacing*sunFacing;
+   forward*=forward*forward;
+   sky+=vec3(.17,.15,.121)*slit*(.52+lum);
+   sky+=vec3(.96,.65,.34)*breakLight*breakLight;
+   sky+=vec3(1.48,1.15,.78)*forward*smoothstep(.08,.67,lum);
    // Match the waterline to the fog covering the far coast. Thin
    // aerosol scattering also lifts the base of the storm to leeward.
    float veil=1.-smoothstep(.01,.33,d.y);
    sky+=vec3(.032,.044,.061)*veil;
-   return mix(vec3(.39,.495,.59),sky,smoothstep(-.012,.192,d.y));
+   return mix(vec3(.565,.587,.585),sky,smoothstep(-.012,.188,d.y));
  }
 `;

@@ -64,14 +64,18 @@ export function installCoastalFog(){
  // keep the storm color. Leave the near field clear.
  // Break the low fog along the coast without adding a transparent layer.
  float bank=sin(dot(vFogWorld.xz,vec2(.037,.024)))+sin(dot(vFogWorld.xz,vec2(.015,-.051)));
- float lowMist=(1.-smoothstep(10.,36.,vFogWorld.y-3.5*bank))*smoothstep(14.,98.,fdist);
+ float lowMist=(1.-smoothstep(10.,36.,vFogWorld.y-3.5*bank))*smoothstep(13.,87.,fdist);
  float offshore=smoothstep(340.,1500.,fdist);
- vec3 fc = mix(fogColor,vec3(.36,.49,.62),lowMist*.68);
+ vec3 fc = mix(fogColor,vec3(.47,.552,.587),lowMist*.74);
  fc=mix(fc,vec3(.49,.59,.67),offshore*.72);
  fc+=vec3(.012,.016,.018)*bank*offshore;
  fogAmt=mix(fogAmt,1.,(.17+.041*bank)*lowMist);
  fc = mix(fc, fogColor * vec3(0.76, 0.72, 0.70), smoothstep(0.02, 0.28, max(fdir.y, 0.0)) * 0.55);
- fc += vec3(0.11, 0.068, 0.036) * pow(sunAmt, 4.0) * 0.32;
+ fc += vec3(0.11, 0.068, 0.036) * pow(sunAmt, 4.0) * 0.80;
+ // Humid air between successive stands catches a low, broad break in
+ // the cloud deck. Keep the near weapon, signs and interiors clear.
+ float shelf=(1.-smoothstep(.035,.255,abs(fdir.y)))*lowMist;
+ fc+=vec3(.22,.132,.056)*shelf;
  gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, fogAmt);
 #endif`;
 }
