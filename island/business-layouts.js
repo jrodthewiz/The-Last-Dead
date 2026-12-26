@@ -137,6 +137,7 @@ export function businessLayout(k,b,identity,{back,front,lx,rx}){
  }else if(identity.id==='cafe'){
   const z=spaces.service.z;
   counter('cafe-serving-counter',left,z,5.4);
+  serviceJoinery(interiorPlacement(k,spaces.service),true);
   box('cafe-canopy',left,2.74,z,5.65,.16,1.58,0x8d8061,true);
   for(const dx of [-2.65,2.65])box('cafe-canopy-post',left+dx,1.92,z-.58,.10,1.56,.10,edge,true);
   cylinder('coffee-urn',left-.8,1.57,z,.28,.72,metal);
@@ -173,13 +174,18 @@ export function businessLayout(k,b,identity,{back,front,lx,rx}){
   // connected waiting benches on the other, rather than office cubicles.
   const ticket=interiorPlacement(k,spaces.ticket),z=0;
   counter('ticket-counter',0,z,5.4,ticket.box);
+  serviceJoinery(ticket,false);
   ticket.box('timetable-board',0,2.52,z-.55,5.35,.72,.12,edge,true);
   for(const dx of [-2.45,2.45])ticket.box('timetable-support',dx,1.73,z-.55,.11,1.04,.12,wood,true);
   for(let i=0;i<3;i++){
    const yy=2.74-i*.22;
    ticket.label(['SAINT ORIN  /  08:10','WESTLIGHT  /  12:40','NORTH STRAIT  /  LAST FERRY'][i],'',0,yy,z-.477,4.8,.17);
   }
-  for(const seat of spaces.waiting)bench(0,0,4.0,interiorPlacement(k,seat).box);
+  for(const seat of spaces.waiting){
+   const placed=interiorPlacement(k,seat);
+   bench(0,0,4.0,placed.box);
+   waitingJoinery(placed,4.0);
+  }
   mat('waiting-area',right+1,0,3.2,b.d-11,0x9d9e85);
   const staffRight=spaces.ticket.x-.55;
   box('ticket-staff-side-screen',spaces.staffOuter,1.2,front-10.65,.14,2.4,7.3,0xa1a68b,true);
@@ -200,4 +206,85 @@ export function businessLayout(k,b,identity,{back,front,lx,rx}){
  }
  businessOccupancy(k,b,identity,{back,front,left,right,spaces});
  businessLife(k,b,identity,{back,front,left,right,spaces},life);
+}
+
+// Preserve the counter footprints and the space for staff. The ticket
+// writer turns the entire assembly, including the peepholes and queue rail.
+function serviceJoinery(k,cafe){
+ const {box,cylinder,label}=k;
+ const iron=0x2b3937,brass=0xc09153,wood=0x70432d,cream=0xd7ccae;
+ const face=cafe?0x244941:0x32474b;
+ box('brass-drip-edge',0,1.157,.719,5.59,.066,.033,brass);
+ box('toe-shadow',0,.215,.676,5.31,.066,.049,iron);
+ box('oak-lip',0,1.048,.663,5.43,.090,.074,wood);
+ for(const x of [-2.62,-.89,.89,2.62]){
+  box('field-stile',x,.624,.661,.119,.79,.054,wood);
+  box('stile-inlay',x,.631,.692,.023,.704,.018,brass);
+ }
+ for(const x of [-1.68,0,1.68]){
+  for(const h of [.334,.911])box('field-bead',x,h,.663,1.45,.039,.042,brass);
+  for(const dx of [-.702,.702])box('raised-moulding',x+dx,.622,.666,.038,.55,.046,wood);
+ }
+ if(cafe){
+  // Menu rail on the existing overhead canopy. Framed on both ends.
+  box('coffee-fascia',0,2.574,.712,5.65,.446,.172,face);
+  for(const y of [2.346,2.797])box('fascia-band',0,y,.731,5.71,.052,.203,brass);
+  label('THE CROSSING  /  COFFEE','',0,2.58,.811,3.72,.36);
+  for(const x of [-2.18,2.18]){
+   for(const y of [2.535,2.61])box('fascia-rule',x,y,.807,.446,.022,.029,cream);
+  }
+  // Enamel cup rims, open wells and brass bands on the coffee urn.
+  for(let i=0;i<3;i++){
+   const x=.45+i*.42;
+   cylinder('cup-lip',x,1.496,0,.129,.022,cream);
+   cylinder('cup-well',x,1.51,0,.106,.009,iron);
+   box('cup-ear',x+.132,1.407,0,.073,.101,.037,cream);
+  }
+  for(const y of [1.282,1.856])cylinder('urn-band',-.8,y,0,.289,.052,brass);
+  cylinder('urn-knob',-.8,2.03,0,.08,.092,iron);
+  box('dot-tray',-.8,1.228,.43,.506,.036,.427,iron);
+  for(let i=0;i<7;i++)box('tray-slot',-1.013+i*.071,1.251,.43,.016,.012,.369,brass);
+  for(const x of [1.077,2.123]){
+   box('bakery-post',x,1.544,.342,.036,.379,.041,brass);
+   box('bakery-post',x,1.544,-.342,.036,.379,.041,brass);
+  }
+  box('bakery-case',1.6,1.741,0,1.128,.063,.783,face);
+ }else{
+  // A ticket grille with two real openings. The ticket tray and ledgers
+  // sit on the top at 1.21 m, leaving the existing envelope uncovered.
+  for(const x of [-2.37,-.18,.18,2.37]){
+   box('screen-jamb',x,1.689,-.458,.079,.954,.086,wood);
+   box('jamb-highlight',x,1.68,-.404,.025,.915,.023,brass);
+  }
+  for(const s of [-1,1]){
+   const x=s*1.268;
+   box('screen-rail',x,1.89,-.444,2.16,.057,.08,wood);
+   for(let j=-5;j<=5;j++){
+    const height=Math.abs(j)<3?.246:.865;
+    box('grille-spindle',x+.187*j,2.155-height/2,-.449,.021,height,.027,brass);
+   }
+   box('ticket-tray',x,1.227,.204,.684,.034,.516,iron);
+   for(const dx of [-.329,.329])box('tray-side',x+dx,1.262,.204,.03,.048,.54,brass);
+   box('boarding-card',x+.03,1.251,.264,.28,.013,.175,cream);
+   box('card-stub',x+.104,1.26,.264,.016,.008,.172,face);
+  }
+  for(const h of [2.155,2.892])box('board-cornice',0,h,-.518,5.52,.063,.222,wood);
+  box('clerk-stand',0,1.248,.13,.72,.075,.28,wood);
+  box('clerk-sign',0,1.384,.13,.641,.224,.067,iron);
+  label('CLOSED','',0,1.384,.171,.625,.196);
+ }
+}
+
+function waitingJoinery({box},width){
+ const slats=0x734831,steel=0x344341;
+ for(let j=0;j<5;j++){
+  box('seat-board',0,.568,j*.146-.292,width-.066,.044,.126,slats);
+  box('back-board',0,.604+j*.147,.242,width-.066,.126,.054,slats);
+ }
+ for(const s of [-1,1]){
+  const x=s*(width*.5-.104);
+  box('arm-support',x,.683,-.211,.06,.244,.064,steel);
+  box('arm-casting',x,.824,0,.091,.078,.563,steel);
+  box('arm-pad',x,.866,0,.12,.043,.485,slats);
+ }
 }

@@ -35,3 +35,28 @@ test('market returns cover complete rear bays with headroom and attached, double
  }
  assert.ok(corners>=60&&blades>40&&pieces<7000,JSON.stringify({corners,blades,pieces}));
 });
+
+import {Vector2,Vector4} from '../vendor/three.module.js';
+import {createRoomLight} from '../island/room-light.js';
+import {interiorPlan} from '../island/interior-plan.js';
+test('service pools land on actual rotated counters and trim remains outside the circulation aisle',()=>{
+ const u=Object.fromEntries(['uRoomBox','uRoomHeight','uRoomFinish','uRoomService','uRoomMood'].map(name=>[name,{value:name==='uRoomService'?new Vector2():new Vector4()}]));
+ const at=createRoomLight(data.buildings,u);
+ let cafes=0,tickets=0;
+ for(const b of data.buildings){
+  at(b);
+  const market=b.cityInterior&&b.district==='oldtown'&&b.id!=='building-54';
+  assert.equal(u.uRoomMood.value.z,market?1:0,b.id);
+  if(!market)continue;
+  const p=interiorPlan(b),cafe=p.kind==='cafe',counter=p.pieces.find(v=>v.role===(cafe?'cafe-serving-counter-top':'ticket-counter-top'));
+  assert.ok(counter);
+  const anchor=u.uRoomService.value;
+  assert.ok(Math.hypot(b.x+anchor.x-counter.x,b.z+anchor.y-counter.z)<1e-6);
+  const chosen=p.pieces.filter(v=>['field-stile','brass-drip-edge','seat-board','grille-spindle','cup-lip','ticket-tray','fascia-band'].includes(v.role));
+  assert.equal(chosen.filter(v=>v.role==='field-stile').length,4);
+  for(const v of chosen)assert.ok(Math.abs(v.x-b.x)-v.w/2>1.5,b.id+' '+v.role);
+  if(cafe)cafes++;else tickets++;
+ }
+ assert.ok(cafes>=20&&tickets>=20);
+ at({x:-9000,z:-9000});assert.equal(u.uRoomMood.value.z,0);
+});

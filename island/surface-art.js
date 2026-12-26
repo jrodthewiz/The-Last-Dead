@@ -1261,6 +1261,26 @@ ${streetMasonry}
    if(hasNormalDetail)artWorldNormal=artApplyDetail(artWorldNormal,artDetail,artFade*mix(.95,.35,pbrOn)*(1.-artCityWet*.84));
    artRough=clamp(artRough+(artDetail.b-.5)*mix(.28,.16,pbrOn),.06,.99);
    artMetal=clamp(artMetal*(.42+.58*artDetail.a),0.,1.);
+   // Inlaid stoneware stops at the walls and does not bleed across
+   // the entry mat or floor-level contact decals.
+   if(artInRoom>.5 && uRoomMood.z>.5 && abs(vArtWorld.y-uRoomHeight.x-.20)<.003 && nWorld.y>.9){
+    vec2 local=vArtWorld.xz-uRoomBox.xy;
+    vec2 tile=local/.423;
+    vec2 aa=max(fwidth(tile),vec2(.003));
+    vec2 seam=abs(fract(tile+.5)-.5);
+    vec2 gap=(1.-smoothstep(vec2(.004),.011+aa,seam))*(1.-smoothstep(.06,.4,aa));
+    float joint=max(gap.x,gap.y);
+    float age=artHash(floor(tile));
+    float check=mod(floor(tile.x)+floor(tile.y),2.)*(1.-smoothstep(.14,.55,max(aa.x,aa.y)));
+    float band=1.-smoothstep(.092,.105+.35*aa.x,abs(abs(local.x)-1.69));
+    vec3 tileTone=mix(vec3(.28,.235,.175),vec3(.147,.162,.153),uRoomFinish.w);
+    vec3 ceramic=mix(tileTone,vec3(.046,.080,.078),max(band,check*.58));
+    float worn=1.-smoothstep(.24,2.7,abs(local.x+.24));
+    float field=uRoomHeight.w*smoothstep(-.05,.15,min(uRoomBox.z-abs(local.x),uRoomBox.w-abs(local.y)));
+    diffuseColor.rgb=mix(diffuseColor.rgb,ceramic*(.79+.27*age+.24*patina-.53*joint+.09*worn),field);
+    artSemAO*=1.-.36*joint*field;
+    artRough=mix(artRough,.48+.16*age+.20*joint-.18*worn,field);
+   }
    if(hasNormalDetail)diffuseColor.rgb*=.93+artDetail.a*.10;
    if(vArtRole<3.5||vArtRole>6.5){
     diffuseColor.rgb*=mix(1.,artSemAO,.42);
@@ -1280,6 +1300,7 @@ ${streetMasonry}
    vec3 artOldLift=artInRoom>.5?vec3(2.35,1.80,1.22):(artCottageIn>.5?vec3(1.65,1.55,1.42):artCosyLift);
    artOldLift=mix(artOldLift,vec3(1.62,1.61,1.58),clamp(artBookMask,0.,1.));
    artOldLift=mix(artOldLift,vec3(1.58,1.53,1.46),cafeFinish);
+   artOldLift=mix(artOldLift,vec3(1.06,1.11,1.14),portRoom);
    // Orin Travel Office. Keep the rear of the hall cool beyond the ticket desk.
    if(artInRoom>.5 && abs(vArtWorld.x-599.)<12.3 && vArtWorld.z< -14.5 && vArtWorld.z> -56.8)
      artOldLift*=mix(.46,.92,smoothstep(-30.,-15.,vArtWorld.z));
@@ -1288,6 +1309,8 @@ ${streetMasonry}
    vec2 cafeEdge=uRoomBox.zw-abs(vArtWorld.xz-uRoomBox.xy);
    float cafeHeight=vArtWorld.y-uRoomHeight.x;
    float cafeFinish=uRoomFinish.w*uRoomHeight.w*smoothstep(-.08,.22,min(cafeEdge.x,cafeEdge.y))
+    *step(.14,cafeHeight)*(1.-step(uRoomHeight.y,cafeHeight))*artInRoom;
+   float portRoom=uRoomMood.z*uRoomHeight.w*smoothstep(-.08,.22,min(cafeEdge.x,cafeEdge.y))
     *step(.14,cafeHeight)*(1.-step(uRoomHeight.y,cafeHeight))*artInRoom;
    totalEmissiveRadiance+=artWinEmissive;
    if(artInRoom>.5){
@@ -1307,6 +1330,7 @@ ${streetMasonry}
       roomFill*=.09+.46*smoothstep(-24.,-15.,vArtWorld.z);
       roomFill+=vec3(.32,.185,.062)*exp(-dot(desk,desk));
     }
+    roomFill=mix(roomFill,vec3(.007,.008,.010)+diffuseColor.rgb*vec3(.072,.069,.066),portRoom);
     totalEmissiveRadiance+=roomFill*mix(.45,1.,artSemAO);
    }else if(artCottageIn>.5){
     // Daylight comes from the actual bays in roomLightGLSL.

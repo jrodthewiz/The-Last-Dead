@@ -1,6 +1,6 @@
 import {Vector2,Vector4} from '../vendor/three.module.js';
 import {isCoastalCafe} from './city-identity.js';
-import {cafeServicePoint} from './business-spaces.js';
+import {cafeServicePoint,businessRoomLayout} from './business-spaces.js';
 
 // One nearby shell, selected by its exterior distance. Fade at the threshold
 // between rooms so a neighbour cannot turn off a visible patch abruptly.
@@ -9,6 +9,8 @@ export const roomLight={uRoomBox:{value:new Vector4()},uRoomHeight:{value:new Ve
 export function createRoomLight(buildings,uniforms=roomLight){
  const rooms=buildings.filter(b=>b.enterable);
  const cafes=new Map(rooms.filter(isCoastalCafe).map(b=>[b,cafeServicePoint(b)]));
+ const halls=new Map(rooms.filter(b=>b.cityInterior&&b.district==='oldtown'&&!cafes.has(b))
+  .map(b=>[b,businessRoomLayout(b,{id:'office'}).ticket]));
  return ({x,z})=>{
   let best=144,next=144,room;
   for(const b of rooms){
@@ -30,9 +32,14 @@ export function createRoomLight(buildings,uniforms=roomLight){
    finish?.set(.146,.105,.068,1);
    uniforms.uRoomService?.value.set(service.x,service.z);
   }
+  else if(halls.has(room)){
+   const booth=halls.get(room);
+   finish?.set(.074,.082,.096,0);
+   uniforms.uRoomService?.value.set(booth.x,booth.z);
+  }
   else if(bookshop)finish?.set(.072,.080,.078,0);
   else finish?.set(.12,.074,.033,0);
-  uniforms.uRoomMood?.value.set(bookshop?1:0,id==='arrival-house'?1:0,0,0);
+  uniforms.uRoomMood?.value.set(bookshop?1:0,id==='arrival-house'?1:0,(service||halls.has(room))&&!bookshop?1:0,0);
  };
 }
 
@@ -86,6 +93,34 @@ export const roomLightGLSL=`
    indirect*=1.-ceilingBand*(.24+.24*ceilingFace)-floorBand*.07*(1.-corner);
    indirect*=1.-ceilingBand*ceilingFace*(.08+.18*ceilingStain);
    float shadeFalloff=1.;
+   if(uRoomMood.z>.5){
+    // Tag the existing line of fixtures, including the final short bay.
+    // The same 6 m spacing is used by cityInteriorPlan's ceiling frames.
+    float extent=uRoomBox.w;
+    float count=ceil((2.*extent-6.)/6.);
+    float centre=3.-extent+6.*clamp(floor((q.y+extent)/6.),0.,count-1.);
+    vec2 toPanel=q-vec2(0.,centre);
+    float panelFall=1./(1.+dot(toPanel,toPanel)*.35);
+    float lens=(1.-smoothstep(.008,.025,abs(h-3.0825)))*
+      (1.-smoothstep(.60,.62,abs(q.x)))*(1.-smoothstep(.235,.25,abs(toPanel.y)));
+    float ceiling=1.-smoothstep(.08,.35,3.24-h);
+    float splash=(.19+.81*max(artWorldNormal.y,0.))*panelFall;
+    vec2 service=q-uRoomService;
+    float cafe=uRoomFinish.w;
+    vec2 across=mix(service.yx,service.xy,cafe);
+    float down=1.-smoothstep(1.92,2.79,h);
+    float counter=1./(1.+dot(across*vec2(.36,.92),across*vec2(.36,.92)));
+    float cornerFade=smoothstep(.14,.76,min(edge.x,edge.y));
+    // Clear glass and the counter lamps are separate light sources.
+    // Their spill is modulated by the receiving albedo, never a flat tint.
+    indirect*=vec3(.56,.64,.76);
+    indirect+=vec3(.39,.54,.72)*skyLight;
+    indirect+=vec3(.64,.54,.36)*splash+vec3(.98,.57,.24)*counter*counter*down;
+    float slat=1.-smoothstep(.024,.081+.032*reach.y,abs(q.y-bay.y));
+    indirect*=1.-.42*slat*opening.y*(1.-smoothstep(.3,3.45,reach.y));
+    shadeFalloff=(.59+.32*cornerFade)*(1.-ceiling*.38);
+    outgoingLight+=vec3(1.85,1.48,.92)*lens;
+   }
    if(uRoomMood.y>.5){
     // Use the same centres as the two lamp cages. Warm spill reaches the
     // panelling while the broad window lobes retain the blue of the rain.
