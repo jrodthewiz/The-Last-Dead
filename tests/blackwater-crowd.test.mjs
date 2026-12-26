@@ -34,13 +34,13 @@ test('main view batches preserve art attributes and restore visibility across ca
   view.restore();assert.ok(!tiles[0].visible&&tiles[1].visible);
 });
 
-test('a meadow spanning the view only uploads changed clumps when the camera turns',()=>{
+for(const shape of ['meadow','rock','granite','shingle','headland'])test(shape+' only uploads changes at a view boundary and restores all shadow casters',()=>{
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(75,1,.1,100);
   const g=new T.BoxGeometry();
   g.setAttribute('artRole',new T.InstancedBufferAttribute(new Float32Array([1,2]),1));
   g.setAttribute('artMeta',new T.InstancedBufferAttribute(new Float32Array(8),4));
   const tile=new T.InstancedMesh(g,new T.MeshBasicMaterial(),2);
-  tile.userData.kitShape='meadow';
+  tile.userData.kitShape=shape;
   for(let i=0;i<2;i++){
     tile.setMatrixAt(i,new T.Matrix4().makeTranslation(0,0,i?10:-10));
     tile.setColorAt(i,new T.Color(i,0,0));

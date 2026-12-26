@@ -8,11 +8,12 @@ export function createViewBatches(scene,tiles){
   for(const mesh of tiles){
     const shape=mesh.userData.kitShape;
     const grass=['fern','tuft','meadow','sedge'].includes(shape);
-    const individual=grass||shape==='crown'||shape==='pine'||shape==='trunk';
+    const stone=shape==='shingle'||shape==='granite'||shape==='headland'||shape==='rock';
+    const individual=grass||shape==='crown'||shape==='pine'||shape==='trunk'||stone;
     // Keep large city blocks on their own buffers. Only small batches
     // of trim, fixtures and interiors benefit from a combined draw.
     const trim=(shape==='box'||shape==='cylinder'||shape==='cone')&&mesh.count<=512;
-    if(!grass&&!trim&&!['pine','trunk','crown','rock','sphere','granite','headland','shingle'].includes(shape))continue;
+    if(!individual&&!trim&&shape!=='sphere')continue;
     for(const level of shape==='pine'?['near','far']:['all']){
       const key=shape+level;
       if(!groups.has(key))groups.set(key,{level,tiles:[],total:0,individual});
@@ -58,18 +59,18 @@ export function createViewBatches(scene,tiles){
     return true;
   }
   const sphere=new T.Sphere(),matrix=new T.Matrix4();
-  function selectPlants(tile){
+  function selectInstances(tile){
     const {mesh,selected}=tile;
     let changed=false;
     // These Kit transforms are immutable. Only allocate bounds for
-    // foliage tiles crossing the boundary of the view.
+    // tiles crossing the boundary of the view.
     if(!tile.bounds){
       tile.bounds=new Float64Array(mesh.count*4);
       for(let i=0;i<mesh.count;i++){
         mesh.getMatrixAt(i,matrix);
         sphere.copy(mesh.geometry.boundingSphere).applyMatrix4(matrix);
         sphere.center.toArray(tile.bounds,i*4);
-        tile.bounds[i*4+3]=sphere.radius+2; // wind and blade bend
+        tile.bounds[i*4+3]=sphere.radius+2; // cover wind and blade bend on shared batches
       }
     }
     for(let i=0;i<mesh.count;i++){
@@ -80,7 +81,7 @@ export function createViewBatches(scene,tiles){
     }
     return changed;
   }
-  function packPlants(mesh,selected,batch,at){
+  function packInstances(mesh,selected,batch,at){
     const src=mesh.geometry.attributes,dst=batch.geometry.attributes;
     for(let i=0;i<mesh.count;i++){
       if(!selected[i])continue;
@@ -109,7 +110,7 @@ export function createViewBatches(scene,tiles){
           if(visible&&group.individual){
             const whole=entirelyInside(m.boundingSphere);
             if(whole!==tile.whole){dirty=true;tile.whole=whole;}
-            if(!whole&&selectPlants(tile))dirty=true;
+            if(!whole&&selectInstances(tile))dirty=true;
           }
           if(visible)count+=m.count;
         }
@@ -119,7 +120,7 @@ export function createViewBatches(scene,tiles){
         for(const {mesh:m,inView,selected,whole} of tiles)if(inView){
           hidden.push(m);
           if(!dirty)continue;
-          if(group.individual&&!whole){at=packPlants(m,selected,batch,at);continue;}
+          if(group.individual&&!whole){at=packInstances(m,selected,batch,at);continue;}
           if(group.spray){
             batch.instanceMatrix.array.set(m.instanceMatrix.array.subarray(0,m.count*16),at*16);
             batch.instanceColor.array.set(m.instanceColor.array.subarray(0,m.count*3),at*3);
