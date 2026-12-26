@@ -300,3 +300,16 @@
  #backpack[data-category=weapons] #pack-detail .pack-detail-copy>.eyebrow {margin:0}
  #backpack[data-category=weapons] #pack-detail .pack-weapon-facts {margin:3px 0;padding:3px 0}
 }
+
+/* Use a Blackwater street frame while the renderer prepares the playable
+   scene on phones. Keep the desktop's live bay orbit. */
+@media (pointer:coarse) {
+ #title {
+  background:linear-gradient(90deg,#0610192b,#07131d45 38%,#06111eee 92%),
+   linear-gradient(0deg,#031017bf,transparent 60%,#0a19244d),
+   #0c1b26 url("../assets/ui/saint-orin.webp") 35% center/cover no-repeat;
+ }
+ #title #loading {font:500 13px/1.3 var(--radio);color:var(--ivory);letter-spacing:.035em}
+ #title #loading-meter {height:4px;background:#9daeb744;border:0;padding:0}
+ #title #loading-meter i {background:var(--rescue)}
+}

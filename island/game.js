@@ -394,7 +394,13 @@ function frame(now,draw=true){
   actionHands?.update({dt:mode==='playing'?dt:0,visible:mode==='playing'&&!vehicle,action:locomotion(state).vault?{...locomotion(state).vault,kind:'vault'}:shove|| (crimson?{...crimson,kind:'crimson',duration:CRIMSON.duration}:punch|| (healing?{...healing,kind:'heal'}:searchAction?{...searchAction,kind:'search',duration:SEARCH_DURATION}:null))});crimsonVisuals?.update(mode==='playing'?dt:0);
   localBody?.update(state,movementFrame,firstPersonMotion.stride,mode==='playing'?dt:0,{visible:hasRun&&!vehicle&&state.health>0&&['playing','pause','settings','map','backpack','record'].includes(mode),vault:locomotion(state).vault});
   for(const flame of campVisuals){flame.scale.y=1+Math.sin(elapsed*8)*.15;flame.rotation.y=elapsed;}
-  if(draw){
+  // A touch menu uses a still from Saint Orin. Don't keep submitting
+  // the entire bay behind it while the player chooses a save.
+  if(draw&&!(touch&&mode==='title'))drawView(dt);
+  if(!lightingReviewMode)requestAnimationFrame(frame);
+}
+
+function drawView(dt){
     if(mode!=='inspection'){if(actors){cullActorViews(actors.enemies,camera,mode==='flight'?180:150);updateContactCasters(actors.enemies,camera.position);}updateWeaponFinds(cacheVisuals,state,camera.position);world?.update(fixedTime??elapsed,camera.position,.62,state.relays,camera.fov,camera);scenery?.update(camera.position,camera);lootVisuals?.update(mode==='playing'?dt:0,state,camera.position,searchAction);exploration?.update(mode==='playing'?dt:0,state,camera.position);if(planarRefl&&world&&!reviewScene){planarRefl.update(camera,fixedTime??elapsed,collectReflectionHide,forceRefl,!world.shadowUpdated,clamp((frameCost-18)/16,0,1),actors?.enemies);forceRefl=false;}}
     if(mode!=='inspection'&&!reviewScene)supplyVisuals.update(camera);
     // Keep the projected grip and FOV fixed. Pull the whole posed rig
@@ -407,8 +413,28 @@ function frame(now,draw=true){
     }finally{
       if(depth!==1){held.position.multiplyScalar(1/depth);held.scale.multiplyScalar(1/depth);held.updateMatrixWorld(true);}
     }
+}
+
+// Warm exactly the view used to start play, including its shadow, reflection,
+// post-processing and rifle programs. Do not simulate a frame, start audio,
+// claim input, advance enemies or write a save before the player's choice.
+async function prepareTouchEntry(){
+  const start=performance.now();
+  const entry=readSave(localStorage)??state;
+  camera.position.set(entry.x,entry.y+1.7,entry.z);
+  camera.rotation.set(entry.pitch,-entry.yaw,0,'YXZ');
+  camera.fov=74;
+  camera.updateProjectionMatrix();
+  rifle.root.visible=true;
+  try{
+    drawView(0);
+    await new Promise(requestAnimationFrame);
+    if(renderer.getContext().isContextLost())throw Error('Graphics context lost during preparation');
+    return {milliseconds:performance.now()-start,entryOnly:true,
+      textures:renderer.info.memory.textures,programs:renderer.info.programs.length};
+  }finally{
+    rifle.root.visible=false;
   }
-  if(!lightingReviewMode)requestAnimationFrame(frame);
 }
 
 function tuneKeeperLamp(lamp, amount){
@@ -577,7 +603,8 @@ async function init(){
     await armoryModels.ready;onGearProgress(null);setLoading('Preparing your survivor',.66);await new Promise(requestAnimationFrame);
     // Prepare each shared anatomy variant while startup already owns parsing
     // and shaders. Gameplay queries conservative, bone-deformed triangle bounds.
-    await crimsonVisuals.prepare(actors.enemies);prepareImpactContacts(actors.enemies);
+    if(!touch)await crimsonVisuals.prepare(actors.enemies);
+    prepareImpactContacts(actors.enemies);
 
     // Keep hidden first-person and survivor rigs out of the matrix walk.
     // Enemy roots own the same lifecycle in actors.js. Explicit pose queries
@@ -590,7 +617,11 @@ async function init(){
     world.lighting.fill=1+lightingDefaults.fill;
     installSunCasters(renderer,scene,world.sun,world.stats.sunTiles,camera,actors.enemies);
     tuneKeeperLamp(shopLamp,lightingDefaults.door);
-    setLoading('Preparing the coast',.84);await new Promise(requestAnimationFrame);warmup=lightingReviewMode?{reviewDeferred:true}:await prepareRenderer(renderer,presentation,scene,camera,inspection);forceRefl=true;crimsonVisuals.finishWarmup();
+    setLoading('Preparing the coast',.84);await new Promise(requestAnimationFrame);
+    warmup=lightingReviewMode?{reviewDeferred:true}:touch?await prepareTouchEntry():
+      await prepareRenderer(renderer,presentation,scene,camera,inspection);
+    forceRefl=true;
+    crimsonVisuals.finishWarmup();
     // The frame loop owns presentation from here. A separate synchronous
     // title draw would queue a second full render before input can take over.
     bindControls();mode='title';frameTime=performance.now();if(!lightingReviewMode)requestAnimationFrame(frame);
