@@ -682,6 +682,8 @@ ${mode==='zombie'?`
  float eBack=smoothstep(-.25,.68,dot(eWN,vec3(.46,-.19,-.86)));
  float eVeil=eFlesh*(.69+.38*eClothGrain);
  outgoingLight+=eVeil*eBack*vec3(.041,.016,.012)*(.51+.49*eWetEdge);
+ float underLight=(1.-smoothstep(.019,.20,dot(outgoingLight,vec3(.2126,.7152,.0722))))*eVeil;
+ outgoingLight+=underLight*(.45*diffuseColor.rgb+vec3(.019,.026,.035))*(1.-.72*eFace);
  // A softer, cooler sky strip follows the same posed normals as the key.
  vec3 eReflection=reflect(-eVW,eWN);
  float eGlint=1.-smoothstep(.025,.44,abs(eReflection.y-.36));
@@ -701,7 +703,10 @@ ${mode==='zombie'?`
   if (atten < .0004) continue;
   vec3 ldir = mix(ld / max(d, .001), normalize(ld + vec3(0., .0001, 0.)), uStreetlampResponse);
   float ndlRaw = dot(eWN, ldir);
-  float ndl = pow(saturate(ndlRaw * .84 + .16), 1.18);
+  // Broad bounce off wet paving reaches the underside of bare arms.
+ // Spread the return over the elbow bend instead of clipping at N.L=0.
+ float eSoft=eFlesh*(1.-.61*eFace);
+ float ndl = pow(saturate(ndlRaw * (.84-.34*eSoft) + .16+.25*eSoft), 1.18);
   lampD += uLampColorInt[li] * atten * ndl * mix(3.9, 4.9, uStreetlampResponse);
   vec3 lh = normalize(eVW + ldir);
   float bootGloss = mix(22., 52., eBootMask);
@@ -715,7 +720,7 @@ ${mode==='zombie'?`
  ${mode==='zombie'?`
  // Roll off the sodium lamp on pale skin. Let the pore and cloth detail
  // modulate the return instead of making the entire shoulder glow.
- warmDiff*=mix(vec3(.90,.93,.95),vec3(.51,.64,.78),eFlesh);
+ warmDiff*=mix(vec3(.90,.93,.95),vec3(.37,.53,.75),eFlesh);
  warmDiff*=.89+.19*eClothGrain;
  `:''}
  float wdMax = max(max(warmDiff.r, warmDiff.g), warmDiff.b);
