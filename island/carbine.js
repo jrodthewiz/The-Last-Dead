@@ -119,6 +119,34 @@ export function makeRifle(camera){
   box(gun,0,.105,.015,.044,.010,.020,'steel');
   box(gun,0,.111,-.68,.009,.055,.013,'edge');
   for(const x of [-.018,.018])rod(gun,[x,.073,-.68],[x,.127,-.68],.0035,'steel');
+  m.trim=material(0xb8c9be);
+  // The player sees the rear of the action at arm's length. Carry the
+  // rounded shroud back to the stock, leaving the sight channel open.
+  // All faces join the existing rigid batches before the first draw.
+  function inlay(x,y,z,w,h,d,mat){
+    return mesh(gun,new T.BoxGeometry(w,h,d),mat,x,y,z);
+  }
+  rod(gun,[0,.074,.023],[0,.074,.048],.024,'steel',.023);
+  rod(gun,[0,.074,.048],[0,.074,.052],.023,'edge',.0215);
+  rod(gun,[0,.074,.052],[0,.074,.058],.0215,'steel',.020);
+  rod(gun,[0,.074,.058],[0,.074,.060],.012,'end');
+  rod(gun,[0,.074,.060],[0,.074,.062],.0085,'edge');
+  inlay(0,.074,.0624,.013,.0024,.0015,'steel').rotation.z=.46;
+  for(const side of [-1,1]){
+    // Sight witness marks and a slim seating rail above each cheek.
+    inlay(side*.018,.121,.0245,.004,.006,.0016,'trim');
+    inlay(side*.024,.069,.033,.006,.005,.052,'edge');
+    for(let j=0;j<4;j++)inlay(side*.025,.072,.012+.011*j,.004,.002,.004,'steel');
+    rod(gun,[side*.025,.047,.069],[side*.025,.047,.074],.004,'edge');
+    inlay(side*.025,.047,.0746,.005,.0014,.0015,'end').rotation.z=-.56*side;
+  }
+  inlay(0,.111,-.6728,.0035,.046,.002,'trim');
+  // A dark ferrule and paired shoulders break the flat silhouette of
+  // the long barrel. Keep the original muzzle and bore transforms.
+  for(const z of [-.301,-.454,-.661]){
+    rod(gun,[0,.069,z],[0,.069,z-.014],.0195,'steel');
+    rod(gun,[0,.069,z],[0,.069,z+.003],.0195,'edge',.018);
+  }
   // Leather sling and rivets break up the hard mechanical silhouette.
   const curve=new T.CatmullRomCurve3([new T.Vector3(-.047,-.02,.27),new T.Vector3(-.068,-.15,.03),new T.Vector3(-.049,-.09,-.25),new T.Vector3(-.045,-.005,-.38)]);
   mesh(gun,new T.TubeGeometry(curve,12,.007,4,false),'end');
@@ -148,7 +176,7 @@ export function makeRifle(camera){
   const right=arm(),left=arm();
   // Tarred canvas, a reflective rescue stripe and a gathered wrist.
   // Attach to the sleeve so folds stretch with each authored hand pose.
-  m.tape=material(0xd36730);m.trim=material(0xb8c9be);
+  m.tape=material(0xd36730);
   for(const {sleeve} of [left,right]){
     const band=(y,width,radius,kind)=>{
       const profile=[[-.5,-.003],[-.36,0],[.32,-.001],[.5,-.004]];
@@ -176,7 +204,7 @@ export function makeRifle(camera){
   for(const side of [-1,1]){
     for(let i=0;i<7;i++){
       const z=.244+.007*i;
-      const stitch=box(gun,side*(.034+(z-.244)*.05),.031-(z-.244)*.09,z,.002,.003,.004,'trim');
+      const stitch=inlay(side*(.034+(z-.244)*.05),.031-(z-.244)*.09,z,.002,.003,.004,'trim');
       stitch.rotation.z=side*-.42;
     }
   }
@@ -195,6 +223,12 @@ export function makeRifle(camera){
   const decal=new T.CanvasTexture(seal);decal.colorSpace=T.SRGBColorSpace;
   m.badge=new T.MeshLambertMaterial({map:decal,alphaTest:.5});
   mesh(gun,new T.PlaneGeometry(.033,.033),'badge',0,.016,.1266);
+  // Recess the compass in a metal bezel riveted through the wrist.
+  rod(gun,[0,.016,.122],[0,.016,.126],.018,'edge');
+  for(const side of [-1,1]){
+    rod(gun,[side*.026,.016,.121],[side*.026,.016,.127],.0039,'steel');
+    inlay(side*.026,.016,.1274,.005,.0013,.0012,'edge').rotation.z=.42;
+  }
   // Hand-painted enamel tally on the visible face of the game prop.
   for(let i=0;i<3;i++){
     const mark=box(gun,-.036,.049,-.12+i*.014,.003,.018,.005,'trim');
