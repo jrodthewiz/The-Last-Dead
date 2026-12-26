@@ -144,9 +144,59 @@ export function batchFieldCases(scene,supplies,floor){
  return {meshes,sync,update};
 }
 
+// Shade in the case's own metres. Dirt stays under the skids, buckles
+// stay on the two strap centres and the broad panels keep the pickup tint.
+function finishCase(material){
+ material.onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec3 vCasePoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\nvCasePoint=position;');
+  shader.fragmentShader='varying vec3 vCasePoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 cp=vCasePoint;
+   vec2 cuv=abs(cp.x)>.328?cp.zy:cp.xy;
+   if(cp.y>.407)cuv=cp.xz;
+   float pixel=max(length(dFdx(cuv)),length(dFdy(cuv)));
+   float closeCase=1.-smoothstep(.012,.045,pixel);
+   if(closeCase>.0){
+    float front=step(.18,abs(cp.z));
+    float strap=abs(abs(cp.x)-.24);
+    float web=1.-smoothstep(.028,.033,strap);
+    float trim=1.-smoothstep(.012,.022,abs(cp.y-.328));
+    float muck=1.-smoothstep(.025,.173,cp.y);
+    float stains=fract(52.982*fract(dot(floor(cuv*248.),vec2(.06711,.005838))));
+    float fibres=sin(760.*cuv.y)*sin(530.*cuv.x)*(1.-smoothstep(.001,.007,pixel));
+    float grit=(stains-.5)*(1.-smoothstep(.002,.009,pixel));
+    vec3 body=outgoingLight*(.97+.24*grit+.14*web*fibres);
+    // Stamped ribs and the gasket's narrow shadow.
+    float ridge=abs(abs(cuv.x)-.135);
+    float rolled=(1.-smoothstep(.004,.012,ridge))*smoothstep(.062,.084,cp.y)*(1.-smoothstep(.258,.282,cp.y));
+    body*=1.-.31*(1.-smoothstep(.001,.028,abs(cp.y-.303)))-.39*muck;
+    body+=vec3(.065,.074,.079)*rolled*(.51+22.*(abs(cuv.x)-.135));
+    body+=vec3(.048,.033,.018)*muck*(.43+grit);
+    vec3 look=normalize(vViewPosition);
+    float grazing=1.-clamp(dot(normal,look),0.,1.);
+    float rayY=dot(reflect(-look,normal),viewMatrix[1].xyz);
+    float sky=smoothstep(-.14,.34,rayY);
+    body+=vec3(.062,.081,.097)*(.08+grazing*grazing)*sky*(1.-.6*web);
+    body+=vec3(.06,.066,.07)*trim*sky;
+    // Oxidised catches, rivet recesses and thread along the webbing.
+    float stitch=(1.-smoothstep(.0007,.0024,abs(strap-.022)))*smoothstep(-.16,.14,sin(cuv.y*423.));
+    body+=vec3(.11,.096,.065)*stitch*front*(1.-smoothstep(.002,.011,pixel));
+    float catchFace=step(.22,abs(cp.z))*step(strap,.046);
+    float stud=length(vec2(strap-.028,cp.y-.279));
+    body*=1.-.38*catchFace*(1.-smoothstep(.006,.011,stud));
+    body+=vec3(.32,.263,.162)*catchFace*(1.-smoothstep(.002,.006,stud));
+    body+=vec3(.14,.124,.084)*catchFace*(.34+.5*sky)*(.4+.6*sin(cp.y*167.));
+    outgoingLight=mix(outgoingLight,body,closeCase);
+   }
+   #include <opaque_fragment>`);
+ };
+ material.customProgramCacheKey=()=>'coastal-case-v1';
+ return material;
+}
+
 export function fieldCases(){
  const shells={ammo:caseGeometry(false),medkit:caseGeometry(true)};
- const material=new T.MeshLambertMaterial({vertexColors:true,emissive:0x181a14});
+ const material=finishCase(new T.MeshLambertMaterial({vertexColors:true,emissive:0x161a16}));
  return (type,index)=>{
   const mesh=new T.Mesh(shells[type],material);
   mesh.rotation.y=1.13+Math.sin(index*37)*.86;
