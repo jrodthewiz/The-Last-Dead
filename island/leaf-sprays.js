@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.js';
 import {random} from './data.js';
+import {canopyUV} from './forest-light.js';
 import {SPRAY_RANGE,pineProfile} from './coastal-canopy.js';
 
 // One reusable mesh per species. Positions are local to the existing tree,
@@ -222,7 +223,7 @@ export function sedgeSprays(){
   return g;
 }
 
-export function leafLayers(scene,wind){
+export function leafLayers(scene,wind,forest){
   const templates=new Map(),tiles=[];
   const previous=new T.Vector3(Infinity,Infinity,Infinity);
   const instance=new T.Sphere(),matrix=new T.Matrix4();
@@ -236,8 +237,21 @@ export function leafLayers(scene,wind){
     const material=new T.MeshBasicMaterial({map:texture,vertexColors:true,alphaTest:outer ? .21 : shape==='pine' ? .29 : shape==='sedge' ? .19 : .34,side:T.DoubleSide});
     material.onBeforeCompile=shader=>{
       shader.uniforms.groveTime=wind;
-      shader.vertexShader='uniform float groveTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      shader.uniforms.uTreeCover={value:forest};
+      shader.vertexShader='uniform sampler2D uTreeCover;uniform float groveTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         vec3 origin=instanceMatrix[3].xyz;
+        vec3 limb=mat3(instanceMatrix)*position;
+        // Shade each instance where it grows. Tops of mature trees emerge
+        // into the light, and sheltered needles keep a cooler diffuse fill.
+        vec2 loc=origin.xz+limb.xz;
+        vec2 coverage=texture2D(uTreeCover,${canopyUV.replace('xz','loc')}).rg;
+        float crown=${shape==='pine'?'smoothstep(3.,12.,position.y)':shape==='crown'?'.72':'0.'};
+        float sideSun=dot(limb.xz,vec2(-.847,.531));
+        float face=smoothstep(-1.25,1.23,sideSun);
+        float key=1.-smoothstep(.09,.98,coverage.g+coverage.r*.41);
+        float light=mix(key,.19+.81*face,crown);
+        vColor.rgb*=mix(vec3(.60,.73,.89),vec3(1.54,1.33,1.06),light);
+        vColor.rgb*=.82+.21*face+.12*crown;
         float d=distance(cameraPosition,origin);
         float fade=1.-smoothstep(${(range*.55).toFixed(1)},${range.toFixed(1)},d);
         float gust=sin(groveTime*1.25+dot(origin.xz,vec2(.08,.06)));

@@ -192,6 +192,8 @@ export function updateContactCasters(enemies,camPos){
  contactCasterUniforms.count.value=n;
  contactCasterUniforms.footCount.value=fi;
 }
+import {canopyUV} from './forest-light.js';
+
 export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  const physical=shader.fragmentShader.includes('roughnessmap_fragment');
  shader.vertexShader='attribute vec2 roadCell;varying vec2 vRoadCell;attribute float artSlope;attribute float artLitter;varying float vLitter;varying float vSlope;varying vec3 vGround;varying vec3 vGroundWorld;varying vec3 vGroundNormal;\n'+shader.vertexShader;
@@ -208,6 +210,7 @@ export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  shader.uniforms.uFootPos=contactCasterUniforms.footPos;
  shader.uniforms.uFootDir=contactCasterUniforms.footDir;
  shader.uniforms.uFootCount=contactCasterUniforms.footCount;
+ shader.uniforms.uTreeCover={value:groundAtlas.forest};
  shader.uniforms.uGroundAlbedo={value:groundAtlas.albedo};
  shader.uniforms.uGroundNormal={value:groundAtlas.normal};
  shader.uniforms.uLaneAlbedo=pbrTextures.asphalt.diff;
@@ -226,6 +229,7 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  uniform vec4 artRoadSegments[${segments.length}];
  uniform vec4 artRoadPaint[${segments.length}];
  ${stormLight}
+ uniform sampler2D uTreeCover;
  uniform sampler2D uDuffColour,uDuffNormal,uTrackColour,uTrackNormal;
  uniform bool uDuffReady,uTrackReady;
  uniform int artRoadCount;uniform sampler2D uGroundAlbedo,uGroundNormal,uLaneAlbedo,uLaneNormal;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.fragmentShader;
@@ -599,6 +603,13 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  {
   vec2 tGround=evalFootGrounding(vGroundWorld,vec2(.84,-.54),artPuddle);
   outgoingLight*=tGround.x;
+  // A wide, cooler sky shadow stays under the trees even past the
+  // dynamic shadow tile. Only exposed stone and wet leaves catch the key.
+  vec2 coverAt=land+vec2(tuft-.5,heather-.5)*1.6;
+  vec2 cover=texture2D(uTreeCover,${canopyUV.replace('xz','coverAt')}).rg;
+  float aperture=1.-smoothstep(.12,.83,cover.g+cover.r*.37);
+  vec3 openLight=mix(vec3(.72,.80,.93),vec3(1.16,1.10,1.02),aperture);
+  outgoingLight*=openLight*(1.-cover.r*.32);
  }
  {
   float lampWet=saturate(artRoad*.85+artPuddle*1.2+wetSand*.4);

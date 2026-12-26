@@ -7,6 +7,7 @@ import {berthFerry,EAST_FERRY_X,hullDistanceGLSL} from './ferry-shell.js';
 import {ferryTopside} from './ferry-topside.js';
 import {ferryQueue} from './ferry-queue.js';
 import {leafLayers} from './leaf-sprays.js';
+import {forestTransmission} from './forest-light.js';
 import {coastalTrunk,shorePine,broadCrown,SPRAY_RANGE} from './coastal-canopy.js';
 import {freezeLocalTransforms} from './render-lifecycle.js';
 import {TRAILS,reservedPlace} from './places.js';
@@ -142,7 +143,7 @@ class Kit {
       const {positions,colors}=this.gables;
       this.scene.add(new T.Mesh(surface(positions,colors),new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.85,metalness:.02})));
     }
-    const leaves=leafLayers(this.scene,this.material.userData.wind);
+    const leaves=leafLayers(this.scene,this.material.userData.wind,this.forest);
     // Once every vertex is beyond fogFar, lighting cannot contribute. Retain
     // exact silhouettes and world-space fog, including the low marine layer.
     const skyline=new Map(),forward=new T.Vector3(),fogOnly=new T.MeshBasicMaterial();
@@ -346,7 +347,7 @@ function buildTerrainGeometry(trees){
   geometry.setAttribute('roadCell',new T.BufferAttribute(roadCells,2));
   return geometry;
 }
-function buildTerrain(scene,trees=[]){
+function buildTerrain(scene,trees=[],forest){
   const geometry=buildTerrainGeometry(trees);
   const material=new T.MeshStandardMaterial({vertexColors:true,flatShading:false,map:grain,roughness:1,metalness:0,envMapIntensity:.55});material.userData.artDebug=artDetailDebug;
   // Paint the roads on their actual terrain triangles. Separate draped strips
@@ -368,7 +369,7 @@ function buildTerrain(scene,trees=[]){
       roadPaint.push(paint);
     }
   }
-  const groundAtlas=createCapeGroundAtlas();
+  const groundAtlas={...createCapeGroundAtlas(),forest};
   material.onBeforeCompile=shader=>paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas);
   // Share the original grid buffers. Indexed tiles preserve every triangle,
   // seed and boundary normal while allowing per-camera frustum culling.
@@ -1244,7 +1245,8 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   const sky=createSky(scene),rain=createCoastalRain(scene),water=createWater(scene),kit=new Kit(scene,data.buildings),lampSpots=[];
   const hemi=new T.HemisphereLight(0xa8c6e2,0x645244,.86);scene.add(hemi);const lighting={key:1.10,fill:1.0};
   const sun=new T.DirectionalLight(0xffecd1,1.5);sun.position.set(-700,850,250);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-56,right:56,top:56,bottom:-56,near:24,far:300});sun.shadow.bias=-.00025;sun.shadow.normalBias=.06;sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;scene.add(sun,sun.target);const fill=new T.DirectionalLight(0x849bb5,.34);fill.position.set(620,210,-480);scene.add(fill);const sunDir=new T.Vector3(-115,135,72).normalize(),sunRot=new T.Matrix4().lookAt(new T.Vector3(),sunDir.clone().negate(),new T.Vector3(0,1,0)),sunInv=sunRot.clone().invert(),sunPoint=new T.Vector3(),sunTexel=112/1536;let shadowAt=-Infinity,shadowX=NaN,shadowZ=NaN;
-  const terrainMesh=buildTerrain(scene,data.trees);const accessVertices=accessSurface(data.accessPaths,terrainHeight,TERRAIN),accessGeometry=surface(accessVertices),accessUV=[];for(let i=0;i<accessVertices.length;i+=3)accessUV.push(accessVertices[i]/2,accessVertices[i+2]/2);accessGeometry.setAttribute('uv',new T.Float32BufferAttribute(accessUV,2));const accessMesh=new T.Mesh(accessGeometry,new T.MeshStandardMaterial({color:0xb0a17a,map:grain,flatShading:true,roughness:.88,metalness:.02}));accessMesh.receiveShadow=true;scene.add(accessMesh);const wetCityGroup=buildRoads(scene,kit);for(const b of data.buildings){compileBuilding(kit,b,arrivalTreads);compilePieces(kit,cityForecourtPlan(b,groundHeight).pieces);}
+  kit.forest=forestTransmission(data.trees);
+  const terrainMesh=buildTerrain(scene,data.trees,kit.forest);const accessVertices=accessSurface(data.accessPaths,terrainHeight,TERRAIN),accessGeometry=surface(accessVertices),accessUV=[];for(let i=0;i<accessVertices.length;i+=3)accessUV.push(accessVertices[i]/2,accessVertices[i+2]/2);accessGeometry.setAttribute('uv',new T.Float32BufferAttribute(accessUV,2));const accessMesh=new T.Mesh(accessGeometry,new T.MeshStandardMaterial({color:0xb0a17a,map:grain,flatShading:true,roughness:.88,metalness:.02}));accessMesh.receiveShadow=true;scene.add(accessMesh);const wetCityGroup=buildRoads(scene,kit);for(const b of data.buildings){compileBuilding(kit,b,arrivalTreads);compilePieces(kit,cityForecourtPlan(b,groundHeight).pieces);}
   kit.geometries.trunk=coastalTrunk();kit.geometries.pine=shorePine();kit.geometries.crown=broadCrown();
   for(const t of data.trees)tree(kit,t.x,t.y,t.z,t.scale,t.kind,t.rotation);
   for(const r of data.rocks)kit.add('granite',r.x,r.y+r.s*.35,r.z,r.s,r.s*.7,r.s*.8,0x75796e,r.r,null,.25);
