@@ -1093,7 +1093,34 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    float pbrOn=0.;
    vec2 pbrUv=artDetailUv(vArtWorld,nWorld);
    vec4 pbrD=vec4(1.),pbrN=vec4(.5,.5,1.,1.),pbrA=vec4(1.,.8,0.,1.);
-   if(vArtRole>.5&&vArtRole<1.5){
+   // The outside of village shells carries lapped cedar. All cut pieces
+   // in a bay use the same world-space courses, including above windows.
+   bool siding=artTag>5.5&&artCottageIn<.5&&(artTag<7.5?n.z:n.x)>.9;
+   if(siding){
+    vec2 board=uv*vec2(.29,5.7);
+    float row=floor(board.y);
+    float phase=artHash(vec2(row,17.));
+    vec2 uvFlow=vec2(board.y*.092,board.x*1.72);
+    vec2 dx=dFdx(uvFlow),dy=dFdy(uvFlow);
+    vec2 width=max(fwidth(board),vec2(.00001));
+    board.x+=phase;
+    vec2 f=fract(board);
+    float tone=artHash(floor(board));
+    vec2 scan=vec2(floor(tone*9.)/9.+(f.y-.5)*.092,f.x*1.72+phase);
+    float wood=dot(textureGrad(uPlankScan,scan,dx,dy).rgb,vec3(.2126,.7152,.0722));
+    float grain=clamp((wood-.056)*4.,-.27,.38);
+    float edge=1.-smoothstep(.013,.062+.46*width.y,min(f.y,1.-f.y));
+    float under=smoothstep(.62,.99,f.y);
+    float lap=1.-smoothstep(.12,.91,width.y);
+    float joint=1.-smoothstep(.0006,.0014+.66*width.x,min(f.x,1.-f.x));
+    float peeling=smoothstep(.16,.34,abs(grain)+.14*under)*lap;
+    vec3 paint=mix(vec3(1.07,1.09,1.09),vec3(.90,.74,.56),peeling*.74);
+    diffuseColor.rgb*=paint*(.97+.19*tone+.7*grain);
+    diffuseColor.rgb*=1.-lap*(.37*edge+.23*under+.24*joint);
+    artWorldNormal=normalize(nWorld+vec3(0.,(.091-.22*under+.035*grain)*lap,0.));
+    artRough=clamp(.65+.18*grain+.10*peeling,.48,.83);
+    artMetal=0.;
+   }else if(vArtRole>.5&&vArtRole<1.5){
     pbrOn=1.;pbrUv*=.26;pbrD=texture2D(uPlasterD,pbrUv);pbrN=texture2D(uPlasterN,pbrUv);pbrA=texture2D(uPlasterA,pbrUv);
    }else if(vArtRole>6.5&&vArtRole<7.5){
     pbrOn=1.;pbrUv*=.48;pbrD=texture2D(uBrickD,pbrUv);pbrN=texture2D(uBrickN,pbrUv);pbrA=texture2D(uBrickA,pbrUv);
