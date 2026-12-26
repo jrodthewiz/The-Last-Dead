@@ -1,3 +1,4 @@
+import {streetGlazing} from './street-glazing.js';
 import {streetMasonry} from './street-facades.js';
 import {roomLight,roomLightGLSL} from './room-light.js';
 import * as T from '../vendor/three.module.js';
@@ -785,14 +786,14 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    wall=mix(vec3(.24),mix(stock*.96,vec3(.12),shelf),max(item,shelf))*fade;
   }else{
    vec2 q=h.xy/rs;
-   float furn=smoothstep(.42,.36,q.y)*step(.26,artHash(vec2(seed,5.1)));
+   float furn=(1.-smoothstep(.36,.42,q.y))*step(.26,artHash(vec2(seed,5.1)));
    float desk=step(abs(q.x-.5),.24)*step(q.y,.24)*step(.40,artHash(vec2(seed,7.9)));
    float pic=step(abs(q.x-.3-.4*artHash(vec2(seed,6.3))),.14)*step(abs(q.y-.64),.15)*step(.45,artHash(vec2(seed,8.7)));
    wall=(vec3(.58-.40*max(furn,desk*.85))+vec3(.20,.36,.52)*pic*.42)*fade;
   }
  }else if(t3.y<=t+1e-4){
   vec2 cUv=h.xz/vec2(rs.x,depth);
-  float ceilLamp=dir.y>0.?smoothstep(.35,.06,length(cUv-vec2(.5,.45))):0.;
+  float ceilLamp=dir.y>0.?(1.-smoothstep(.06,.35,length(cUv-vec2(.5,.45)))):0.;
   wall=(dir.y>0.?vec3(.38)+vec3(1.35,.95,.55)*ceilLamp:vec3(.16))*fade;
  }
  float reveal=smoothstep(0.,.14,min(wf.x,1.-wf.x))*smoothstep(0.,.12,min(wf.y,1.-wf.y));
@@ -805,6 +806,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
  float bright=.68+.52*artHash(vec2(seed,9.7));
  vec3 skyRefl=vec3(.07,.10,.13)*pow(clamp(1.-max(-dot(vDir,nW),0.),0.,1.),2.0);
  rEmit=isLit>.5?wall*tint*bright*mix(.34,1.0,blind):vec3(0.);
+${streetGlazing}
  return mix(vec3(.018,.028,.042)+wall*.06+skyRefl,wall*tint*.42+skyRefl*.35,isLit);
 }\n`+shader.fragmentShader;
   if(!physical)shader.fragmentShader=shader.fragmentShader.replace('#include <lights_lambert_pars_fragment>',toonLambertChunk);
@@ -866,7 +868,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
    float fromTop=max(0.,vArtMeta.w-yMeters);
    float topCrevice=n.y<.65?mix(vArtMeta.x,1.,smoothstep(0.,.95,fromTop)):1.;
    float botCrevice=n.y<.65?mix(vArtMeta.y,1.,smoothstep(0.,1.05,yMeters)):1.;
-   artSemAO=topCrevice*botCrevice;
+   artSemAO=vArtMeta.y>2.?1.:topCrevice*botCrevice;
    float baseGrime=1.-smoothstep(.04,.26,vArtUv.y);
    float patina=artField(uv*.22);
    if(abs(vArtRole-.25)<.01){
@@ -1071,8 +1073,9 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     vec3 vWDir=normalize(vArtWorld-cameraPosition);
     vec3 dummyEmit;
     float shopFloor=step(vArtWorld.y,18.2)*step(14.0,vArtWorld.y);
-    float winSeed=vArtInstHash*97.+dot(floor(vArtWorld.xz*.28+vArtWorld.y*.29),vec2(13.7,29.3));
+    float winSeed=vArtInstHash*97.;
     vec3 rmCol=artWindowRoom(vArtUv,vWDir,nWorld,winSeed,0.,shopFloor,dummyEmit);
+    artWinEmissive=dummyEmit*gMask;
     vec3 frameCol=diffuseColor.rgb*.42*mix(.48,1.,smoothstep(0.,.24,1.-vArtUv.y));
     diffuseColor.rgb=mix(frameCol,rmCol,gMask);
     artRough=mix(.66,.16,gMask);artMetal=mix(.04,.28,gMask);
@@ -1085,7 +1088,7 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     vec3 vWDir=normalize(vArtWorld-cameraPosition);
     vec3 roomEmit;
     float shopFloor=step(vArtWorld.y,18.2)*step(14.0,vArtWorld.y);
-    float winSeed=vArtInstHash*97.+dot(floor(vArtWorld.xz*.28+vArtWorld.y*.29),vec2(13.7,29.3));
+    float winSeed=vArtInstHash*97.;
     vec3 rmCol=artWindowRoom(vArtUv,vWDir,nWorld,winSeed,1.,shopFloor,roomEmit);
     vec3 frameCol=diffuseColor.rgb*.40*mix(.50,1.,smoothstep(0.,.22,1.-vArtUv.y));
     diffuseColor.rgb=mix(frameCol,rmCol,gMask);
@@ -1407,7 +1410,7 @@ ${streetMasonry}
    if(uArtDebug>.5&&uArtDebug<1.5)gl_FragColor=vec4(artWorldNormal*.5+.5,1.);
    else if(uArtDebug>1.5&&uArtDebug<2.5)gl_FragColor=vec4(vec3(clamp(artRough,0.,1.)),1.);`);
  };
- material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v8';
+ material.customProgramCacheKey=()=>previousKey()+'-pbr-r10-v9';
  return material;
 }
 

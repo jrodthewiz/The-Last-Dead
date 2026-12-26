@@ -134,7 +134,7 @@ function outerCoast(scene){
 }
 class Kit {
   constructor(scene,buildings){this.scene=scene;this.parts=new Map();this.labels=[];this.surface=0;this.roomTag=0;this.geometries={box:new T.BoxGeometry(1,1,1),cone:new T.ConeGeometry(1,1,7),dial:new T.CylinderGeometry(1,1,1,12).rotateX(Math.PI/2),cylinder:new T.CylinderGeometry(1,1,1,7),basin:new T.LatheGeometry([[0,-.5],[.66,-.5],[.85,-.40],[1,.30],[1.02,.43],[.96,.50],[.88,.43],[.86,.27],[.65,-.22],[0,-.22]].map(([r,y])=>new T.Vector2(r,y)),10),mug:new T.LatheGeometry([[0,-.5],[.80,-.5],[.91,-.43],[1,.40],[1,.47],[.96,.50],[.82,.47],[.82,.37],[.75,-.31],[0,-.31]].map(([r,y])=>new T.Vector2(r,y)),8),rock:new T.IcosahedronGeometry(1,0),granite:granite(4),shingle:granite(2),headland:granite(5),sphere:new T.IcosahedronGeometry(1,1)};for(const geometry of Object.values(this.geometries))bakeLocalAO(geometry);this.material=paintArchitecture(new T.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:1,metalness:0,envMapIntensity:1.05}),cottageFloorLight(T,buildings));this.count=0;}
-  add(shape,x,y,z,sx,sy,sz,color,ry=0,q=null,role=this.surface,roomTag=this.roomTag){const foliage=shape==='fern'||shape==='tuft'||shape==='meadow'||shape==='sedge',interior=!!this.interior,tile=interior?120:shape==='sedge'?52:foliage?84:shape==='pine'?128:210,distance=interior?96:shape==='sedge'?60:shape==='meadow'?48:shape==='tuft'?30:shape==='fern'?65:215,detail=interior||foliage||(shape!=='pine'&&shape!=='trunk'&&Math.max(sx,sy,sz)<2.1),key=interior?`room:${shape}:${this.interior}`:`world:${shape}:${Math.floor(x/tile)},${Math.floor(z/tile)}:${detail}`;if(!this.parts.has(key))this.parts.set(key,{shape,items:[],detail,distance,roomTile:this.interior||null});this.parts.get(key).items.push({x,y,z,sx,sy,sz,color,ry,q,role,roomTag});this.count++;}
+  add(shape,x,y,z,sx,sy,sz,color,ry=0,q=null,role=this.surface,roomTag=this.roomTag){const foliage=shape==='fern'||shape==='tuft'||shape==='meadow'||shape==='sedge',interior=!!this.interior,tile=interior?120:shape==='sedge'?52:foliage?84:shape==='pine'?128:210,distance=interior?96:shape==='sedge'?60:shape==='meadow'?48:shape==='tuft'?30:shape==='fern'?65:215,detail=interior||foliage||(shape!=='pine'&&shape!=='trunk'&&Math.max(sx,sy,sz)<2.1),key=interior?`room:${shape}:${this.interior}`:`world:${shape}:${Math.floor(x/tile)},${Math.floor(z/tile)}:${detail}`;if(!this.parts.has(key))this.parts.set(key,{shape,items:[],detail,distance,roomTile:this.interior||null});const item={x,y,z,sx,sy,sz,color,ry,q,role,roomTag};this.parts.get(key).items.push(item);this.count++;return item;}
   label(p){this.labels.push({...p,roomTile:this.interior||null});this.count++;}
   box(x,y,z,w,h,d,c,r=0,role=this.surface,roomTag=this.roomTag){this.add('box',x,y,z,w,h,d,c,r,null,role,roomTag);}
   rod(a,b,r,c){const av=new T.Vector3(...a),bv=new T.Vector3(...b),d=bv.clone().sub(av),m=av.add(bv).multiplyScalar(.5);this.add('cylinder',m.x,m.y,m.z,r,d.length(),r,c,0,new T.Quaternion().setFromUnitVectors(up,d.normalize()));}
@@ -173,7 +173,7 @@ class Kit {
         const topAO=isRoom?.70:isWall?.46:isFoundation?.60:1.;
         const botAO=isRoom?.66:(isWall||isFoundation)?.50:r===2?.76:1.;
         const tag=p.roomTag>0?p.roomTag:(roomTile?.5:0);
-        meta[i*4]=topAO;meta[i*4+1]=botAO;meta[i*4+2]=tag;meta[i*4+3]=p.sy;
+        meta[i*4]=p.street?.distance??topAO;meta[i*4+1]=p.street?.roof??botAO;meta[i*4+2]=tag;meta[i*4+3]=p.sy;
       }
       geometry.setAttribute('artRole',new T.InstancedBufferAttribute(roles,1));
       geometry.setAttribute('artMeta',new T.InstancedBufferAttribute(meta,4));
@@ -491,8 +491,10 @@ function towerCrown(kit,b,y,tier){
   }
 }
 
+import {acrossStreet} from './street-glazing.js';
 import {streetFinish,streetTrim} from './street-facades.js';
-function compileBuilding(kit,b,arrivalTreads){
+function compileBuilding(kit,b,arrivalTreads,blocks){
+  const street=b.district==='village'?null:[0,1,2,3].map(side=>acrossStreet(blocks,b,side));
   const finish=streetFinish(b);
   streetTrim(b,(x,y,z,sx,sy,sz,color)=>{
     // Short-range town detail fits the existing box buffers. Local tiles
@@ -577,7 +579,10 @@ function compileBuilding(kit,b,arrivalTreads){
           kit.box(wx,wy-.99,wz+.04,1.76,.09,.47,0x4d5145,0,0);
           kit.box(wx,wy-.30,wz-.17,1.25,.053,.065,0x3b5249,0,0);
         }
-        if(!openWindow)kit.box(wx,wy,wz,side<2?1.25:.09,1.65,side<2?.09:1.25,c,0,c===0xd6bf84?6:5);
+        if(!openWindow){
+          const pane=kit.add('box',wx,wy,wz,side<2?1.25:.09,1.65,side<2?.09:1.25,c,0,null,c===0xd6bf84?6:5);
+          if(street)pane.street=street[side];
+        }
         else {
           const ix=wx-(side===2?.52:side===3?-.52:0),iz=wz-(front?.52:back?-.52:0);
           kit.box(ix,wy-.9,iz,side<2?1.55:.27,.16,side<2?.27:1.55,COLORS.cream);
@@ -1262,7 +1267,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   const hemi=new T.HemisphereLight(0xb8d0e4,0x6b5743,.86);scene.add(hemi);const lighting={key:1.10,fill:1.0};
   const sun=new T.DirectionalLight(0xffe2bd,1.5);sun.position.set(-700,850,250);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-56,right:56,top:56,bottom:-56,near:24,far:300});sun.shadow.bias=-.00025;sun.shadow.normalBias=.06;sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;scene.add(sun,sun.target);const fill=new T.DirectionalLight(0x849bb5,.34);fill.position.set(620,210,-480);scene.add(fill);const sunDir=new T.Vector3(-115,135,72).normalize(),sunRot=new T.Matrix4().lookAt(new T.Vector3(),sunDir.clone().negate(),new T.Vector3(0,1,0)),sunInv=sunRot.clone().invert(),sunPoint=new T.Vector3(),sunTexel=112/1536;let shadowAt=-Infinity,shadowX=NaN,shadowZ=NaN;
   kit.forest=forestTransmission(data.trees);
-  const terrainMesh=buildTerrain(scene,data.trees,kit.forest);const accessVertices=accessSurface(data.accessPaths,terrainHeight,TERRAIN),accessGeometry=surface(accessVertices),accessUV=[];for(let i=0;i<accessVertices.length;i+=3)accessUV.push(accessVertices[i]/2,accessVertices[i+2]/2);accessGeometry.setAttribute('uv',new T.Float32BufferAttribute(accessUV,2));const accessMesh=new T.Mesh(accessGeometry,new T.MeshStandardMaterial({color:0xb0a17a,map:grain,flatShading:true,roughness:.88,metalness:.02}));accessMesh.receiveShadow=true;scene.add(accessMesh);const wetCityGroup=buildRoads(scene);for(const b of data.buildings){compileBuilding(kit,b,arrivalTreads);compilePieces(kit,cityForecourtPlan(b,groundHeight).pieces);}
+  const terrainMesh=buildTerrain(scene,data.trees,kit.forest);const accessVertices=accessSurface(data.accessPaths,terrainHeight,TERRAIN),accessGeometry=surface(accessVertices),accessUV=[];for(let i=0;i<accessVertices.length;i+=3)accessUV.push(accessVertices[i]/2,accessVertices[i+2]/2);accessGeometry.setAttribute('uv',new T.Float32BufferAttribute(accessUV,2));const accessMesh=new T.Mesh(accessGeometry,new T.MeshStandardMaterial({color:0xb0a17a,map:grain,flatShading:true,roughness:.88,metalness:.02}));accessMesh.receiveShadow=true;scene.add(accessMesh);const wetCityGroup=buildRoads(scene);for(const b of data.buildings){compileBuilding(kit,b,arrivalTreads,data.buildings);compilePieces(kit,cityForecourtPlan(b,groundHeight).pieces);}
   kit.geometries.trunk=coastalTrunk();kit.geometries.pine=shorePine();kit.geometries.crown=broadCrown();
   for(const t of data.trees)tree(kit,t.x,t.y,t.z,t.scale,t.kind,t.rotation);
   for(const r of data.rocks)kit.add('granite',r.x,r.y+r.s*.35,r.z,r.s,r.s*.7,r.s*.8,0x75796e,r.r,null,.25);
