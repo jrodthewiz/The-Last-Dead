@@ -29,23 +29,26 @@ local.update(state,{onGround:true,speed:0},stride,1/60,{visible:true});
 const idle=sample();assert.ok(Math.abs(floor())<1e-5);
 // At maximum down-look both the trousers and boots enter the camera frustum,
 // including portrait framing. At level view no jacket triangle covers aim.
+const projected=new T.Vector3();
 let checkedViews=0;
 for(const aspect of [16/9,9/16])for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2]){
  state.yaw=yaw;local.update(state,{onGround:true,speed:0},stride,0,{visible:true});
  camera.aspect=aspect;camera.updateProjectionMatrix();camera.position.set(state.x,state.y+1.7,state.z);camera.rotation.set(-1.35,-yaw,0,'YXZ');camera.updateMatrixWorld(true);
+ // Only the camera pitch changes between checks. Keep the world pose intact.
+ const pose=sample();
  let boots=0,trousers=0;
- for(const v of sample()){const projected=v.clone().project(camera);if(Math.abs(projected.x)<.95&&Math.abs(projected.y)<.95&&Math.abs(projected.z)<1){if(v.y<.25)boots++;if(v.y>.4&&v.y<1.05)trousers++;}}
+ for(const v of pose){projected.copy(v).project(camera);if(Math.abs(projected.x)<.95&&Math.abs(projected.y)<.95&&Math.abs(projected.z)<1){if(v.y<.25)boots++;if(v.y>.4&&v.y<1.05)trousers++;}}
  assert.ok(boots>10,`Boots missing at aspect ${aspect}, yaw ${yaw}`);assert.ok(trousers>10);
  camera.rotation.x=0;camera.updateMatrixWorld(true);
- const nearAim=sample().filter(v=>{const n=v.clone().project(camera);return Math.abs(n.x)<.12&&Math.abs(n.y)<.12&&Math.abs(n.z)<1;});
- assert.equal(nearAim.length,0,'Local torso must not obstruct level aim');checkedViews++;
+ const nearAim=pose.some(v=>{projected.copy(v).project(camera);return Math.abs(projected.x)<.12&&Math.abs(projected.y)<.12&&Math.abs(projected.z)<1;});
+ assert.equal(nearAim,false,'Local torso must not obstruct level aim');checkedViews++;
 }
-state.yaw=0;let maxFloorError=0,walking=null,running=null;
+state.yaw=0;let maxFloorError=0,walking=null;
 for(let i=0;i<120;i++){
  stride.phase=i*.11;state.x=i*.04;state.y=i<60?0:.4;
  local.update(state,{onGround:true,speed:i<60?5.2:9.3,sprinting:i>=60},stride,1/60,{visible:true});
  maxFloorError=Math.max(maxFloorError,Math.abs(floor()-state.y));
- if(i===30)walking=sample();if(i===90)running=sample();
+ if(i===30)walking=sample();
 }
 assert.ok(maxFloorError<1e-5,'Animated soles must stay on player support height');
 assert.ok(walking.some((v,i)=>v.clone().sub(new T.Vector3(1.2,0,0)).distanceTo(idle[i])>.04),'Walking must animate the body');

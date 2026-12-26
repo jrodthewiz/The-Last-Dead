@@ -58,8 +58,10 @@ game's room API on its canonical origin so lobby discovery, relay traffic and
 solo saves continue using the existing service and browser storage.
 
 `npm.cmd run build:site` prepares `sites/blackwater/public` and the generated
-HTML/API modules from the canonical root sources. It uses only the dedicated
-`dist/sites-stage` subfolder and leaves the running local game's main dist intact.
+HTML/API modules from the canonical root sources. It builds in the dedicated
+`dist/sites-stage` subfolder, removes hosting exclusions there, then moves the
+prepared tree into `public`. Across filesystems it copies the tree and removes
+the stage after a successful copy. The local game's main dist stays intact.
 The Sites wrapper is a Vinext Worker with an ASSETS binding and D1 `DB`.
 Install/build and publication use the Sites plugin's official helpers.
 On Windows, put Git's `bin` directory ahead of System32 when invoking the
