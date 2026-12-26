@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Vector3} from '../vendor/three.module.js';
+import {rescueGlove} from '../island/rescue-glove.js';
 import {createCarbineAction,createSleevePose} from '../island/carbine-action.js';
 
 const rig=()=>{
@@ -46,5 +47,24 @@ test('carbine sleeve length and wrist seating survive rewind, repeat and interru
     }
     assert.ok(arms[0].hand.position.distanceTo(new Vector3(-.037,-.012,-.29))<1e-8);
     assert.ok(arms[1].hand.position.distanceTo(new Vector3(.028,-.06,.10))<1e-8);
+  }
+});
+
+test('gloves release below the grip and return exactly on magazine and bolt contacts',()=>{
+  const gun=new Group(),foreGlove=rescueGlove(gun,-1),firingGlove=rescueGlove(gun,1);
+  const support=foreGlove.hand,trigger=firingGlove.hand;
+  const pose=createCarbineAction({foreGlove,firingGlove,support,trigger,magazine:new Group(),bolt:new Group()});
+  for(const [glove,p,contact,side] of [[foreGlove,.093,.32,1],[firingGlove,.756,.83,-1]]){
+    pose(-1);
+    const closed=glove.fingers.quaternion.clone();
+    pose(p);
+    const released=closed.invert().multiply(glove.fingers.quaternion);
+    assert.ok(new Vector3(side,0,0).applyQuaternion(released).y<-.58);
+    pose(contact);
+    const hold=glove.fingers.quaternion.clone();
+    pose(p);pose(contact);
+    assert.ok(glove.fingers.quaternion.equals(hold));
+    pose(-1);
+    assert.ok(glove.fingers.quaternion.equals(hold));
   }
 });

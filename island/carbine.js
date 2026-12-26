@@ -5,6 +5,7 @@ import {rolledBox} from './prop-finish.js';
 import {gaitLift,shoulderSwing} from './first-person-motion.js';
 import {weaponResponse,weaponDraw,reloadWeight} from './weapon-response.js';
 import {createCarbineAction,createSleevePose} from './carbine-action.js';
+import {rescueGlove} from './rescue-glove.js';
 import {rescueWatch} from './rescue-watch.js';
 import {oilskinMap,oilskinShell} from './rescue-sleeve.js';
 import {createLookSway} from './look-sway.js';
@@ -28,7 +29,7 @@ export function makeRifle(camera){
   }
   m.cloth.map=oilskinMap();
   m.cloth.vertexColors=true;
-  m.wood.color.setHex(0x9f917e);m.cloth.color.setHex(0xb4bebe);m.glove.color.setHex(0x60503a);
+  m.wood.color.setHex(0x9f917e);m.cloth.color.setHex(0xb4bebe);m.glove.color.setHex(0x503e31);
   // Worn blue enamel with pale salt scratches, painted into the shared map.
   const enamel=m.steel.map.image.getContext('2d');
   for(let i=0;i<44;i++){
@@ -183,26 +184,13 @@ export function makeRifle(camera){
   // Leather sling and rivets break up the hard mechanical silhouette.
   const curve=new T.CatmullRomCurve3([new T.Vector3(-.047,-.02,.27),new T.Vector3(-.068,-.15,.03),new T.Vector3(-.049,-.09,-.25),new T.Vector3(-.045,-.005,-.38)]);
   mesh(gun,new T.TubeGeometry(curve,12,.007,4,false),'end');
-  function hand(parent,side){
-    const g=new T.Group();parent.add(g);
-    const palm=mesh(g,new T.SphereGeometry(1,20,14),'glove');palm.scale.set(.032,.038,.043);
-    box(g,0,.028,.003,.049,.010,.057,'seam');
-    // Four separate bent fingers wrap under the furniture, with exposed tips.
-    for(let i=0;i<4;i++){
-      if(side===1&&i===0)continue; // The trigger index has its own contact pose.
-      const z=(i-1.5)*.018,a=[side*.023,-.003,z],b=[side*.035,-.028,z],c=[side*.012,-.043,z];
-      rod(g,a,b,.0095,'glove',.0085);rod(g,b,c,.0085,'glove',.0075);
-      mesh(g,new T.IcosahedronGeometry(.0095,2),'glove',...b);
-    }
-    rod(g,[-side*.025,.02,.015],[-side*.041,.003,-.014],.012,'glove',.009);
-    rod(g,[-side*.041,.003,-.014],[-side*.020,-.01,-.030],.009,'glove',.007);
-    return g;
-  }
-  const trigger=hand(gun,1);trigger.position.set(.028,-.06,.10);trigger.rotation.set(-.45,0,.27);
+  const firingGlove=rescueGlove(gun,1,m.glove,m.seam);
+  const foreGlove=rescueGlove(gun,-1,m.glove,m.seam);
+  const trigger=firingGlove.hand;trigger.position.set(.028,-.06,.10);trigger.rotation.set(-.45,0,.27);
   trigger.attach(rod(gun,[.05,-.05,.095],[.059,-.034,.060],.009,'glove',.008));
   trigger.attach(rod(gun,[.059,-.034,.060],[.025,-.043,.030],.008,'glove',.007));
   trigger.attach(rod(gun,[.025,-.043,.030],[.007,-.048,.024],.007,'glove',.006));
-  const support=hand(gun,-1);support.position.set(-.037,-.012,-.29);support.rotation.z=-1.1;
+  const support=foreGlove.hand;support.position.set(-.037,-.012,-.29);support.rotation.z=-1.1;
   // Sleeves connect wrists to elbows, rather than floating rectangular cuffs.
   function arm(side){
     const g=new T.Group();gun.add(g);
@@ -279,7 +267,7 @@ export function makeRifle(camera){
   const tickWatch=rescueWatch(left.g);
   const leftPose=createSleevePose(left,support,-1);
   const rightPose=createSleevePose(right,trigger,1);
-  const action=createCarbineAction({support,trigger,magazine,bolt});
+  const action=createCarbineAction({support,trigger,magazine,bolt,foreGlove,firingGlove});
   const flash=new T.Object3D();flash.position.set(0,.069,-.786);gun.add(flash);
   const muzzleFlare=createMuzzleFlare(flash,.096);
   let wasVisible=false,equipAge=1,shotAge=9,lastShot=0;const firePose={},drawPose={};const sway=createLookSway({response:9,xGain:-.3/60,yGain:-.3/60,maxRate:4.8});
@@ -311,6 +299,6 @@ export function makeRifle(camera){
   // siblings, keeping both hands, their wrists and moving props independent.
   bakeWeaponVertexMeta(gun);
   const exclude=new Set([left.wrist,right.wrist,flash]);
-  for(const part of [gun,trigger,support,magazine,bolt])batchFieldWeapon(part,{directOnly:true,exclude});
+  for(const part of [gun,trigger,support,magazine,bolt,foreGlove.fingers,firingGlove.fingers])batchFieldWeapon(part,{directOnly:true,exclude});
   api.update(0,false,0,0,-1,true);return api;
 }

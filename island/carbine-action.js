@@ -9,7 +9,7 @@ const boltGrip=new Vector3(.115,.052,-.040);
 
 // The magazine, wrists and handle sample the same clock. Replaying any
 // phase, including a cancellation, needs no time step or previous pose.
-export function createCarbineAction({support,trigger,magazine,bolt}){
+export function createCarbineAction({support,trigger,magazine,bolt,foreGlove,firingGlove}){
   const seat=new Vector3(),knob=new Vector3();
   return function pose(p,shotTravel=0){
     const take=ease(p,.018,.17),release=ease(p,.678,.858);
@@ -34,7 +34,10 @@ export function createCarbineAction({support,trigger,magazine,bolt}){
     bolt.position.z=p<0?shotTravel:.065*pull;
     knob.copy(boltGrip);knob.z+=bolt.position.z;
     trigger.position.copy(firingHand).lerp(knob,charging);
-    trigger.position.x+=.055*(4*out*(1-out)+4*back*(1-back));
+    const open=4*out*(1-out)+4*back*(1-back);
+    foreGlove?.open(reachArc+returnArc);
+    firingGlove?.open(open);
+    trigger.position.x+=.055*open;
     trigger.rotation.set(-.45+.28*charging,-.39*charging,.27-.71*charging);
   };
 }
