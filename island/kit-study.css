@@ -272,3 +272,31 @@
  #title #coast-audio{top:8px;bottom:auto;left:auto;right:10px}
  #title .title-footer{display:flex}
 }
+
+/* Share illustrations between the rack and the paper detail card. */
+#backpack .pack-weapon>span {
+ font:600 clamp(12px,1.15vw,16px)/1.08 var(--station);
+ letter-spacing:.055em;text-transform:uppercase
+}
+#backpack .weapon-list .pack-weapon svg.armory-plate {
+ width:min(88%,134px);height:clamp(30px,6.2vh,58px);
+ filter:drop-shadow(0 2px 1px #070c0e8c)
+}
+#backpack .pack-weapon.is-undiscovered svg {opacity:.52;filter:grayscale(.84)}
+#backpack .weapon-list .pack-weapon.is-undiscovered svg.armory-plate {filter:grayscale(.84)}
+#backpack #pack-detail .pack-illustration svg.armory-plate {
+ width:min(100%,242px);height:100%;max-height:90px;filter:drop-shadow(1px 4px 2px #715d3e33)
+}
+@media(max-height:540px),(max-width:700px) {
+ #backpack .weapon-list .pack-weapon svg.armory-plate {width:min(95%,90px);height:30px}
+ #backpack .pack-weapon>span {font-size:12px;letter-spacing:.02em}
+ #backpack #pack-detail .pack-illustration svg.armory-plate {max-height:52px}
+}
+
+/* Reserve room for range and damage in the fixed-height equipment pane. */
+#backpack[data-category=weapons] #pack-detail .pack-illustration:has(.armory-plate) {height:clamp(56px,10vh,88px)}
+@media(max-width:700px),(max-height:540px){
+ #backpack[data-category=weapons] #pack-detail .pack-illustration:has(.armory-plate) {height:44px}
+ #backpack[data-category=weapons] #pack-detail .pack-detail-copy>.eyebrow {margin:0}
+ #backpack[data-category=weapons] #pack-detail .pack-weapon-facts {margin:3px 0;padding:3px 0}
+}
