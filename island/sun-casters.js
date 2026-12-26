@@ -9,16 +9,18 @@ export function createViewBatches(scene,tiles){
     const shape=mesh.userData.kitShape;
     const grass=['fern','tuft','meadow','sedge'].includes(shape);
     const stone=shape==='shingle'||shape==='granite'||shape==='headland'||shape==='rock';
-    const individual=grass||shape==='crown'||shape==='pine'||shape==='trunk'||stone;
+    const foliage=grass||shape==='crown'||shape==='pine'||shape==='trunk';
     // Keep large city blocks on their own buffers. Only small batches
     // of trim, fixtures and interiors benefit from a combined draw.
     const trim=(shape==='box'||shape==='cylinder'||shape==='cone')&&mesh.count<=512;
-    if(!individual&&!trim&&shape!=='sphere')continue;
+    if(!foliage&&!stone&&!trim&&shape!=='sphere')continue;
+    // All remaining Kit instances are stationary. Trim and fixtures often
+    // share one tile across several rooms, usually behind the viewer.
     for(const level of shape==='pine'?['near','far']:['all']){
       const key=shape+level;
-      if(!groups.has(key))groups.set(key,{level,tiles:[],total:0,individual});
+      if(!groups.has(key))groups.set(key,{level,tiles:[],total:0});
       const group=groups.get(key);
-      group.tiles.push({mesh,inView:false,whole:false,selected:individual?new Uint8Array(mesh.count):null});group.total+=mesh.count;
+      group.tiles.push({mesh,inView:false,whole:false,selected:new Uint8Array(mesh.count)});group.total+=mesh.count;
     }
   }
   // Sprays have a live prefix that changes as the player moves. Only
@@ -26,7 +28,7 @@ export function createViewBatches(scene,tiles){
   for(const mesh of scene.children){
     if(!mesh.userData.sprayLayer)continue;
     const key=mesh.geometry.uuid+mesh.material.uuid;
-    if(!groups.has(key))groups.set(key,{level:'all',tiles:[],total:0,spray:true,individual:true});
+    if(!groups.has(key))groups.set(key,{level:'all',tiles:[],total:0,spray:true});
     const group=groups.get(key);
     group.tiles.push({mesh,inView:false,version:-1,whole:false,selected:new Uint8Array(mesh.instanceMatrix.count)});
     group.total+=mesh.instanceMatrix.count;
@@ -114,7 +116,7 @@ export function createViewBatches(scene,tiles){
           if(visible&&group.spray&&tile.version!==m.instanceMatrix.version){
             tile.version=m.instanceMatrix.version;tile.refresh=true;dirty=true;
           }
-          if(visible&&group.individual){
+          if(visible){
             const whole=entirelyInside(m.boundingSphere);
             if(whole!==tile.whole){dirty=true;tile.whole=whole;}
             if(!whole&&selectInstances(tile))dirty=true;
@@ -127,7 +129,7 @@ export function createViewBatches(scene,tiles){
         for(const {mesh:m,inView,selected,whole} of tiles)if(inView){
           hidden.push(m);
           if(!dirty)continue;
-          if(group.individual&&!whole){at=packInstances(m,selected,batch,at);continue;}
+          if(!whole){at=packInstances(m,selected,batch,at);continue;}
           if(group.spray){
             batch.instanceMatrix.array.set(m.instanceMatrix.array.subarray(0,m.count*16),at*16);
             batch.instanceColor.array.set(m.instanceColor.array.subarray(0,m.count*3),at*3);
@@ -141,7 +143,7 @@ export function createViewBatches(scene,tiles){
           attributes[3].array.set(attrs.artMeta.array,at*4);
           at+=m.count;
         }
-        if(group.individual)count=dirty?at:batch.count;
+        count=dirty?at:batch.count;
         batch.count=count;
         if(!count)continue;
         batch.visible=true;

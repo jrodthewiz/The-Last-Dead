@@ -34,7 +34,7 @@ test('main view batches preserve art attributes and restore visibility across ca
   view.restore();assert.ok(!tiles[0].visible&&tiles[1].visible);
 });
 
-for(const shape of ['meadow','rock','granite','shingle','headland'])test(shape+' only uploads changes at a view boundary and restores all shadow casters',()=>{
+for(const shape of ['meadow','rock','granite','shingle','headland','cylinder','box','cone','sphere'])test(shape+' only uploads changes at a view boundary and restores all shadow casters',()=>{
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(75,1,.1,100);
   const g=new T.BoxGeometry();
   g.setAttribute('artRole',new T.InstancedBufferAttribute(new Float32Array([1,2]),1));
