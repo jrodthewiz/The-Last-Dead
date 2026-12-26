@@ -5,6 +5,7 @@ import {rolledBox} from './prop-finish.js';
 import {gaitLift,shoulderSwing} from './first-person-motion.js';
 import {weaponResponse,weaponDraw,reloadWeight} from './weapon-response.js';
 import {createCarbineAction,createSleevePose} from './carbine-action.js';
+import {rescueWatch} from './rescue-watch.js';
 import {oilskinMap,oilskinShell} from './rescue-sleeve.js';
 import {createLookSway} from './look-sway.js';
 import {consoleMaterial} from './retro-materials.js';
@@ -221,7 +222,7 @@ export function makeRifle(camera){
     band(.15,.065,.060,'tape');
     band(.15,.022,.061,'trim');
     band(.32,.058,.052,'seam');
-
+    batchFieldWeapon(sleeve,{directOnly:true});
   }
   // Wrap the painted prop in worn canvas. The layered edging follows
   // the loft instead of intersecting the silhouette at an angle.
@@ -275,6 +276,7 @@ export function makeRifle(camera){
     const mark=box(gun,-.036,.049,-.12+i*.014,.003,.018,.005,'trim');
     mark.rotation.x=-.25;
   }
+  const tickWatch=rescueWatch(left.g);
   const leftPose=createSleevePose(left,support,-1);
   const rightPose=createSleevePose(right,trigger,1);
   const action=createCarbineAction({support,trigger,magazine,bolt});
@@ -299,6 +301,7 @@ export function makeRifle(camera){
       root.position.x+=swayX*(1-aim*.8)+drawPose.x;root.position.y+=swayY*(1-aim*.8)+drawPose.y;root.position.z+=drawPose.z;root.rotation.x+=drawPose.pitch;root.rotation.z+=swayX*.6+drawPose.roll+roll*.009;root.position.x+=roll*.006;
       action(p,(shotSequence===null?recoil:firePose.pulse)*.04);
       leftPose(tilt*.039);
+      tickWatch(time);
       rightPose(tilt*.012);
       const flareAge=shotSequence===null?(recoil>.78?0:1):shotAge;
       flash.visible=flareAge<.23;muzzleFlare.update(flareAge,shotSequence??0);
