@@ -12,6 +12,18 @@ export function coastalVehicle(pickup){
      colors.push(col.r*a,col.g*a,col.b*a);
    }
    g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+   // Use the same eight bytes as the primitive UVs. There is no atlas on
+   // these shells. Keep signed local metres after the parking tile merge.
+   const surface=new Int16Array(p.count*4);
+   const finish=c===glass?1:c===paint?2:c===0x171b1d?3:c===0xc7ba93?4:c===steel?5:0;
+   for(let i=0;i<p.count;i++){
+     surface[i*4]=Math.round(p.getX(i)*8192);
+     surface[i*4+1]=Math.round(p.getY(i)*8192);
+     surface[i*4+2]=Math.round(p.getZ(i)*8192);
+     surface[i*4+3]=finish;
+   }
+   g.deleteAttribute('uv');
+   g.setAttribute('vehicleSurface',new T.BufferAttribute(surface,4));
    parts.push(g);
  }
  // Folded perimeter and rolled shoulder for stamped sheet metal. Each

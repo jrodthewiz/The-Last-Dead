@@ -31,7 +31,11 @@ export function createParkedVehicleBatches(scene,template,placements,floorAt){
  geometry.computeBoundingBox();geometry.computeBoundingSphere();
  // Separate the existing dark wreck material from intact cars. Merging rigid
  // geometry avoids introducing instancing shader variants during startup.
- const wreckMaterial=material.clone();wreckMaterial.color.multiplyScalar(.65);paintStylizedEntity(wreckMaterial,'wreck');
+ // A Material clone copies userData but not the installed shader hook.
+ const wreckMaterial=material.clone();
+ delete wreckMaterial.userData.entityStyled;
+ wreckMaterial.color.multiplyScalar(.65);
+ paintStylizedEntity(wreckMaterial,'wreck');
  const tiles=new Map();
  for(const p of placements){const x=Math.floor(p.x/192),z=Math.floor(p.z/192),key=x+','+z+':'+(p.wreck?'wreck':'parked');if(!tiles.has(key))tiles.set(key,{x,z,wreck:!!p.wreck,items:[]});tiles.get(key).items.push(p);}
  const dummy=new T.Object3D(),meshes=[];

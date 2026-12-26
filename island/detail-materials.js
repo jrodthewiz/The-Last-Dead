@@ -733,8 +733,16 @@ ${mode==='zombie'?`
 }`
     );
     if(mode==='vehicle'||mode==='wreck'){
+      // After rigid merging the built-in position is relative to a whole
+      // parking tile. Retain the original car-space paint height and trim.
+      shader.vertexShader='attribute vec4 vehicleSurface;varying float vFinish;\n'+shader.vertexShader
+        .replace('vEntRestY = position.y;','vEntRestY = vehicleSurface.y/8192.; vFinish=vehicleSurface.w;')
+        .replace('vEntRestP = position;','vEntRestP = vehicleSurface.xyz/8192.;');
+      shader.fragmentShader='varying float vFinish;\n'+shader.fragmentShader;
+    }
+    if(mode==='vehicle'||mode==='wreck'){
       shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-        float pane=step(.012,diffuseColor.b-diffuseColor.r)*step(.008,diffuseColor.b-diffuseColor.g);
+        float pane=1.-step(.5,abs(vFinish-1.));
         vec3 ray=reflect(-eVW,eWN);
         vec2 sheet=vec2(vEntRestP.x+.37*vEntRestP.z,vEntRestY);
         float wet=entNoise(vEntRestP.xz*7.+vEntRestP.y*3.);
@@ -755,12 +763,12 @@ ${mode==='zombie'?`
           float edge=smoothstep(.02,.115,vEntRestY-.95);
           outgoingLight=outgoingLight*.065+env*(.35+.7*grazing)*(.45+.55*edge);
           outgoingLight+=vec3(.042,.061,.076)*(bead+.12*smoothstep(.66,.89,runoff));
-        }else if(diffuseColor.r>.027&&diffuseColor.r<.3){
+        }else if(abs(vFinish-2.)<.5){
           float lacquer=(.13+.37*grazing)*(1.-grime)*(.73+.27*wet);
           outgoingLight+=env*lacquer+vec3(.027,.033,.036)*bead;
           outgoingLight=mix(outgoingLight,vec3(.11,.064,.034),grime*smoothstep(.64,.88,runoff)*.52);
         }
-        if(diffuseColor.r>.39&&diffuseColor.g>.32&&diffuseColor.b<.39){
+        if(abs(vFinish-4.)<.5){
           float lens=.5+.5*sin(322.*vEntRestP.x);
           float filament=pow(max(0.,cos(19.64*vEntRestP.x)),4.);
           outgoingLight*=.66+.22*lens;
@@ -770,8 +778,8 @@ ${mode==='zombie'?`
     }
   };
 
-  const suffix = isPhysical ? '-stylized-entity-std-v5' : '-stylized-entity-lambert-v5';
-  material.customProgramCacheKey = () => previousKey() + suffix + (mode==='zombie'?'-skin-soft-key':'');
+  const suffix = isPhysical ? '-stylized-entity-std-v6' : '-stylized-entity-lambert-v6';
+  material.customProgramCacheKey = () => previousKey() + suffix + (mode==='zombie'?'-skin-soft-key':mode==='vehicle'||mode==='wreck'?'-fleet':'');
   material.needsUpdate = true;
   return material;
 }
