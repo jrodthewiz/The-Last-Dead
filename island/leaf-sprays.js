@@ -61,7 +61,13 @@ export function sprayGeometry(shape,distant=false){
       positions.push(v.x,v.y,v.z);
       uv.push(x,y);
       const k=light*(y?1.2:.54);
-      colors.push(k,k,k);
+      if(shape==='pine'){
+        // Cool, sheltered inner needles give way to sunlit yellow-green
+        // shoots. The two edges face different amounts of open sky.
+        const sky=T.MathUtils.clamp(.5+side.y*(x-.5)*.36+(v.y-8)*.049,0,1);
+        const tipLight=k*(.72+sky*.54);
+        colors.push(tipLight*(.74+y*.24+sky*.19),tipLight,tipLight*(1.14-.27*y-.14*sky));
+      }else colors.push(k,k,k);
     }
     indices.push(offset,offset+1,offset+2,offset+1,offset+3,offset+2);
   }
@@ -74,7 +80,12 @@ export function sprayGeometry(shape,distant=false){
       const height=13*(.27+.73*t),length=(3.25-2.63*t)*(1+.201*(2*rng()-1));
       const root=new T.Vector3(.34*T.MathUtils.smoothstep(height,2,6.8),height,0);
       const tip=root.clone().addScaledVector(radial,length*1.18).addScaledVector(up,.76*t-.93+rng()*.88);
-      const width=.73+length*.59;
+      // Follow the weight of the older lower branches. A little lift at
+      // the leader leaves gaps for the sky between the upper whorls.
+      const twist=Math.sin(i*2.39+2*a),whorl=Math.sin(height*3.1+a*.37);
+      tip.y+=.53*t-.81*(1.-t)+.28*whorl;
+      tip.addScaledVector(side,.16*length*twist);
+      const width=(.73+length*.59)*(.94+.10*whorl);
       if(farPine){
         // Tilt alternating fans into view even from the valley floor.
         side.applyAxisAngle(radial,(i%2?1:-1)*(.67+rng()*.61));
@@ -82,8 +93,14 @@ export function sprayGeometry(shape,distant=false){
         spray(root,tip,side.multiplyScalar(width*1.45),.86+t*.50);
         continue;
       }
-      spray(root,tip,side.clone().multiplyScalar(width),.84+t*.45);
-      spray(root,tip,up.multiplyScalar(width*.88),.74+t*.55);
+      // Offset the hanging fork from the main shoot. Avoid edge-on
+      // horizontal cards when viewing the canopy from below a ridge.
+      const bank=(i%2?1:-1)*(.54+.39*twist);
+      const axis=side.clone().applyAxisAngle(radial,bank);
+      const fork=tip.clone().lerp(root,.11+.08*whorl).addScaledVector(side,.19*width*twist);
+      fork.y-=width*(.13+.12*(1.-t));
+      spray(root,tip,axis.multiplyScalar(width),.81+t*.52);
+      spray(root,fork,up.applyAxisAngle(radial,bank*.73).multiplyScalar(width*.79),.66+t*.49);
     }else if(shape==='crown'){
       const y=2*t-1;
       radial.multiplyScalar(Math.sqrt(1-y*y)).addScaledVector(up,y);
@@ -144,7 +161,9 @@ export function leafLayers(scene,wind){
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
         vec4 leaf=texture2D(map,vMapUv);
         float value=dot(leaf.rgb,vec3(.25,.65,.10));
-        diffuseColor.rgb*=vec3(.86,1.,.97)*(.22+value*2.25);
+        ${shape==='pine'
+          ? 'diffuseColor.rgb*=vec3(.93,1.,.93)*(.17+value*2.78);'
+          : 'diffuseColor.rgb*=vec3(.86,1.,.97)*(.22+value*2.25);'}
         diffuseColor.a*=leaf.a;
       `);
     };

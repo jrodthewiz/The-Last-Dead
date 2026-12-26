@@ -103,3 +103,20 @@ test('sprays cull to active trees and reappear at either end of a tile',t=>{
     assert.ok(near.boundingSphere.radius<source.boundingSphere.radius);
   }
 });
+
+test('windward pine forks droop below their paired boughs without extra cards',()=>{
+ const g=sprayGeometry('pine'),{position:p,color:c}=g.attributes;
+ const centre=(i,k)=>.5*(p.getY(i+k)+p.getY(i+k+1));
+ const fall=[];
+ let shelves=0;
+ for(let i=0;i<p.count;i+=8){
+  fall.push(centre(i,2)-centre(i,0));
+  if(Math.abs(p.getY(i+3)-p.getY(i+2))<.05)shelves++;
+  assert.ok(centre(i,6)<centre(i,2));
+  assert.ok(c.getX(i+2)>c.getX(i));
+ }
+ assert.ok(fall.slice(0,20).every(y=>y<0));
+ assert.ok(fall.slice(-20).filter(y=>y>0).length>11);
+ assert.ok(shelves<2);
+ assert.equal(g.index.count,328*3);
+});
