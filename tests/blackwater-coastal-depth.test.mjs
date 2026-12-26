@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
-import {horizonGeometry,installSunCasters,packSunTile} from '../island/sun-casters.js';
+import {horizonGeometry,horizonTransforms,installSunCasters,packSunTile} from '../island/sun-casters.js';
 import {boundSkin} from '../island/skin-cache.js';
 import {rolledBox} from '../island/prop-finish.js';
 import {separateDockworkerHands} from '../island/actors.js';
@@ -150,4 +150,15 @@ test('static depth follows the sun, membership and pine detail, never actors',()
   scene.updateMatrixWorld();
   render(10);render(10);render(10);render(10);render(1);
   assert.deepEqual(copies,['save','reuse','save','reuse','save','reuse','save','reuse']);
+});
+
+test('fog silhouettes preserve thin walls and poles, leaving full source matrices intact',()=>{
+ const items=[{sx:2.8,sy:.17,sz:.14},{sx:.22,sy:3,sz:3.2},{sx:.12,sy:10,sz:.08}];
+ const data=Float32Array.from({length:48},(_,i)=>i);
+ const original=data.slice();
+ for(const shape of ['box','cylinder']){
+  assert.deepEqual(horizonTransforms(shape,items,data),original.slice(16));
+  assert.deepEqual(data,original);
+ }
+ assert.equal(horizonTransforms('trunk',items,data),data);
 });

@@ -1,7 +1,7 @@
 import {createCoastalRain} from './coastal-rain.js';
 import {storm,stormLight} from './storm-sky.js';
 import {createRoomLight} from './room-light.js';
-import {horizonGeometry} from './sun-casters.js';
+import {horizonGeometry,horizonTransforms} from './sun-casters.js';
 import {ferryPier} from './ferry-pier.js';
 import {berthFerry,EAST_FERRY_X,hullDistanceGLSL} from './ferry-shell.js';
 import {ferryTopside} from './ferry-topside.js';
@@ -200,7 +200,8 @@ class Kit {
       if(!detail&&shape!=='pine'&&shape!=='crown'){
         if(!skyline.has(shape))skyline.set(shape,{tiles:[],capacity:0});
         const group=skyline.get(shape);
-        group.tiles.push({mesh,selected:false});group.capacity+=mesh.count;
+        const matrices=horizonTransforms(shape,items,mesh.instanceMatrix.array);
+        group.tiles.push({mesh,matrices,selected:false});group.capacity+=matrices.length/16;
       }
       if(detail)detailMeshes.push({mesh,distance,bounds,room:!!roomTile});calls++;
     }
@@ -208,7 +209,7 @@ class Kit {
     // All shapes and lettering in that tile share one visibility decision.
     // A plaque must never survive after its backing or partition disappears.
     for(const p of this.labels)if(p.roomTile){if(!roomBounds.has(p.roomTile))roomBounds.set(p.roomTile,new T.Sphere());roomBounds.get(p.roomTile).union(new T.Sphere(new T.Vector3(p.x,p.y,p.z),Math.hypot(p.w,p.h)/2));}
-    // Far tiles use exactly the same transforms but no surface lighting.
+    // The opaque fog uses the same transforms for the retained silhouettes.
     // Pack only visible tiles, and reuse the upload until membership changes.
     for(const [shape,group] of skyline){
       const g=this.geometries[shape];
@@ -239,9 +240,9 @@ class Kit {
         }
         if(!dirty)continue;
         batch.count=0;
-        for(const {mesh,selected} of tiles)if(selected){
-          batch.instanceMatrix.array.set(mesh.instanceMatrix.array,batch.count*16);
-          batch.count+=mesh.count;
+        for(const {matrices,selected} of tiles)if(selected){
+          batch.instanceMatrix.array.set(matrices,batch.count*16);
+          batch.count+=matrices.length/16;
         }
         batch.visible=batch.count>0;
         if(batch.visible){

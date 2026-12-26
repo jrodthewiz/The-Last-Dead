@@ -308,6 +308,28 @@ export function installSunCasters(renderer,scene,sun,tiles,mainCamera,enemies=[]
 
 // Fully fogged draws have no UV or normal seams. Share coincident
 // corners while preserving every triangle and its winding.
+// Beyond the fully opaque fog plane, the brushwork of a facade only
+// contributes its silhouette. Keep wall sheets even when paper thin,
+// and tall masts even when narrow. Drop short trim with two thin axes.
+export function horizonTransforms(shape,items,matrices){
+  if(shape!=='box'&&shape!=='cylinder')return matrices;
+  const retained=[];
+  for(let i=0;i<items.length;i++){
+    const {sx,sy,sz}=items[i];
+    const x=Math.abs(sx),y=Math.abs(sy),z=Math.abs(sz);
+    const span=Math.max(x,y,z);
+    const width=Math.max(Math.min(x,y),Math.min(y,z),Math.min(x,z));
+    if(width>=1.04||span>=5.8)retained.push(i);
+  }
+  if(retained.length===items.length)return matrices;
+  const out=new Float32Array(retained.length*16);
+  for(let j=0;j<retained.length;j++){
+    const start=retained[j]*16;
+    out.set(matrices.subarray(start,start+16),j*16);
+  }
+  return out;
+}
+
 export function horizonGeometry(source){
   const g=new T.BufferGeometry(),p=source.attributes.position,points=[],keys=new Map(),index=[];
   for(let i=0;i<(source.index?.count??p.count);i++){
