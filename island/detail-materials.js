@@ -468,6 +468,22 @@ float wD=1.+wNh*wNh*(wA2-1.);
 float wLobe=wA2/(wD*wD+.0001);
 outgoingLight+=directionalLights[0].color*wReflectance*wNdl*wLobe*.076;
 #endif
+// A blued surface keeps its body colour under the bright horizon. Let
+// worn bevels break through the finish. Compress luminance before the
+// separate flash so neither the flash nor brass fittings lose energy.
+if(uWeaponParams.x==1.){
+ float polish=smoothstep(.81,.87,uWeaponParams.y);
+ float exposed=clamp(.68*polish+.69*wEdge+.32*wRub,0.,1.);
+ float film=1.-exposed;
+ float bands=sin(116.*(vWeaponLocal.x+.48*vWeaponLocal.y)+2.4*wTap.a);
+ vec3 oxide=mix(vec3(.49,.62,.77),vec3(.94,.90,.84),wRub);
+ outgoingLight*=mix(vec3(1.),oxide*(.97+.045*bands+.048*wLine),film);
+ float hot=dot(outgoingLight,vec3(.2126,.7152,.0722));
+ float shoulder=mix(.11,.31,exposed);
+ float range=mix(.18,.73,exposed);
+ float peak=max(0.,hot-shoulder);
+ outgoingLight*=(min(hot,shoulder)+peak/(1.+peak/range))/max(1.e-6,hot);
+}
 // Finite muzzle radius limits the highlight right at the front sight.
 ${this.userData.flashBounce?`
 if(uFlashBounce.w>0.){
@@ -497,7 +513,7 @@ gl_FragColor.a = .90;`
     );
   };
 
-  const suffix = isPhysical ? '-weapon-hero-std-v3' : '-weapon-hero-lambert-v3';
+  const suffix = isPhysical ? '-weapon-hero-std-v4' : '-weapon-hero-lambert-v4';
   material.customProgramCacheKey = () => previousKey() + suffix + (field?'-field':'') + (material.userData.flashBounce?'-bounce':'');
   material.needsUpdate = true;
   return material;
