@@ -172,41 +172,79 @@
  #backpack[data-category=supplies] #pack-grid .pack-item:first-child b::before {font-size:10px}
 }
 
-/* GH · waxed canvas with a removable inventory slip */
-[data-kit=GH] {--tag:Consolas,monospace;--pick:#ffcb81;--text:#fff7df;--soft:#e0e1d3}
-[data-kit=GH] #backpack {
- --cloth-light:rgb(49 62 46 / 72%);--cloth-shadow:rgb(21 29 23 / 80%);
- background:radial-gradient(ellipse,#06101317,#03090c85);
+/* The active field kit uses the same safety ink and typography as play.
+   Keep the analog inventory slip and the hand-drawn item silhouettes. */
+[data-kit=GH] #backpack{
+ --type:var(--station);--tag:var(--station);--copy:var(--radio);--body:var(--radio);
+ --text:var(--ivory);--soft:var(--brine);--pick:var(--rescue);--signal:var(--rescue);
+ --rule:#b2cdc642;--cloth-light:#1e3033f5;--cloth-shadow:#071215f7;
+ background:radial-gradient(ellipse,#0712163d,#040c11ae);
+ font-family:var(--radio);font-variant-numeric:tabular-nums
+}
+[data-kit=GH] #backpack .pack-sheet{border:1px solid #aec8c438;border-top:2px solid #dcba8e;outline:0;border-radius:0;box-shadow:0 14px 55px #01070985}
+[data-kit=GH] #backpack .pack-sheet header{border-bottom:1px solid var(--rule)}
+[data-kit=GH] #backpack .pack-sheet h2{
+ font:600 clamp(26px,3.2vw,48px)/1 var(--station);text-transform:uppercase;letter-spacing:.055em
+}
+[data-kit=GH] #backpack .pack-sheet h2::before{
+ display:inline-block;content:"";height:.7em;width:.42em;transform:skewX(-21deg);margin:0 .35em 0 .1em;
+ background:repeating-linear-gradient(90deg,var(--pick) 0 18%,transparent 18% 36%)
+}
+[data-kit=GH] #backpack .pack-sheet :is(.pack-tabs button,#pack-close,.pack-status,footer,.pack-rack-hint,.pack-item span){
+ font-family:var(--station);font-weight:600;letter-spacing:.075em;text-transform:uppercase
+}
+[data-kit=GH] #backpack .pack-sheet .pack-tabs button[aria-pressed=true]{background:none;color:var(--pick);border-color:var(--pick);box-shadow:inset 0 -2px var(--pick)}
+[data-kit=GH] #backpack .pack-sheet .pack-item{
+ background:linear-gradient(155deg,#aec5c418,#789a9820);border:1px solid var(--rule);border-radius:1px;
+ outline:0;box-shadow:none;color:var(--text)
+}
+[data-kit=GH] #backpack .pack-sheet .pack-item::after{display:none}
+[data-kit=GH] #backpack .pack-sheet .pack-item span{background:none;color:var(--soft);box-shadow:none;padding:2px;font:600 15px/1.05 var(--station);letter-spacing:.055em}
+[data-kit=GH] #backpack .pack-sheet .pack-item.selected{
+ border:1px solid var(--pick);background:linear-gradient(154deg,#ffa85020,#ffbe7938);
+ box-shadow:inset 0 -3px var(--pick)
+}
+[data-kit=GH] #backpack .pack-sheet .pack-item.selected span{color:var(--ivory)}
+[data-kit=GH] #backpack .pack-sheet .pack-item.selected b{
+ color:var(--pitch-black);font:600 15px/1.16 var(--station);letter-spacing:.04em;
+ transform:none;background:var(--pick);border:0;padding:2px 6px;top:5px;right:5px
+}
+[data-kit=GH] #backpack .pack-sheet .pack-item:hover{border-color:var(--pick)}
+[data-kit=GH] #backpack .pack-sheet .pack-item:focus-visible{outline:2px solid var(--ivory);outline-offset:-4px}
+[data-kit=GH] #backpack:not(.is-looting) #pack-detail{
+ --text:#202a2a;--soft:#41514d;--pick:#853214;--label:#fff9ef;--rule:#39444244;
+ background:repeating-linear-gradient(0deg,#6d573909 0 1px,transparent 1px 25px),linear-gradient(98deg,#c8bb9e,#f6f0dc 7%,#efe6cf);
+ outline:none;border:0;border-left:4px solid var(--rescue);border-radius:0;box-shadow:0 4px 9px #0004
+}
+[data-kit=GH] #backpack:not(.is-looting) #pack-detail h3{font-family:var(--station);font-weight:600;letter-spacing:.035em;text-transform:uppercase}
+[data-kit=GH] #backpack #pack-detail .pack-illustration .plate{filter:drop-shadow(1px 4px 2px #715d3e3d)}
+[data-kit=GH] #backpack #pack-detail .pack-detail-copy>.eyebrow{color:var(--pick)}
+[data-kit=GH] #backpack #pack-detail kbd{background:#16282a;color:var(--ivory);border:0}
+[data-kit=GH] #backpack .pack-sheet #pack-detail .pack-health-track i+*{background:#b48c54}
+@media(max-width:760px),(max-height:580px){
+ [data-kit=GH] #backpack .pack-sheet .pack-item.selected b{top:3px;right:4px;font-size:13px;padding:0 3px}
+ [data-kit=GH] #backpack .pack-sheet .pack-item span{font-size:12px;letter-spacing:.025em}
 }
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
- [data-kit=GH] #backpack {--cloth-light:#354532;--cloth-shadow:#151d17}
+ [data-kit=GH] #backpack{--cloth-light:#233638;--cloth-shadow:#071215}
 }
-[data-kit=GH] #backpack .pack-sheet header {border-bottom:3px double #eadabd85}
-[data-kit=GH] #backpack .pack-sheet h2 {font-style:italic;font-weight:700}
-[data-kit=GH] #backpack .pack-sheet .pack-item span {background:#fff1d5;color:#24241e}
-[data-kit=GH] #backpack .pack-sheet .pack-item.selected {
- background:linear-gradient(110deg,#fff7e7,#ead6ad);
- border-color:#fff2d0;outline-color:#936849;box-shadow:0 4px 7px #0007
+#overlay,#inspection,#map-screen,#record-screen{
+ --copy:var(--radio);--book:var(--station);--face:var(--station);--print:var(--station);
+ --console:var(--station);--body:var(--radio);font-family:var(--radio)
 }
-[data-kit=GH] #backpack .pack-sheet .pack-item.selected span {background:#912c20;color:#fff9ea}
-[data-kit=GH] #backpack .pack-sheet .pack-item.selected b {
- color:#992b20;border:2px solid currentColor;transform:rotate(6deg);
- background:#fff5df;line-height:1.08;padding:1px 4px;top:7px;right:8px
+#overlay {--lamp:var(--rescue);--snow:var(--ivory);--deep:var(--pitch-black)}
+#overlay #overlay-title,#record-screen #record-title,#inspection h2,#map-screen h2{
+ font-family:var(--station);font-weight:600;text-transform:uppercase;letter-spacing:.04em
 }
-[data-kit=GH] #backpack:not(.is-looting) #pack-detail {
- --text:#28251e;--soft:#53493c;--pick:#a62f22;--label:#fffaf1;--rule:#77664b70;
- background:repeating-linear-gradient(0deg,#7e593512 0 1px,transparent 1px 25px),
- linear-gradient(97deg,#e8d7b7,#fff9ed 8%,#f8edd6);
- outline:none;border:1px solid #c8b899;border-left:4px double #876849;border-radius:1px;
- box-shadow:2px 3px #cab691,4px 5px #8d7a5a,5px 9px 13px #0006;
+#overlay #pause-actions button{font:600 clamp(18px,1.87vw,27px)/1.1 var(--station);letter-spacing:.07em;text-transform:uppercase}
+#overlay #pause-actions button:is(:focus,:hover){
+ background:linear-gradient(90deg,#ffb66e26,transparent);box-shadow:inset 3px 0 var(--rescue);
+ color:var(--rescue);clip-path:none
 }
-[data-kit=GH] #backpack #pack-detail .pack-illustration .plate {filter:drop-shadow(2px 4px 2px #64451f45)}
-[data-kit=GH] #backpack #pack-detail .pack-detail-copy>.eyebrow {color:var(--pick)}
-[data-kit=GH] #backpack #pack-detail kbd {background:#30281e;color:#fff9ed;border:0}
-[data-kit=GH] #backpack .pack-sheet #pack-detail .pack-health-track i+* {background:#b48c54}
-@media(max-width:760px),(max-height:580px){
- [data-kit=GH] #backpack .pack-sheet .pack-item.selected b {top:3px;right:4px;font-size:13px;padding:0 2px;border-width:1px}
-}
+#overlay #pause-actions button span{font-family:var(--station);color:inherit}
+#overlay #overlay-kicker,#overlay .eyebrow{color:var(--rescue);font:600 15px var(--station);letter-spacing:.18em}
+#overlay #overlay-description{font:500 16px/1.35 var(--radio);color:var(--brine)}
+@media(max-height:580px){#overlay #pause-actions button{font-size:17px}}
 @media(prefers-reduced-motion:no-preference){
  [data-kit=GH] #backpack:not([hidden]):not(.is-looting) #pack-detail {animation:leaf 210ms ease-out}
 }

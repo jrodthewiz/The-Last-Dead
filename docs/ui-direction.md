@@ -1,5 +1,13 @@
 # The Last Dead interface direction
 
+## Blackwater in play — December 25, 2026
+
+During combat the open centre belongs to the target and the weapon. Keep route and compass above, the broadcast at upper left, health and medical stock at lower left and the current weapon at lower right. A location name appears briefly with two fine rules. A small triple stripe marks the broadcast and the field pack.
+
+Use locally bundled [Barlow Condensed](https://fontsource.org/fonts/barlow-condensed) Semibold for changing numbers, destinations, controls and equipment names. [Barlow](https://fontsource.org/fonts/barlow) Medium carries instructions and outcomes. The license lives in `assets/ui/Barlow-OFL.txt`. Rescue orange links direction, selection and actions. Ivory carries primary readings. Muted blue green carries context. Low health retains its red warning. Keep the selected item, focus outline, locked state and explicit action words legible independently of color.
+
+The default field pack keeps its inventory slip and illustrated supplies. The same type roles carry into Pause, equipment and field documents. Keep the title wordmark and optional kit comparisons distinct. Preserve the current guidance modes, keyboard order and touch layout. Test in fog as well as forest shade, with a long objective, a pickup, a warning, a full pack and both input modes.
+
 ## Blackwater item readability — November 1, 2026
 
 The playable interface keeps its ivory, amber and olive console treatment. `island/console-ui.css` owns shared caption, body, item and number sizes: supporting desktop text starts at 12 pixels, decision text at 14 pixels, and item names at 20 pixels. Health, ammunition, pickup silhouettes and quantities have more space. Discovery receipts and active prompts reserve separate regions from the touch controls.
