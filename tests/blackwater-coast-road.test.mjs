@@ -18,6 +18,9 @@ test('the road uses the city scan on both terrain shaders with derivatives befor
   assert.match(s,/textureGrad\(uLaneAlbedo,laneUv,laneDx,laneDy\)/);
   assert.match(s,/textureGrad\(uLaneNormal,laneUv,laneDx,laneDy\)/);
   assert.match(s,/paving=artAsphalt\*step\(2\.95,rw\)/);
+  assert.ok(s.indexOf('lanePixel=max(.004,fwidth(rd))')>s.indexOf('rd=sqrt(bestSquared)'));
+  assert.match(s,/laneMetres=t\*span/);
+  assert.match(s,/float coverage=paving\*wear/);
   assert.match(s,/evalFootGrounding\(vGroundWorld/);
  }
  assert.deepEqual(ROADS.filter(r=>r.width*.5>=2.95).map(r=>r.name),['Coast Road','Cape Road']);

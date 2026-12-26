@@ -248,6 +248,7 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  // large-scale muted olive-ochre meadow tint to break up two-tone camo blobs.
  float meadowOchre=smoothstep(.38,.78,artField(land*.024+11.3));
  soil=mix(soil,${rgb(0x635b3a)},meadowOchre*.26);
+ float laneMetres=0.,laneEnd=0.;
  float artAsphalt=0.,roadVerge=0.,roadNear=0.,rd=9999.,rw=0.;vec3 rc=vec3(0.);
  if(vRoadCell.y>.5&&vGround.x<110.&&${roadBounds}){
   float bestSquared=rd*rd;
@@ -257,7 +258,12 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
    float t=clamp(dot(land-a,ab)/dot(ab,ab),0.,1.);
    vec2 delta=land-a-ab*t;
    float d2=dot(delta,delta);
-   if(d2<bestSquared){bestSquared=d2;vec4 paint=artRoadPaint[i];rw=paint.w;rc=paint.rgb;}
+   if(d2<bestSquared){
+    bestSquared=d2;vec4 paint=artRoadPaint[i];rw=paint.w;rc=paint.rgb;
+    float span=length(ab);
+    laneMetres=t*span;
+    laneEnd=min(t,1.-t)*span;
+   }
   }
   rd=sqrt(bestSquared);
   float edge=(artNoise(land*1.7)-.5)*.28+(artField(land*.32)-.5)*.45;
@@ -403,6 +409,26 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  artRough=clamp(artRough+.16*grainRelief,.18,.98);
  diffuseColor.rgb*=1.+chipMask*(.78*stone+.35*erosion+.42*aggregate);
  artRough=clamp(artRough+chipMask*.28*stone,.18,.98);
+ // Lane paint belongs to the same wet surface as the aggregate. Analytic
+ // coverage keeps the stripe from flickering at grazing angles. Leave the
+ // minor paths unpainted and break the centre dash before road junctions.
+ float lanePixel=max(.004,fwidth(rd));
+ if(paving>.001){
+  float scab=clamp(.51+.47*erosion+.57*aggregate+.51*grainRelief+.46*(grit-.5),0.,1.);
+  float fringe=.024*(scab-.5);
+  float border=abs(rd-rw+.37+fringe);
+  float line=1.-smoothstep(.063-lanePixel*.54,.063+lanePixel*.54,border);
+  float dash=1.-smoothstep(.077-lanePixel*.54,.077+lanePixel*.54,rd+fringe);
+  float interval=abs(mod(laneMetres,12.)-6.);
+  dash*=1.-smoothstep(1.48-footprint,1.48+footprint+.001,interval);
+  dash*=smoothstep(1.,3.,laneEnd);
+  float wear=smoothstep(.25,.61,scab)*(.56+.32*tuft)*(1.-.53*pool);
+  float coverage=paving*wear*(1.-smoothstep(.13,.68,lanePixel));
+  vec3 enamel=mix(vec3(.47,.445,.362),vec3(.57,.344,.086),dash);
+  float pigment=coverage*max(line,dash);
+  diffuseColor.rgb=mix(diffuseColor.rgb,enamel*(.69+.62*scab),pigment);
+  artRough=mix(artRough,.57,pigment);
+ }
  float wetSand=(1.-smoothstep(1.1,2.9,vGround.y))*(1.-artRoad);
  float artPuddle=clamp(wet+roadVerge*.28+wetSand*.46,0.,1.);
  // Desaturate sod near the gravel shoulder, with discontinuous peat seams.
