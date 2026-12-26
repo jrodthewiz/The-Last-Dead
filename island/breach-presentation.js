@@ -103,6 +103,39 @@ function detailOssuarySteel(model){
     addSteelDetail(receiver,materials.edge,new T.CylinderGeometry(.011,.011,.012,10),[side*.174,-.07,.182],[0,0,Math.PI/2],`craft-receiver-screw-front-${s}`);
     addSteelDetail(receiver,materials.brass,new T.CylinderGeometry(.014,.014,.014,12),[side*.174,.036,.198],[0,0,Math.PI/2],`craft-receiver-latch-${s}`);
   }
+  // A raised border catches the sky around the recessed lock plate. The
+  // fasteners share the existing steel, oxide and brass sibling batches.
+  if(receiver){
+    const strip=(a,b,w,z,mat,name)=>{
+      const dx=b[0]-a[0],dy=b[1]-a[1];
+      addSteelDetail(receiver,mat,new T.BoxGeometry(Math.hypot(dx,dy)+.001,w,.003),
+        [(a[0]+b[0])*.5,(a[1]+b[1])*.5,z],[0,0,Math.atan2(dy,dx)],name);
+    };
+    const rim=[[-.102,-.113],[.102,-.113],[.116,-.043],[.106,.065],[.048,.105],[-.048,.105],[-.106,.065],[-.116,-.043]];
+    rim.forEach((p,i)=>strip(p,rim[(i+1)%rim.length],.004,.303,materials.steel,'lock-border-'+i));
+    const disc=(r,h,x,y,z,mat,id)=>addSteelDetail(receiver,mat,new T.CylinderGeometry(r,r*1.06,h,16),[x,y,z],[Math.PI/2,0,0],id);
+    for(const [i,[x,y]] of [[-.075,.049],[.075,.049],[0,-.083]].entries()){
+      disc(.020,.004,x,y,.304,materials.black,'lock-seat-'+i);
+      disc(.015,.006,x,y,.307,materials.edge,'lock-head-'+i);
+      addSteelDetail(receiver,materials.black,new T.BoxGeometry(.024,.004,.002),[x,y,.3105],[0,0,[.41,-.86,1.12][i]],'lock-slot-'+i);
+    }
+    for(const side of [-1,1]){
+      const x=.065*side;
+      disc(.012,.006,x,-.072,.306,materials.brass,'frame-pin-'+side);
+      disc(.005,.002,x,-.072,.309,materials.panel,'pin-centre-'+side);
+      strip([side*.036,.04],[side*.036,.102],.005,.304,materials.edge,'recess-lip-'+side);
+    }
+    // Machined thumb pad inside the hammer relief, below the sight picture.
+    for(let i=0;i<4;i++)strip([-.024,.054+i*.013],[.024,.054+i*.013],.006,.309,materials.steel,'pad-ridge-'+i);
+    disc(.041,.006,0,-.013,.305,materials.black,'pivot-shadow');
+    disc(.035,.007,0,-.013,.309,materials.steel,'pivot-plate');
+    disc(.025,.005,0,-.013,.313,materials.brass,'pivot-bushing');
+    disc(.016,.004,0,-.013,.316,materials.panel,'pivot-core');
+    strip([-.012,-.019],[.012,-.007],.004,.319,materials.black,'pivot-slot');
+  }
+  if(spine)for(const side of [-1,1]){
+    addSteelDetail(spine,materials.edge,new T.CylinderGeometry(.008,.008,.004,12),[side*.04,.209,.233],[Math.PI/2,0,0],'notch-dot-'+side);
+  }
   if(spine)for(let i=0;i<5;i++){
     addSteelDetail(spine,materials.edge,new T.BoxGeometry(.074,.006,.013),[0,.188,-.30+i*.046],null,`craft-spine-serrations-${i}`);
   }
