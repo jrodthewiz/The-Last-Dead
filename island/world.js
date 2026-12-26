@@ -24,7 +24,7 @@ import {civicCraftPlan} from './civic-craft.js';
 import {routeCraft} from './route-craft.js';
 import {domesticExteriorPlan} from './domestic-exteriors.js';
 import {compileWorldLabels,worldBoardMaterial,weatherBoard,saltBoard} from './world-labels.js';
-import {houseShell} from './house-shell.js';
+import {houseShell,stormWindow} from './house-shell.js';
 import {cottageFloorLight} from './cottage-floor-light.js';
 import {consoleMaterial} from './retro-materials.js';
 import {bakeLocalAO,bakeFoliageAO,artDetailDebug} from './detail-materials.js';
@@ -563,7 +563,13 @@ function compileBuilding(kit,b,arrivalTreads){
           kit.box(side<2?wx:b.x+(side===2?1:-1)*b.w/2,wy,side<2?b.z+(front?1:-1)*b.d/2:wz,.075,1.65,.075,COLORS.cream);
         }
         kit.box(wx,wy-.9,wz,side<2?1.55:.27,.16,side<2?.27:1.55,COLORS.cream);
-        if(b.district==='village'){kit.box(wx+(side<2?0:side===2?.06:-.06),wy,wz+(front?.06:back?-.06:0),side<2?.08:.08,1.65,side<2?.08:.08,COLORS.cream);for(const sign of [-1,1])kit.box(wx+(side<2?sign*.82:0),wy,wz+(side<2?0:sign*.82),side<2?.26:.12,1.7,side<2?.12:.26,b.accent);}
+        if(openWindow&&front&&floor===0&&(b.id==='arrival-house'||b.id==='lightkeeper')){
+          // The structural cross is in the opening. Avoid a duplicate
+          // mullion hanging outside the sill on these two frontages.
+          for(const p of stormWindow(b.accent)){
+            kit.box(wx+p.x,wy+p.y,wz-.06+p.d,p.w,p.h,p.depth,p.color,0,p.role);
+          }
+        }else if(b.district==='village'){kit.box(wx+(side<2?0:side===2?.06:-.06),wy,wz+(front?.06:back?-.06:0),side<2?.08:.08,1.65,side<2?.08:.08,COLORS.cream);for(const sign of [-1,1])kit.box(wx+(side<2?sign*.82:0),wy,wz+(side<2?0:sign*.82),side<2?.26:.12,1.7,side<2?.12:.26,b.accent);}
         if(b.district==='oldtown'&&floor===1&&bay%2===0&&!(front&&(FRONTAGES[b.id]||b.id==='building-79')))kit.box(wx,wy-.9,wz+(front?.55:back?-.55:0),side<2?2:.7,.18,side<2?.9:2,0x808c7a);
       }
     }

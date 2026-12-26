@@ -1,3 +1,31 @@
+// A sash sits in the actual wall opening. Every depth is measured from
+// the outer skin of the planks, 20 cm beyond the wall centre.
+export function stormWindow(accent){
+ const pieces=[];
+ const paint=0xbab797,seal=0x39433f;
+ const board=(x,y,d,w,h,depth,color,role=3)=>pieces.push({x,y,d,w,h,depth,color,role});
+ // Head flashing and a lower drip edge. The outer sill is already built.
+ board(0,.887,.043,1.58,.13,.092,paint);
+ board(0,.973,.074,1.72,.047,.169,0x645c4c);
+ board(0,-1.032,.014,1.46,.098,.086,paint);
+ for(const sign of [-1,1]){
+  board(sign*.67,0,.023,.113,1.69,.084,paint);
+  board(sign*.595,0,-.043,.044,1.64,.129,seal);
+  const x=sign*.987;
+  board(x,0,.057,.478,1.678,.09,accent);
+  for(const edge of [-1,1])board(x+.212*edge,0,.118,.06,1.68,.062,accent);
+  for(const end of [-1,1])board(x,.766*end,.118,.37,.102,.044,accent);
+  for(let i=0;i<12;i++){
+   const y=.644-i*.117;
+   board(x,y,.122,.371,.089,.048,accent);
+  }
+  for(const hinge of [-1,1]){
+   board(x-sign*.105,.631*hinge,.162,.245,.038,.022,0x393833,0);
+  }
+ }
+ return pieces;
+}
+
 // One ground-floor shell owns both visible openings and collision. Coordinates
 // are building-local; the front door faces +Z and stays three metres wide.
 export function houseShell(b){
