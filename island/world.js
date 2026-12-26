@@ -1,3 +1,4 @@
+import {createCoastalRain} from './coastal-rain.js';
 import {storm,stormLight} from './storm-sky.js';
 import {createRoomLight,roomLight} from './room-light.js';
 import {horizonGeometry} from './sun-casters.js';
@@ -1020,42 +1021,6 @@ function createStormClouds(scene){
   }
   mesh.instanceMatrix.needsUpdate=true;mesh.frustumCulled=false;scene.add(mesh);
   return {mesh,update(time){mesh.position.x=Math.sin(time*.014)*34;mesh.position.z=Math.cos(time*.011)*22;}};
-}
-function createCoastalRain(scene){
-  const count=5100,base=new T.PlaneGeometry(1,1);base.translate(0,.5,0);
-  const geo=new T.InstancedBufferGeometry();geo.index=base.index;geo.attributes.position=base.attributes.position;geo.attributes.uv=base.attributes.uv;
-  const off=new Float32Array(count*3),seed=new Float32Array(count),rng=random(409);
-  for(let i=0;i<count;i++){off[i*3]=(rng()-.5)*44;off[i*3+1]=rng()*28;off[i*3+2]=(rng()-.5)*44;seed[i]=rng();}
-  geo.setAttribute('aOff',new T.InstancedBufferAttribute(off,3));
-  geo.setAttribute('aSeed',new T.InstancedBufferAttribute(seed,1));
-  geo.instanceCount=count;
-  const uniforms={...roomLight,uTime:{value:0},uBox:{value:new T.Vector3(44,28,44)}};
-  const mat=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
-   vertexShader:`attribute vec3 aOff;attribute float aSeed;uniform float uTime;uniform vec3 uBox;uniform vec4 uRoomBox,uRoomHeight;varying float vA;varying float vT;
-    void main(){
-     float sp=18.+aSeed*8.;
-     vec3 p=vec3(aOff.x+uTime*1.8,aOff.y-uTime*sp,aOff.z+uTime*.7);
-     p=mod(p-cameraPosition,uBox)-uBox*.5+cameraPosition;
-     // Reject the whole drop below a roof, leaving rain outside the windows.
-     if(uRoomHeight.y>0. && p.y<uRoomHeight.x+uRoomHeight.y+.32 &&
-        all(lessThan(abs(p.xz-uRoomBox.xy),uRoomBox.zw+.16))){
-       gl_Position=vec4(2.,2.,2.,1.);vA=0.;vT=0.;return;
-     }
-     vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
-     vec3 dir=normalize(vec3(.14,-1.,.17));
-     float len=.14+.22*aSeed;
-     vec3 wp=p+right*(position.x*(.012+.011*aSeed))+dir*(position.y*len);
-     float d=length(wp.xz-cameraPosition.xz);
-     float altFade=1.-smoothstep(45.,85.,cameraPosition.y);
-     // Drops centimetres from the lens otherwise fill the frame as bright
-     // vertical bars — fade them out inside two metres.
-     float nearFade=smoothstep(1.35,3.6,length(wp-cameraPosition));
-     vA=(1.-smoothstep(10.,22.,d))*(.35+.65*aSeed)*altFade*nearFade;vT=position.y;
-     gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
-    }`,
-   fragmentShader:`varying float vA;varying float vT;void main(){float head=pow(clamp(vT,0.,1.),1.3);gl_FragColor=vec4(vec3(.67,.80,.92)*(.23*vA*head),1.);}`});
-  const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.renderOrder=6;scene.add(mesh);base.dispose();
-  return {mesh,update(t){uniforms.uTime.value=t;}};
 }
 // R41 lamp uniform packing: nearest-12 by camera distance with hysteresis —
 // re-sort only when the camera has moved meaningfully, so lamps do not pop

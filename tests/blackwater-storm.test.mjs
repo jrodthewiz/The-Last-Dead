@@ -96,3 +96,23 @@ test('a rejected guest action gets authoritative health with the acknowledgement
  assert.equal(sent.at(-1).ack,5);
  assert.deepEqual(sent.at(-1).enemies,rows);
 });
+
+test('coastal rain uses one reusable additive batch, preserving roof exclusion and advancing in time',async()=>{
+ const {createCoastalRain}=await import('../island/coastal-rain.js');
+ const {Scene,AdditiveBlending}=await import('../vendor/three.module.js');
+ const {roomLight}=await import('../island/room-light.js');
+ const scene=new Scene(),rain=createCoastalRain(scene);
+ const {material:m,geometry:g}=rain.mesh;
+ assert.equal(scene.children.length,1);
+ assert.equal(g.instanceCount,5100);
+ assert.equal(m.uniforms.uRoomBox,roomLight.uRoomBox);
+ assert.equal(m.uniforms.uRoomHeight,roomLight.uRoomHeight);
+ assert.equal(m.forceSinglePass,true);
+ assert.equal(m.blending,AdditiveBlending);
+ assert.equal(m.depthWrite,false);
+ const matrix=g.attributes.aOff;
+ rain.update(66.5);
+ assert.equal(m.uniforms.uTime.value,66.5);
+ assert.equal(g.attributes.aOff,matrix);
+ m.dispose();g.dispose();
+});
