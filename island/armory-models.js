@@ -1,3 +1,4 @@
+import {fitWorkshopHardware} from './workshop-hardware.js';
 import {createRifleReload} from './rifle-reload.js';
 import {createUtilityReload} from './utility-reloads.js';
 import {finishExpeditionBreach,breachGesture,finishExpeditionSteel} from './breach-presentation.js';
@@ -40,6 +41,7 @@ export async function createArmoryModels(camera,source=loadGlb(new URL('../asset
  models[1].getObjectByName('Img2ThreejsMicroDetail-breach')?.removeFromParent();models[1].userData.breach.pressureValve.visible=false;models[1].userData.breach.ribcage.visible=false;models[1].userData.breach.parts['underbarrel-launcher'].visible=false;models[1].userData.breach.materials.brass.color.setHex(0x9d9877);
  finishExpeditionBreach(models[1]);
  finishExpeditionSteel(models);
+ fitWorkshopHardware(models[1].userData.breach,models[4].userData.rifle,models[5].userData.rifle);
  const arcCraft=craftArc(models[2]),expeditionCraft=craftExpeditionWeapons(models);
  installAimingReferences(models);
  for(const model of models.slice(0,6))finishProp(model);
