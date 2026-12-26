@@ -8,7 +8,8 @@ const outerRange={pine:392,crown:288};
 const species={
   pine:{map:'pine',seed:13977,count:82,range:SPRAY_RANGE},
   crown:{map:'oak',seed:491,count:30,range:SPRAY_RANGE},
-  fern:{seed:108,count:7,range:65}
+  fern:{seed:108,count:7,range:65},
+  sedge:{range:62}
 };
 
 // Draw once per grove. Alternating pinnae leave real gaps between the
@@ -142,15 +143,55 @@ export function sprayGeometry(shape,distant=false){
   return g;
 }
 
+// Root / tip extents in the 1K field scan. Avoid the two isolated seed
+// stems on the right. Each group below mixes wide and upright leaves.
+const grassUV=[
+ [544,364,740,565],[47,424,195,562],[283,409,476,556],
+ [709,677,891,1019],[430,698,635,1019],[232,641,399,1015],
+ [792,325,964,567],[44,694,178,1016],[358,25,487,323]
+];
+
+export function sedgeSprays(){
+  const p=[],uv=[],colors=[],indices=[],rng=random(40195);
+  for(let i=0;i<11;i++){
+    const bearing=2.4*i,reach=1.18*Math.sqrt(rng());
+    const rx=reach*Math.cos(bearing),rz=reach*.62*Math.sin(bearing);
+    const size=(.78+.47*rng())*(1.23-reach*.36);
+    for(let j=0;j<2;j++){
+      const a=bearing+j*1.53+.39*rng();
+      const [l,t,r,b]=grassUV[j?(i+3)%6+3:i%3];
+      const h=size*(j?.36+.31*rng():.21+.16*rng());
+      const w=h*(r-l)/(b-t)*(j?1.33:1.45);
+      const k=.74+.46*rng(),offset=p.length/3;
+      for(const [x,y] of [[0,0],[1,0],[0,1],[1,1]]){
+        const radial=(x-.5)*w;
+        p.push(rx+Math.cos(a)*radial+.19*h*y,h*y-.045,rz+Math.sin(a)*radial-.10*h*y);
+        uv.push(((i%2?1-x:x)?r:l)/1024,1-(y?t:b)/1024);
+        const exposure=(y?1.32:.32)*k;
+        colors.push(exposure*(j?1:.84),exposure,exposure*(y?.87:1.23));
+      }
+      indices.push(offset,offset+1,offset+2,offset+1,offset+3,offset+2);
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setIndex(indices);
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  return g;
+}
+
 export function leafLayers(scene,wind){
   const templates=new Map(),tiles=[];
   const previous=new T.Vector3(Infinity,Infinity,Infinity);
   const instance=new T.Sphere(),matrix=new T.Matrix4();
   function template(shape,outer=false){
     const {map}=species[shape],range=outer?outerRange[shape]:species[shape].range;
-    const texture=outer?templates.get(shape).material.map:shape==='fern'?fernMap():new T.TextureLoader().load(new URL('./ez-tree/'+map+'.png',import.meta.url).href,shape==='pine'?needleBough:undefined);
+    const texture=outer?templates.get(shape).material.map:shape==='fern'?fernMap():
+      shape==='sedge'?new T.TextureLoader().load(new URL('../assets/pbr/wind-grass.webp',import.meta.url).href):
+      new T.TextureLoader().load(new URL('./ez-tree/'+map+'.png',import.meta.url).href,shape==='pine'?needleBough:undefined);
     texture.colorSpace=T.SRGBColorSpace;
-    const material=new T.MeshBasicMaterial({map:texture,vertexColors:true,alphaTest:outer ? .21 : shape==='pine' ? .29 : .34,side:T.DoubleSide});
+    const material=new T.MeshBasicMaterial({map:texture,vertexColors:true,alphaTest:outer ? .21 : shape==='pine' ? .29 : shape==='sedge' ? .19 : .34,side:T.DoubleSide});
     material.onBeforeCompile=shader=>{
       shader.uniforms.groveTime=wind;
       shader.vertexShader='uniform float groveTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -160,11 +201,11 @@ export function leafLayers(scene,wind){
         float gust=sin(groveTime*1.25+dot(origin.xz,vec2(.08,.06)));
         float flutter=sin(groveTime*3.6+position.y*4.+origin.z);
         vec3 transformed=position;
-        ${shape==='fern'?'transformed.y*=fade;':''}
+        ${shape==='fern'||shape==='sedge'?'transformed.y*=fade;':''}
         vec2 pivot=${shape==='pine'?'vec2(.34*smoothstep(2.,6.8,position.y),0.)':'vec2(0.)'};
         transformed.xz=pivot+(position.xz-pivot)*fade;
         ${outer?'transformed.xz=pivot+(transformed.xz-pivot)*smoothstep(68.,108.,d)*1.13;':''}
-        transformed.xz+=vec2(1.,.46)*uv.y*fade*(.059*gust+.018*flutter);
+        transformed.xz+=vec2(1.,.46)*${shape==='sedge'?'smoothstep(0.,.54,position.y)':'uv.y'}*fade*(.059*gust+.018*flutter);
         ${shape==='pine'?`
           float bend=smoothstep(6.8,14.,position.y);
           float artHashSeed=fract(sin(dot(origin,vec3(12.9898,78.233,37.719)))*43758.5453);
@@ -180,6 +221,8 @@ export function leafLayers(scene,wind){
         float value=dot(leaf.rgb,vec3(.25,.65,.10));
         ${shape==='pine'
           ? 'diffuseColor.rgb*=vec3(.88,.98,1.04)*(.31+value*3.25);'
+          : shape==='sedge'
+          ? 'diffuseColor.rgb*=vec3(.16,.17,.15)+leaf.rgb*vec3(3.34,3.12,3.47);'
           : shape==='fern'
           ? 'diffuseColor.rgb*=(vec3(.14,.185,.12)+leaf.rgb*vec3(4.15,4.32,5.2));'
           : 'diffuseColor.rgb*=vec3(.86,1.,.97)*(.22+value*2.25);'}
@@ -187,7 +230,7 @@ export function leafLayers(scene,wind){
       `);
     };
     material.customProgramCacheKey=()=>'coastal-sprays-'+shape+(outer?'-outer':'');
-    const geometry=sprayGeometry(shape,outer);
+    const geometry=shape==='sedge'?sedgeSprays():sprayGeometry(shape,outer);
     if(outer&&shape==='crown'){
       // Sparse cross-sprays keep an irregular silhouette beyond the full
       // crown. Preserve the original distribution along the trunk.
@@ -219,7 +262,7 @@ export function leafLayers(scene,wind){
       if(!geometry.boundingSphere)geometry.computeBoundingSphere();
       scene.add(layer);
       tiles.push({layer,source,bounds,range:outer?outerRange[shape]:species[shape].range,outer});
-      if(!outer&&shape!=='fern')return 1+this.add(shape,source,true);
+      if(!outer&&Object.hasOwn(outerRange,shape))return 1+this.add(shape,source,true);
       return 1;
     },
     update(camera){
