@@ -400,7 +400,7 @@ function ribbon(scene,points,width,color,offset=.12,drape=true,finish){
   const p=[];for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],l=Math.hypot(b[0]-a[0],b[2]-a[2]),nx=-(b[2]-a[2])/l*width*.5,nz=(b[0]-a[0])/l*width*.5;for(let j=0;j<6;j++){const left=-1+j/3,right=-1+(j+1)/3;const point=(v,t)=>{const x=v[0]+nx*t,z=v[2]+nz*t;return [x,(drape?terrainHeight(x,z):v[1])+offset,z];};const al=point(a,left),ar=point(a,right),bl=point(b,left),br=point(b,right);p.push(...al,...ar,...bl,...bl,...ar,...br);}}
   const mesh=new T.Mesh(surface(p),new T.MeshLambertMaterial({color,side:T.DoubleSide}));finish?.(mesh.material);mesh.receiveShadow=true;scene.add(mesh);
 }
-function buildRoads(scene,kit){
+function buildRoads(scene){
   // Rural markings are part of the terrain material. They must follow
   // the grade and share puddle cover instead of casting a floating shadow.
   const c=CITY_GROUND,wetCityGroup=new T.Group();
@@ -412,10 +412,7 @@ function buildRoads(scene,kit){
   for(let col=0;col<=c.blocksX;col++)for(let row=0;row<=c.blocksZ;row++){
     const x=c.originX+col*c.spacing,z=c.originZ+row*c.spacing;
     if(row<c.blocksZ&&col<c.blocksX){dummy.position.set(x+c.spacing/2,c.walkY-.08,z+c.spacing/2);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();walks.setMatrixAt(wi++,dummy.matrix);}
-    if(row<12)for(let k=0;k<6;k++)kit.box(x,c.roadY+.015,z+k*12+6,.2,.025,5,0xc4bba0,0,14);
-    if(col<10)for(let k=0;k<6;k++)kit.box(x+k*12+6,c.roadY+.015,z,5,.025,.2,0xc4bba0,0,14);
-    // Short, legible crosswalks. Empty road ownership is retained at junctions.
-    if(col<10&&row<12)for(let k=0;k<5;k++)kit.box(x+10,c.roadY+.022,z-4+k*2,3,.025,.8,0xb4b5a0,0,14);
+    // Crossings, lane paint and drains are part of the wet road material.
   }
   // Share the wet concrete batch and retain the physical 28 x 45 m deck.
   const deck=new T.Matrix4().makeScale(28/c.walkWidth,.7/.16,45/c.walkWidth);
@@ -1263,7 +1260,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   const hemi=new T.HemisphereLight(0xb8d0e4,0x6b5743,.86);scene.add(hemi);const lighting={key:1.10,fill:1.0};
   const sun=new T.DirectionalLight(0xffe2bd,1.5);sun.position.set(-700,850,250);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-56,right:56,top:56,bottom:-56,near:24,far:300});sun.shadow.bias=-.00025;sun.shadow.normalBias=.06;sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;scene.add(sun,sun.target);const fill=new T.DirectionalLight(0x849bb5,.34);fill.position.set(620,210,-480);scene.add(fill);const sunDir=new T.Vector3(-115,135,72).normalize(),sunRot=new T.Matrix4().lookAt(new T.Vector3(),sunDir.clone().negate(),new T.Vector3(0,1,0)),sunInv=sunRot.clone().invert(),sunPoint=new T.Vector3(),sunTexel=112/1536;let shadowAt=-Infinity,shadowX=NaN,shadowZ=NaN;
   kit.forest=forestTransmission(data.trees);
-  const terrainMesh=buildTerrain(scene,data.trees,kit.forest);const accessVertices=accessSurface(data.accessPaths,terrainHeight,TERRAIN),accessGeometry=surface(accessVertices),accessUV=[];for(let i=0;i<accessVertices.length;i+=3)accessUV.push(accessVertices[i]/2,accessVertices[i+2]/2);accessGeometry.setAttribute('uv',new T.Float32BufferAttribute(accessUV,2));const accessMesh=new T.Mesh(accessGeometry,new T.MeshStandardMaterial({color:0xb0a17a,map:grain,flatShading:true,roughness:.88,metalness:.02}));accessMesh.receiveShadow=true;scene.add(accessMesh);const wetCityGroup=buildRoads(scene,kit);for(const b of data.buildings){compileBuilding(kit,b,arrivalTreads);compilePieces(kit,cityForecourtPlan(b,groundHeight).pieces);}
+  const terrainMesh=buildTerrain(scene,data.trees,kit.forest);const accessVertices=accessSurface(data.accessPaths,terrainHeight,TERRAIN),accessGeometry=surface(accessVertices),accessUV=[];for(let i=0;i<accessVertices.length;i+=3)accessUV.push(accessVertices[i]/2,accessVertices[i+2]/2);accessGeometry.setAttribute('uv',new T.Float32BufferAttribute(accessUV,2));const accessMesh=new T.Mesh(accessGeometry,new T.MeshStandardMaterial({color:0xb0a17a,map:grain,flatShading:true,roughness:.88,metalness:.02}));accessMesh.receiveShadow=true;scene.add(accessMesh);const wetCityGroup=buildRoads(scene);for(const b of data.buildings){compileBuilding(kit,b,arrivalTreads);compilePieces(kit,cityForecourtPlan(b,groundHeight).pieces);}
   kit.geometries.trunk=coastalTrunk();kit.geometries.pine=shorePine();kit.geometries.crown=broadCrown();
   for(const t of data.trees)tree(kit,t.x,t.y,t.z,t.scale,t.kind,t.rotation);
   for(const r of data.rocks)kit.add('granite',r.x,r.y+r.s*.35,r.z,r.s,r.s*.7,r.s*.8,0x75796e,r.r,null,.25);

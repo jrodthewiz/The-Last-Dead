@@ -1542,6 +1542,37 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    float polish=(.43+.63*stoneGrain+.36*wear)*(1.-.43*crack*grainFade);
    diffuseColor.rgb=mix(diffuseColor.rgb,chips*polish,.57*wUp);
    diffuseColor.rgb*=1.-tracks*.19;
+   // Lay the markings into the scanned asphalt so paint, grit, shadows
+   // and puddles share a surface. Fold the two street axes at junctions.
+   vec2 metres=abs(vec2(rx,rz)),pixel=max(fwidth(wp),vec2(.001));
+   vec2 way=mix(metres,metres.yx,step(metres.y,metres.x));
+   vec2 px=mix(pixel,pixel.yx,step(metres.y,metres.x));
+   vec2 limits=vec2(${(ox+spacing*10).toFixed(1)},${(oz+spacing*12).toFixed(1)});
+   vec2 left=wp-vec2(${ox.toFixed(1)},${oz.toFixed(1)});
+   float street=step(-7.48,min(min(left.x,left.y),min(limits.x-wp.x,limits.y-wp.y)))*wUp;
+   float aaLine=clamp(px.x*.65,.003,.15);
+   float aaEnd=clamp(px.y*.53,.005,.61);
+   float stripeEdge=(stoneGrain-.5)*.102*grainFade;
+   float dash=abs(mod(way.y+3.,9.5)-4.75);
+   float line=(1.-smoothstep(.069-aaLine,.069+aaLine,way.x+stripeEdge))
+             *(1.-smoothstep(1.78-aaEnd,1.78+aaEnd,dash))*smoothstep(12.38,12.58,way.y);
+   float stripe=abs(mod(way.x+.63,1.26)-.63);
+   float crossing=(1.-smoothstep(.295-aaLine,.295+aaLine,stripe+stripeEdge))
+                  *(1.-smoothstep(1.42-aaEnd,1.42+aaEnd,abs(way.y-9.76)+stripeEdge))
+                  *(1.-smoothstep(5.45,5.80,way.x));
+   float traffic=abs(rx)<abs(rz)?rx*rz:-rx*rz;
+   float stopLine=step(0.,traffic)*smoothstep(.19,.23,way.x)*(1.-smoothstep(5.5,5.7,way.x))
+                  *(1.-smoothstep(.157-aaEnd,.157+aaEnd,abs(way.y-12.08)+stripeEdge));
+   float abrasion=grit1*.38+stoneGrain*.26+grit2*.16+wear*.2;
+   float tooth=smoothstep(.26,.48,abrasion-.10*tracks-.14*crack);
+   float paint=max(line,max(crossing,stopLine))*street*(.32+.66*tooth)*(.94-.36*tracks);
+   vec3 dye=mix(vec3(.67,.63,.52),vec3(.76,.473,.134),line);
+   diffuseColor.rgb=mix(diffuseColor.rgb,dye*(.51+.51*grit),paint);
+   // Recessed drain with an iron perimeter and daylight between slats.
+   vec2 grate=abs(way-vec2(7.15,13.2));
+   float rim=1.-smoothstep(.96,1.03,max(grate.x/.296,grate.y/.56));
+   float slots=step(grate.x,.227)*step(grate.y,.47)*smoothstep(.033,.045,abs(fract(way.y*10.)-.5)*.1);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.035,.042,.04)*(.18+.84*slots),rim*street*grainFade);
    diffuseColor.rgb*=mix(1.,mix(.74,.82,uWetSurfaceResponse),wDamp)*mix(1.,.36,wPuddle);
    wRough=clamp(.64+(pA.g-.5)*.50+(stoneGrain-.5)*.26*grainFade,.40,.94);
    wRough=mix(wRough,clamp(mix(.52,.58,uWetSurfaceResponse)+(pA.g-.5)*.34+(stoneGrain-.5)*.18*grainFade,.34,.78),wDamp);
