@@ -209,6 +209,8 @@ export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  shader.uniforms.uFootCount=contactCasterUniforms.footCount;
  shader.uniforms.uGroundAlbedo={value:groundAtlas.albedo};
  shader.uniforms.uGroundNormal={value:groundAtlas.normal};
+ shader.uniforms.uLaneAlbedo=pbrTextures.asphalt.diff;
+ shader.uniforms.uLaneNormal=pbrTextures.asphalt.nor;
  attachDetailUniforms(shader);
  shader.fragmentShader=`uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
 uniform vec4 uContactCasters[8];uniform int uContactCount;
@@ -217,7 +219,7 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  uniform float uReflTime;
  uniform vec4 artRoadSegments[${segments.length}];
  uniform vec4 artRoadPaint[${segments.length}];
- uniform int artRoadCount;uniform sampler2D uGroundAlbedo,uGroundNormal;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.fragmentShader;
+ uniform int artRoadCount;uniform sampler2D uGroundAlbedo,uGroundNormal,uLaneAlbedo,uLaneNormal;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.fragmentShader;
  if(!physical)shader.fragmentShader=shader.fragmentShader.replace('#include <lights_lambert_pars_fragment>',toonLambertChunk);
  if(physical){
   shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -295,12 +297,28 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  vec2 gRawUv=artDetailUv(vGroundWorld,artWorldNormal)*.5;
  vec2 gDx=dFdx(gRawUv)*.4375,gDy=dFdy(gRawUv)*.4375;
  vec2 gUv=clamp(fract(gRawUv),.015,.985);
- // R60 seamless grass-detail atlas: exact 2-tap budget (zero binary gRole
- // tile switch, zero SwiftShader bloat). Restores rich painterly olive-green
- // meadow hue while keeping road/verge/rock transitions completely feathered.
+ // Poly Haven Asphalt 02 spans three metres. Reuse its existing maps on
+ // paved roads only. Keep both derivatives outside the material branch so
+ // the shoulder boundary can't pull a random mip into the wheel paths.
  vec2 gSample=gUv*.4375+vec2(.03125)+vec2(.5,0.);
- vec4 gAlbedo=textureGrad(uGroundAlbedo,gSample,gDx,gDy);
- vec4 gNormal=textureGrad(uGroundNormal,gSample,gDx,gDy);
+ vec2 laneUv=land/3.+vec2(field,heather)*.32;
+ vec2 laneDx=dFdx(laneUv),laneDy=dFdy(laneUv);
+ float paving=artAsphalt*step(2.95,rw);
+ float rockLuma=.11;
+ vec4 gAlbedo,gNormal;
+ if(paving>.5){
+  vec3 scan=textureGrad(uLaneAlbedo,laneUv,laneDx,laneDy).rgb;
+  vec3 bed=textureGrad(uLaneNormal,laneUv,laneDx,laneDy).rgb;
+  float valid=step(.2,bed.b);
+  rockLuma=mix(.11,dot(scan,vec3(.2126,.7152,.0722)),valid);
+  gNormal=vec4(mix(vec3(.5,.5,1.),bed,valid),.8);
+  gAlbedo=vec4(.18,.18,.16,1.);
+ }else{
+  gAlbedo=textureGrad(uGroundAlbedo,gSample,gDx,gDy);
+  gNormal=textureGrad(uGroundNormal,gSample,gDx,gDy);
+ }
+ float laneRock=clamp((rockLuma-.11)*7.5,-.65,1.15)*paving;
+ float laneNear=1.-smoothstep(15.,49.,artDist);
  float atlasFade=(1.-artAsphalt*.70)*(1.-smoothstep(18.,58.,artDist));
  float grassAtlasMask=(1.-artAsphalt)*(1.-roadVerge*.78)*(1.-exposed*.70)*(1.-shore*.70);
  diffuseColor.rgb=mix(diffuseColor.rgb,gAlbedo.rgb,.44*atlasFade*grassAtlasMask);
@@ -340,7 +358,7 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.228,.078),stubble*.48);
  diffuseColor.rgb*=1.-.29*tuftMask*(1.-smoothstep(.14,.43,straw));
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.049,.079,.027),litterMask*smoothstep(.42,.76,thatch)*matWeight*.63);
- vec2 gSlope=(gNormal.rg*2.-1.)*.52;
+ vec2 gSlope=(gNormal.rg*2.-1.)*mix(.52,2.35,paving);
  artWorldNormal=artApplyDetail(artWorldNormal,vec4(gSlope*.5+.5,0.,0.),atlasFade);
  float artFade=1.-smoothstep(42.,70.,artDist);
  float artLayer=artRoad>.5?2.:(exposed>.2?5.:7.);
@@ -356,10 +374,10 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  // interrupted, smoother pools inside the wheel paths.
  float axle=.54+.048*(tuft-.5)+.065*(heather-.5);
  float rut=1.-smoothstep(.035,.265,abs(rd/max(rw,.001)-axle));
- float roadFootprint=max(length(dFdx(land)),length(dFdy(land)));
+ float roadFootprint=meadowFoot;
  float aggregate=(mineral-.5)*(1.-smoothstep(.018,.074,roadFootprint));
  float erosion=(artNoise(land*2.35)-.5)*(1.-smoothstep(.12,.48,roadFootprint));
- float pool=smoothstep(.49,.675,rPuddleN+.105*rut+.116*erosion-.10*aggregate)*smoothstep(.15,1.2,rw-rd);
+ float pool=smoothstep(.49,.675,rPuddleN+.105*rut+.116*erosion-.10*aggregate-.091*laneRock)*smoothstep(.15,1.2,rw-rd);
  float wet=artAsphalt*(.16+.74*pool);
  float footprint=roadFootprint;
  float grit=mix(artNoise(land*4.8),.5,smoothstep(.065,.21,footprint));
@@ -377,7 +395,12 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  vec2 chip=abs(fract(chipUV)-.5+.44*vec2(chipSeed-.5,fract(chipSeed*9.)-.5));
  float facets=1.-smoothstep(.16,.47,max(chip.x,chip.y)+chip.x*.38);
  float chipMask=artAsphalt*(1.-smoothstep(.008,.039,roadFootprint))*(1.-pool*.87);
- float stone=(chipSeed-.46)*facets;
+ float stone=(chipSeed-.46)*facets*(1.-paving);
+ // Bring out pale aggregate against the darker binder on the damp road.
+ // Water fills the low areas first and covers most of this contrast in pools.
+ float grainRelief=laneRock*laneNear*(1.-.69*pool);
+ diffuseColor.rgb*=1.+.97*grainRelief;
+ artRough=clamp(artRough+.16*grainRelief,.18,.98);
  diffuseColor.rgb*=1.+chipMask*(.78*stone+.35*erosion+.42*aggregate);
  artRough=clamp(artRough+chipMask*.28*stone,.18,.98);
  float wetSand=(1.-smoothstep(1.1,2.9,vGround.y))*(1.-artRoad);
@@ -438,7 +461,7 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
   float pebbles=mix(artNoise(land*1.74+tuft*.45),.5,smoothstep(.16,.50,footprint));
   float hollows=artNoise(land*.79+vec2(heather,tuft)*.54);
   float level=.30*rPuddleN+.41*hollows+.19*pebbles+.10*grit+.068*rut;
-  float film=smoothstep(.47,.605,level+.092*erosion+.033*aggregate);
+  float film=smoothstep(.47,.605,level+.092*erosion+.033*aggregate-.075*laneRock-.047*paving);
   float gloss=(.045+.955*film)*(.73+.27*pool)*(1.+.51*stone*chipMask)*(.37+.26*rut+.21*tuft)*smoothstep(.04,.96,rw-rd);
   vec3 skyReturn=mix(vec3(.135,.186,.245),vec3(.29,.225,.163),smoothstep(.42,.84,tuft));
   // A sloping road cannot share the harbor mirror plane. Trace a broad,
@@ -475,7 +498,8 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
   }
   // R68: damp asphalt is mostly porous mineral roughness, not a continuous
   // mirror. Reserve strong sky return for thresholded water films/pools.
-  float waterFilm=clamp(.026+.66*film+.43*pool+.07*rut-.16*aggregate,0.,1.);
+  float waterFilm=clamp(.026+.66*film+.43*pool+.07*rut-.16*aggregate-.27*grainRelief,0.,1.);
+  waterFilm*=1.-paving*(1.-pool)*.36;
   vec3 reflection=mix(vec3(.24,.31,.38),skyReturn,.38);
   float reflectionWeight=sheen*waterFilm*(.082+.60*artFres)*smoothstep(.03,.84,rw-rd);
   outgoingLight=mix(outgoingLight,reflection*(1.-.92*reflectedBody),reflectionWeight);
@@ -487,6 +511,7 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
    outgoingLight+=skyReturn*rippleMask*(.28*length(rings)+.14*rings.y);
   }
   outgoingLight+=vec3(.036,.04,.046)*max(0.,stone)*chipMask;
+  outgoingLight+=vec3(.045,.051,.055)*max(0.,grainRelief)*(1.-film*.69);
  {
   vec2 tGround=evalFootGrounding(vGroundWorld,vec2(.84,-.54),artPuddle);
   outgoingLight*=tGround.x;
