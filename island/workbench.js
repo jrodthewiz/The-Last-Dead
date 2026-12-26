@@ -4,7 +4,9 @@ import {rolledBox} from './prop-finish.js';
 
 // One shared surface for the camp tables. The old prop's extent is also
 // the collision volume, so the shelf, not the worktop, owns its height.
-export function campTable(bounds,feet){
+// Below a pixel of bevel width the same pieces can use flat edges. The
+// shelf, feet, supplies, collision envelope and shadow caster stay intact.
+export function campTable(bounds,feet,distant=false){
   const parts=[],wood=0x956243,rail=0x594331,metal=0x334549,linen=0xd5c9a4;
   function add(shape,x,y,z,tint){
     const g=shape.toNonIndexed(),p=g.attributes.position,c=new T.Color(tint);
@@ -15,8 +17,8 @@ export function campTable(bounds,feet){
     }
     g.setAttribute('color',rgb);g.translate(x,y,z);parts.push(g);
   }
-  const box=(x,y,z,w,h,d,tint,round=false)=>add(round?rolledBox(w,h,d):new T.BoxGeometry(w,h,d),x,y,z,tint);
-  const tin=(x,y,z,r,h,tint)=>add(new T.CylinderGeometry(r,r,h,16),x,y,z,tint);
+  const box=(x,y,z,w,h,d,tint,round=false)=>add(round&&!distant?rolledBox(w,h,d):new T.BoxGeometry(w,h,d),x,y,z,tint);
+  const tin=(x,y,z,r,h,tint)=>add(new T.CylinderGeometry(r,r,h,distant?8:16),x,y,z,tint);
   const size=bounds.getSize(new T.Vector3()),centre=bounds.getCenter(new T.Vector3());
   const W=size.x/2,H=size.y/1.76,D=size.z/1.8;
   for(const f of feet){

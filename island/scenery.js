@@ -91,18 +91,30 @@ export async function loadScenery(scene,data){
       transform,bounds:a.geometry.boundingSphere.clone().applyMatrix4(transform),visible:false
     }));
     m.visible=false;m.count=0;
-    vergeBatches.push({m,entries,range:solid.has(name)?600:230});
+    const distant=name==='workbench'?campTable(a.bounds,a.feet,true):null;
+    distant?.computeBoundingSphere();
+    vergeBatches.push({m,entries,range:solid.has(name)?600:230,full:m.geometry,distant});
   }
   // Keep off-screen casters around the full sun footprint. Farther out,
   // upload only the clumps inside the field of view, once per change.
   function updateVerge(eye,view){
     if(view)frustum.setFromProjectionMatrix(projection.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse),view.coordinateSystem,view.reversedDepth);
-    for(const {m,entries,range} of vergeBatches){
-      let dirty=false;
+    for(const {m,entries,range,full,distant} of vergeBatches){
+      // One draw for all tables, including the ones retained for the sun.
+      // Switch the shared model only if every active table is distant.
+      // Hysteresis prevents toggling when pacing beside the cut-over.
+      const keepFull=m.geometry===full;
+      const limit=keepFull?23:20;
+      let close=false,dirty=false;
       for(const e of entries){
         const d=eye.distanceToSquared(e.bounds.center);
         const active=d<(range+e.bounds.radius)**2&&(!view||d<115*115||frustum.intersectsSphere(e.bounds));
+        if(distant&&active&&d<(limit+e.bounds.radius)**2)close=true;
         if(active!==e.visible){dirty=true;e.visible=active;}
+      }
+      if(distant){
+        const next=close?full:distant;
+        if(next!==m.geometry){m.geometry=next;dirty=true;}
       }
       if(!dirty)continue;
       m.count=0;
