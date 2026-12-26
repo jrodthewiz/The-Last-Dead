@@ -34,3 +34,22 @@ export function attachPbrUniforms(shader){
  shader.uniforms.uAsphaltD=pbrTextures.asphalt.diff;shader.uniforms.uAsphaltN=pbrTextures.asphalt.nor;shader.uniforms.uAsphaltA=pbrTextures.asphalt.arm;
  shader.uniforms.uConcreteD=pbrTextures.concrete.diff;shader.uniforms.uConcreteN=pbrTextures.concrete.nor;shader.uniforms.uConcreteA=pbrTextures.concrete.arm;
 }
+
+// A pair becomes visible together. Incomplete downloads leave the original
+// terrain material in place, even if it is only the normal map that failed.
+function terrainScan(name){
+ const pair={colour:{value:white},normal:{value:flat},ready:{value:false}};
+ if(!loader)return pair;
+ let complete=0;
+ for(const key of ['colour','normal']){
+  loader.load(base+name+'-'+key+'.webp',t=>{
+   t.wrapS=t.wrapT=T.RepeatWrapping;
+   t.anisotropy=4;
+   if(key==='colour')t.colorSpace=T.SRGBColorSpace;
+   pair[key].value=t;
+   pair.ready.value=++complete===2;
+  },undefined,()=>{});
+ }
+ return pair;
+}
+export const duffScan=terrainScan('pine-duff'),pathScan=terrainScan('track-grit');

@@ -2,7 +2,7 @@ import {roomLight,roomLightGLSL} from './room-light.js';
 import * as T from '../vendor/three.module.js';
 import {SPRAY_RANGE,pineProfile} from './coastal-canopy.js';
 import {DETAIL_PARS,attachDetailUniforms,artDetailDebug,toonLambertChunk} from './detail-materials.js';
-import {attachPbrUniforms,pbrTextures,plankScan} from './pbr-textures.js';
+import {attachPbrUniforms,pbrTextures,plankScan,duffScan,pathScan} from './pbr-textures.js';
 import {planarReflUniforms} from './planar-reflection.js';
 import {CITY_GROUND} from './data.js';
 import {wetSurfaceResponse} from './lighting-tuning.js';
@@ -211,6 +211,10 @@ export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  shader.uniforms.uGroundNormal={value:groundAtlas.normal};
  shader.uniforms.uLaneAlbedo=pbrTextures.asphalt.diff;
  shader.uniforms.uLaneNormal=pbrTextures.asphalt.nor;
+ Object.assign(shader.uniforms,{
+  uDuffColour:duffScan.colour,uDuffNormal:duffScan.normal,uDuffReady:duffScan.ready,
+  uTrackColour:pathScan.colour,uTrackNormal:pathScan.normal,uTrackReady:pathScan.ready
+ });
  attachDetailUniforms(shader);
  shader.fragmentShader=`uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
 uniform vec4 uContactCasters[8];uniform int uContactCount;
@@ -219,6 +223,8 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  uniform float uReflTime;
  uniform vec4 artRoadSegments[${segments.length}];
  uniform vec4 artRoadPaint[${segments.length}];
+ uniform sampler2D uDuffColour,uDuffNormal,uTrackColour,uTrackNormal;
+ uniform bool uDuffReady,uTrackReady;
  uniform int artRoadCount;uniform sampler2D uGroundAlbedo,uGroundNormal,uLaneAlbedo,uLaneNormal;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.fragmentShader;
  if(!physical)shader.fragmentShader=shader.fragmentShader.replace('#include <lights_lambert_pars_fragment>',toonLambertChunk);
  if(physical){
@@ -372,6 +378,32 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  float artDetailStrength=artFade*mix(.42,.95,max(exposed,artRoad));
  artWorldNormal=artApplyDetail(artWorldNormal,artDetail,artDetailStrength);
  float artRough=clamp(.90+(artDetail.b-.5)*.16,.48,.99);artRough=mix(artRough,gNormal.a,.34*atlasFade);
+ // Keep the clumps grounded in a bed of crushed stems and stone. Compute
+ // derivatives before branching, including where the painted road runs out.
+ vec2 duffUV=land*vec2(.318,-.318)+vec2(heather,field)*.25;
+ vec2 pathUV=mat2(.8,-.6,.6,.8)*land*vec2(.255,-.255)+vec2(field,tuft)*.13;
+ vec2 duffX=dFdx(duffUV),duffY=dFdy(duffUV);
+ vec2 pathX=dFdx(pathUV),pathY=dFdy(pathUV);
+ float cover=(1.-artRoad)*(1.-shore)*(1.-smoothstep(.28,.80,exposed))*(1.-smoothstep(31.,81.,artDist));
+ if(cover>.006&&uDuffReady&&uTrackReady){
+  vec3 stems=textureGrad(uDuffColour,duffUV,duffX,duffY).rgb;
+  vec2 veins=textureGrad(uDuffNormal,duffUV,duffX,duffY).rg-vec2(.541,.538);
+  vec3 loam=textureGrad(uTrackColour,pathUV,pathX,pathY).rgb;
+  vec2 gritN=textureGrad(uTrackNormal,pathUV,pathX,pathY).rg-.5;
+  // Rotate the relief back into the same basis as the X/-Z ground plane.
+  gritN=mat2(.8,-.6,.6,.8)*gritN;
+  float trail=smoothstep(.29,.71,.53*tuft+.30*thatch+.17*(1.-heather)+.47*roadVerge-.18*litterMask+.19*(loam.g-stems.g));
+  float mud=.72+.32*blade+.27*field;
+  vec3 moss=stems*mix(vec3(.245,.43,.27),vec3(.32,.34,.21),litterMask);
+  vec3 gritBed=loam*mix(vec3(.29,.33,.25),vec3(.485,.50,.49),roadVerge);
+  vec3 layer=mix(moss,gritBed,trail)*mud;
+  float grain=dot(layer,vec3(.213,.715,.072));
+  float pits=clamp(grain*8.,.08,1.62);
+  diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb*(.295+1.17*pits),layer,.69),cover);
+  vec2 facets=mix(veins*2.,gritN*3.8,trail);
+  artWorldNormal=artApplyDetail(artWorldNormal,vec4(.5+facets,0.,0.),cover);
+  artRough=mix(artRough,clamp(.58+pits*.25,.54,.96),cover);
+ }
  // R50/R60: rain-soaked rural asphalt with distinct damp baseline and dark
  // reflective puddle pockets + damp roadside verge darkening.
  vec2 rwWarp=vGroundWorld.xz+vec2(artField(vGroundWorld.xz*.04+.5)-.5,artField(vGroundWorld.xz*.04+3.7)-.5)*9.;
