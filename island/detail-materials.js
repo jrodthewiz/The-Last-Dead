@@ -739,8 +739,20 @@ ${mode==='zombie'?`
         .replace('vEntRestY = position.y;','vEntRestY = vehicleSurface.y/8192.; vFinish=vehicleSurface.w;')
         .replace('vEntRestP = position;','vEntRestP = vehicleSurface.xyz/8192.;');
       shader.fragmentShader='varying float vFinish;\n'+shader.fragmentShader;
-    }
-    if(mode==='vehicle'||mode==='wreck'){
+      if(isPhysical){
+        shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+          #include <roughnessmap_fragment>
+          float autoGlass=1.-step(.5,abs(vFinish-1.));
+          float autoPaint=1.-step(.5,abs(vFinish-2.));
+          float autoTire=1.-step(.5,abs(vFinish-3.));
+          float autoBright=1.-step(.5,abs(vFinish-5.));
+          roughnessFactor=mix(.63,.24,autoGlass)-.25*autoPaint+.17*autoTire-.32*autoBright;
+          roughnessFactor+=.11*(eClothGrain-.5)*(1.-autoGlass);
+        `).replace('#include <metalnessmap_fragment>',`
+          #include <metalnessmap_fragment>
+          metalnessFactor=.04*autoPaint+.76*autoBright;
+        `);
+      }
       shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
         float pane=1.-step(.5,abs(vFinish-1.));
         vec3 ray=reflect(-eVW,eWN);
@@ -761,18 +773,38 @@ ${mode==='zombie'?`
         float bead=smoothstep(.74,.93,frost)*runoff*(1.-smoothstep(.45,1.55,length(fwidth(sheet))*164.));
         if(pane>.5){
           float edge=smoothstep(.02,.115,vEntRestY-.95);
-          outgoingLight=outgoingLight*.065+env*(.35+.7*grazing)*(.45+.55*edge);
-          outgoingLight+=vec3(.042,.061,.076)*(bead+.12*smoothstep(.66,.89,runoff));
+          // Deep tinted glass with a sealed perimeter, a faint cabin
+          // silhouette and the arcs left by the two windshield wipers.
+          float x=vEntRestP.x;
+          float rise=clamp((1.14-vEntRestP.z)/.63,0.,1.);
+          float front=step(.5,vEntRestP.z);
+          float reveal=.836-.109*rise-abs(x);
+          float trim=front*(1.-smoothstep(.004,.039,reveal))*
+            smoothstep(.003,.036,reveal+.032);
+          vec2 blades=vec2(x+.38,x-.37);
+          vec2 rr=sqrt(blades*blades+pow(.76*rise+.07,2.));
+          float wiped=front*(1.-smoothstep(.665,.699,min(rr.x,rr.y)))*smoothstep(.02,.11,rise);
+          float seat=front*(1.-smoothstep(.12,.19,abs(abs(x)-.43)))*
+            (1.-smoothstep(.46,.60,rise));
+          vec3 cabin=vec3(.011,.022,.028)*(1.-.84*seat);
+          float cloudRim=smoothstep(.36,.86,clouds+.13*runoff);
+          vec3 reflected=env*(.18+.72*grazing+.24*cloudRim)*(.45+.55*edge);
+          outgoingLight=outgoingLight*.053+cabin+reflected*(1.-.34*wiped);
+          outgoingLight+=vec3(.086,.12,.14)*(bead+.19*smoothstep(.57,.89,runoff))*(1.-.78*wiped);
+          outgoingLight*=1.-.65*trim;
         }else if(abs(vFinish-2.)<.5){
-          float lacquer=(.13+.37*grazing)*(1.-grime)*(.73+.27*wet);
+          float lacquer=(.14+.51*grazing)*(1.-grime)*(.67+.48*wet);
           outgoingLight+=env*lacquer+vec3(.027,.033,.036)*bead;
           outgoingLight=mix(outgoingLight,vec3(.11,.064,.034),grime*smoothstep(.64,.88,runoff)*.52);
         }
         if(abs(vFinish-4.)<.5){
           float lens=.5+.5*sin(322.*vEntRestP.x);
-          float filament=pow(max(0.,cos(19.64*vEntRestP.x)),4.);
-          outgoingLight*=.66+.22*lens;
-          outgoingLight+=vec3(.38,.295,.14)*filament;
+          float filament=pow(max(0.,cos(19.64*vEntRestP.x)),6.);
+          float glassY=fract((vEntRestY+.025)*7.14);
+          float reflector=.49+.51*sin(42.*vEntRestY+3.8*filament);
+          outgoingLight*=.37+.22*lens+.32*reflector;
+          outgoingLight+=vec3(.59,.417,.208)*filament*(.14+.86*reflector);
+          outgoingLight+=vec3(.13,.145,.154)*smoothstep(.78,1.,glassY);
         }
         #include <opaque_fragment>`);
     }
