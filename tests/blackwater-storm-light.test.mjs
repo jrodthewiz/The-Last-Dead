@@ -29,7 +29,7 @@ test('sky and street lights follow skinned normals on bare patches and retain a 
 
 test('the witness eye fit stays off the mouth, runner and dockworker, with one skinned program',async()=>{
   const {readFile}=await import('node:fs/promises');
-  const keys=new Set(),fitted=[];
+  const keys=new Set(),fitted=[],mouth=[];
   for(const id of ['afterlife-ash-witness-motion-v07','zombie-variants/fever-runner','zombie-variants/drowned-dockworker']){
     const glb=await readFile(new URL('../assets/models/'+id+'.glb',import.meta.url));
     const {materials}=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)));
@@ -38,11 +38,13 @@ test('the witness eye fit stays off the mouth, runner and dockworker, with one s
       const shader={...T.ShaderLib.standard,uniforms:{}};
       m.onBeforeCompile(shader);
       if(shader.uniforms.uWitness.value)fitted.push([id,index]);
+      if(shader.uniforms.uOralPart.value)mouth.push([id,index,shader.uniforms.uOralPart.value]);
       keys.add(m.customProgramCacheKey());
       m.dispose();
     }
   }
   assert.deepEqual(fitted,[['afterlife-ash-witness-motion-v07',0]]);
+  assert.deepEqual(mouth,[['afterlife-ash-witness-motion-v07',1,1],['afterlife-ash-witness-motion-v07',2,2]]);
   assert.equal(keys.size,1);
   assert.ok(!compile('vehicle').uniforms.uWitness);
 });

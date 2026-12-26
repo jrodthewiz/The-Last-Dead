@@ -602,7 +602,8 @@ vEntWN = normalize(mat3(modelMatrix) * objectNormal);
       shader.vertexShader='attribute float exposedSkin; varying float vSkinWeight;\n'+shader.vertexShader.replace(
         'vEntRestY = position.y;', 'vEntRestY = position.y; vSkinWeight = exposedSkin;');
       shader.uniforms.uWitness={value:this.name==='Afterlife_Material_1'?1:0};
-      shader.fragmentShader='uniform float uWitness; varying float vSkinWeight;\n'+shader.fragmentShader;
+      shader.uniforms.uOralPart={value:this.name==='Irregular_Dentition_Enamel'?2:this.name==='Oral_Tissue_Gums_Tongue_And_Cavity'?1:0};
+      shader.fragmentShader='uniform float uOralPart; uniform float uWitness; varying float vSkinWeight;\n'+shader.fragmentShader;
     }
     // R63 character material readability: bind-pose-locked worn scuffed leather
     // boots and weathered dark charcoal-umber trousers with visible grime/fabric
@@ -729,6 +730,18 @@ ${mode==='zombie'?`
  // pale cornea within the lids and project daylight only onto the wet arc.
  if(uWitness>.5 && eFace>.1 && skinMM<7.){
   vec3 eyeMM=vEntRestP*1000.-vec3(46.95,1751.35,90.8);
+  // The jaw is less tilted than the eyes. Follow its crease on the front
+  // of the face, keeping the return off the neck and the back of the head.
+  vec2 mouth=vec2(dot(eyeMM.xy,vec2(.961,-.342))+5.6,dot(eyeMM.xy,vec2(.342,.961))+59.);
+  float strain=abs(mouth.x);
+  float oralFade=smoothstep(-15.,7.,eyeMM.z)*(1.-smoothstep(3.,7.,skinMM));
+  float cracked=entNoise(mouth*vec2(.43,.17));
+  float opening=length(mouth*vec2(.031,.109))+.22*(cracked-.5);
+  float margin=1.-smoothstep(.65,1.47,opening);
+  float fold=strain+.65*mouth.y+2.*cracked-30.;
+  float crease=(1.-smoothstep(.3,2.6+skinMM,abs(fold)))*smoothstep(-4.,6.,mouth.y)*(1.-smoothstep(21.,29.,mouth.y));
+  outgoingLight*=mix(vec3(1.),vec3(.65,.32,.33)*(.63+.48*cracked),margin*oralFade);
+  outgoingLight*=1.-.56*crease*oralFade;
   float along=dot(eyeMM.xy,vec2(.858,-.514));
   float side=sign(along);
   vec2 lid=vec2(along-side*23.26,dot(eyeMM.xy,vec2(.514,.858)));
@@ -801,7 +814,32 @@ ${mode==='zombie'?`
  warmRim *= mix(1.,.32+.68*eCavity,eIsZombie);
  float wrMax = max(max(warmRim.r, warmRim.g), warmRim.b);
  outgoingLight += (warmRim / (1. + wrMax * .80)) * mix(.64, .60, uStreetlampResponse);
-}`
+}
+${mode==='zombie'?`
+// The two rows sit at an angle in the witness bind pose. Account for the
+// lip shadow after both the streetlamp and daylight terms have contributed.
+if(uOralPart>.5){
+ vec3 jaw=vEntRestP*1000.-vec3(46.95,1751.35,0.);
+ float across=dot(jaw.xy,vec2(.961,-.342));
+ float height=dot(jaw.xy,vec2(.342,.961));
+ float side=1.-smoothstep(4.,26.,abs(across+5.6));
+ if(uOralPart>1.5){
+  float pitch=(across+30.95)/5.57;
+  float tooth=floor(pitch+.5);
+  float local=abs(pitch-tooth);
+  float shadow=1.-smoothstep(1.8,6.8,abs(height+59.));
+  float stain=entNoise(vec2(tooth*3.16,step(-59.,height)*5.+.73));
+  float rim=1.-smoothstep(.23,.54,local);
+  float mineral=entNoise(vec2(across*.65,height*.37));
+  vec3 ivory=mix(vec3(.19,.094,.051),vec3(.69,.62,.47),smoothstep(.22,.69,.51*stain+.33*mineral+.16*rim));
+  float shade=(.30+.70*shadow)*(.23+.77*side)*(.38+.62*rim);
+  outgoingLight*=ivory*shade;
+  outgoingLight+=vec3(.028,.032,.035)*rim*shadow*side*eSkyWrap;
+ }else{
+  float border=smoothstep(97.,114.,jaw.z);
+  outgoingLight*=mix(vec3(.072,.033,.045),vec3(.39,.21,.23),border)*(.62+.38*side);
+ }
+}`:''}`
     );
     if(mode==='vehicle'||mode==='wreck'){
       // After rigid merging the built-in position is relative to a whole
