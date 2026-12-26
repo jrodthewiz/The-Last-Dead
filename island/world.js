@@ -186,7 +186,7 @@ class Kit {
       mesh.computeBoundingSphere();
       // The instanced blades and fronds carry their own stems. Keep the root transforms
       // for the leaf batch, but never draw an opaque second set of stalks.
-      if(shape==='fern'||shape==='sedge'){
+      if(shape==='fern'||shape==='sedge'||shape==='thicket'){
         calls+=leaves.add(shape,mesh);
         continue;
       }

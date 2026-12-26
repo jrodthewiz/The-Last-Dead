@@ -24,3 +24,4 @@ Both pairs use the 1K sRGB diffuse and linear OpenGL normal textures from Poly H
 
 - [Fern 02](https://polyhaven.com/a/fern_02) from Poly Haven, [CC0](https://polyhaven.com/license). The four fronds in `forest-fronds.webp` use the 1K diffuse and opacity maps, cropped and packed root down with transparent gutters. The greener lower shoot occupies the third slot.
 - [Bermuda Grass 01](https://polyhaven.com/a/grass_bermuda_01) from Poly Haven, [CC0](https://polyhaven.com/license). `wind-grass.webp` packs the 1K diffuse and opacity maps at 768 pixels. The game samples individual tufts and long blades as references for the structure of a wet verge.
+- [Shrub 02](https://polyhaven.com/a/shrub_02) from Poly Haven, [CC0](https://polyhaven.com/license). The spotted leaf in `salal-leaf.webp` uses the 1K diffuse and opacity maps. The branched habit and broader proportions are inspired by evergreen coastal thickets.

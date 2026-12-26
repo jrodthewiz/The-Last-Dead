@@ -201,6 +201,44 @@ export function cutBankPlants(kit,data){
  return count;
 }
 
+// Irregular banks of broadleaf evergreens occupy the space between
+// grasses and first branches. They do not add invisible collision.
+export function coastalThickets(kit,data){
+ const rng=random(19678);
+ let count=0;
+ kit.geometries.thicket=new T.BoxGeometry(1,1,1);
+ const palette=[0x536937,0x485f36,0x637634,0x748449,0x495d37,0x726432];
+ for(let i=0;i<159;i++){
+  let cx,cz;
+  if(i<82){
+   const side=i%2?1:-1,d=-12+rng()*110,offset=side*(7.25+Math.pow(rng(),1.7)*12.5);
+   cx=-748+.955*d+.296*offset;
+   cz=284-.296*d+.955*offset;
+  }else{
+   const tree=data.trees[Math.floor(rng()*data.trees.length)];
+   if(!tree||tree.urban)continue;
+   cx=tree.x;cz=tree.z;
+  }
+  const canopy=rng(),bearing=rng()*6.28;
+  for(let j=0;j<10;j++){
+   const a=j*2.39996+bearing,d=.29*j;
+   const x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d*.77;
+   const y=terrainHeight(x,z),r=roadAt(x,z);
+   const edge=r.distance-r.width*.5;
+   if(y<3.5||edge<2.18||reservedPlace(x,z,1.8)||settlementReserved(x,z,1.85)||
+      accessReserved(data.accessPaths||[],x,z,1.85)||
+      data.buildings.some(b=>Math.abs(x-b.x)<b.w*.5+3&&Math.abs(z-b.z)<b.d*.5+3))continue;
+   const s=(1.2-.045*j)*(.89+.47*canopy)*(.78+.49*rng());
+   const angle=a+rng()*3.5;
+   const q=bankRotation(x,z,angle).slerp(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),angle),.42);
+   const height=Math.min(s*.99,edge<4?.68:1.44);
+   kit.add('thicket',x,y-.05,z,1.19*s,height,1.13*s,palette[Math.floor(rng()*palette.length)],0,q,4);
+   count++;
+  }
+ }
+ return count;
+}
+
 export function coastalBotany(kit,data){
  kit.geometries.sedge=sedgePatch();kit.geometries.meadow=meadowPatch();kit.geometries.fern=fernGeometry();kit.geometries.tuft=tuftGeometry();const rng=random(26016);let count=0,shrubs=0,saplings=0,deadfall=0,meadows=0;
  const ground=(x,z,margin=.7)=>{const y=terrainHeight(x,z),r=roadAt(x,z);if(y<4||y>85||reservedPlace(x,z,margin)||settlementReserved(x,z,margin)||accessReserved(data.accessPaths||[],x,z,margin)||r.distance<r.width/2+1.6+margin)return null;
@@ -350,7 +388,7 @@ export function coastalBotany(kit,data){
    count++;
   }
  }
- return {banks:cutBankPlants(kit,data),understory:coastalUnderstory(kit,data),ferns:count,shrubs,saplings,deadfall,meadows,forestPatches,scrub:landingScrub(kit,data),verge:coastalVerge(kit,data)};
+ return {thickets:coastalThickets(kit,data),banks:cutBankPlants(kit,data),understory:coastalUnderstory(kit,data),ferns:count,shrubs,saplings,deadfall,meadows,forestPatches,scrub:landingScrub(kit,data),verge:coastalVerge(kit,data)};
 }
 
 export function streetCraft(kit,data){

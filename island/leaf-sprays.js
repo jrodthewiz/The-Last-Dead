@@ -9,7 +9,8 @@ const species={
   pine:{map:'pine',seed:13977,count:82,range:SPRAY_RANGE},
   crown:{map:'oak',seed:491,count:30,range:SPRAY_RANGE},
   fern:{seed:108,count:7,range:65},
-  sedge:{range:62}
+  sedge:{range:62},
+  thicket:{range:73}
 };
 
 // Draw once per grove. Alternating pinnae leave real gaps between the
@@ -151,6 +152,46 @@ const grassUV=[
  [792,325,964,567],[44,694,178,1016],[358,25,487,323]
 ];
 
+// Six woody shoots with staggered leaves. Each shoot grows from a
+// shared root, so a thicket keeps its depth as the player moves past it.
+export function shrubSprays(){
+  const p=[],uv=[],colors=[],indices=[],rng=random(77126);
+  function strip(root,tip,lateral,colour,stem=false){
+    const offset=p.length/3;
+    for(const [x,y] of [[0,0],[1,0],[0,1],[1,1]]){
+      const v=(y?tip:root).clone().addScaledVector(lateral,x-.5);
+      p.push(v.x,v.y,v.z);
+      if(stem)uv.push(.5,.51);
+      else uv.push(x,y);
+      const k=colour*(y?1.17:.66);
+      if(stem)colors.push(k*1.04,k*.54,k*.35);
+      else colors.push(k*(.79+.28*y),k,k*(1.13-.32*y));
+    }
+    indices.push(offset,offset+1,offset+2,offset+1,offset+3,offset+2);
+  }
+  for(let i=0;i<6;i++){
+    const a=i*2.39996,reach=.15+.087*i;
+    const top=new T.Vector3(reach*Math.cos(a),.90-.087*i+.17*rng(),reach*Math.sin(a));
+    strip(new T.Vector3(),top,new T.Vector3(-.018*Math.sin(a),0,.018*Math.cos(a)),.42,true);
+    for(let j=0;j<9;j++){
+      const t=.27+.09*j;
+      const azimuth=j*2.65+a+rng()*.58;
+      const n=new T.Vector3(Math.cos(azimuth),0,Math.sin(azimuth));
+      const width=new T.Vector3(-n.z,0,n.x).applyAxisAngle(n,rng()*1.2-.56);
+      const root=top.clone().multiplyScalar(t);
+      const tip=root.clone().addScaledVector(n,.20+.16*rng());
+      tip.y+=.27*t+.13*rng()-.16;
+      strip(root,tip,width.multiplyScalar(.14+.15*rng()),(.45+.61*t)*(.69+.36*rng()));
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setIndex(indices);
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  return g;
+}
+
 export function sedgeSprays(){
   const p=[],uv=[],colors=[],indices=[],rng=random(40195);
   for(let i=0;i<11;i++){
@@ -188,6 +229,7 @@ export function leafLayers(scene,wind){
   function template(shape,outer=false){
     const {map}=species[shape],range=outer?outerRange[shape]:species[shape].range;
     const texture=outer?templates.get(shape).material.map:shape==='fern'?fernMap():
+      shape==='thicket'?new T.TextureLoader().load(new URL('../assets/pbr/salal-leaf.webp',import.meta.url).href):
       shape==='sedge'?new T.TextureLoader().load(new URL('../assets/pbr/wind-grass.webp',import.meta.url).href):
       new T.TextureLoader().load(new URL('./ez-tree/'+map+'.png',import.meta.url).href,shape==='pine'?needleBough:undefined);
     texture.colorSpace=T.SRGBColorSpace;
@@ -201,11 +243,11 @@ export function leafLayers(scene,wind){
         float gust=sin(groveTime*1.25+dot(origin.xz,vec2(.08,.06)));
         float flutter=sin(groveTime*3.6+position.y*4.+origin.z);
         vec3 transformed=position;
-        ${shape==='fern'||shape==='sedge'?'transformed.y*=fade;':''}
+        ${!Object.hasOwn(outerRange,shape)?'transformed.y*=fade;':''}
         vec2 pivot=${shape==='pine'?'vec2(.34*smoothstep(2.,6.8,position.y),0.)':'vec2(0.)'};
         transformed.xz=pivot+(position.xz-pivot)*fade;
         ${outer?'transformed.xz=pivot+(transformed.xz-pivot)*smoothstep(68.,108.,d)*1.13;':''}
-        transformed.xz+=vec2(1.,.46)*${shape==='sedge'?'smoothstep(0.,.54,position.y)':'uv.y'}*fade*(.059*gust+.018*flutter);
+        transformed.xz+=vec2(1.,.46)*${shape==='sedge'||shape==='thicket'?'smoothstep(0.,.72,position.y)':'uv.y'}*fade*(.059*gust+.018*flutter);
         ${shape==='pine'?`
           float bend=smoothstep(6.8,14.,position.y);
           float artHashSeed=fract(sin(dot(origin,vec3(12.9898,78.233,37.719)))*43758.5453);
@@ -221,6 +263,8 @@ export function leafLayers(scene,wind){
         float value=dot(leaf.rgb,vec3(.25,.65,.10));
         ${shape==='pine'
           ? 'diffuseColor.rgb*=vec3(.88,.98,1.04)*(.31+value*3.25);'
+          : shape==='thicket'
+          ? 'diffuseColor.rgb*=vec3(.13,.19,.14)+leaf.rgb*vec3(3.76,3.81,4.51);'
           : shape==='sedge'
           ? 'diffuseColor.rgb*=vec3(.16,.17,.15)+leaf.rgb*vec3(3.34,3.12,3.47);'
           : shape==='fern'
@@ -230,7 +274,7 @@ export function leafLayers(scene,wind){
       `);
     };
     material.customProgramCacheKey=()=>'coastal-sprays-'+shape+(outer?'-outer':'');
-    const geometry=shape==='sedge'?sedgeSprays():sprayGeometry(shape,outer);
+    const geometry=shape==='thicket'?shrubSprays():shape==='sedge'?sedgeSprays():sprayGeometry(shape,outer);
     if(outer&&shape==='crown'){
       // Sparse cross-sprays keep an irregular silhouette beyond the full
       // crown. Preserve the original distribution along the trunk.
