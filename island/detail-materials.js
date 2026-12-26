@@ -668,11 +668,26 @@ if (uEntityParams.z > .01) {
 #endif
 // Cool sky on wet upward-facing folds and the exposed cheekbones.
 float eSkyWrap=smoothstep(-.32,.88,dot(eWN,normalize(vec3(-.48,.79,.35))));
-// A soft key on the face above the collar. Rest-space masks follow the rig.
+// A soft key on the face above the collar and under the brow. Rest-space masks follow the rig.
 float eFace=eSkin*smoothstep(1.42,1.61,vEntRestY)*(1.-smoothstep(.10,.23,abs(vEntRestP.x)));
-outgoingLight+=eFace*(vec3(.017,.014,.012)+diffuseColor.rgb*.44)*(.22+.78*eSkyWrap);
+float eLuma=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+float eFlesh=eSkin*smoothstep(.011,.076,eLuma);
+float eCavity=smoothstep(.009,.08,eLuma);
+outgoingLight+=eFace*(vec3(.009,.012,.014)+diffuseColor.rgb*.31)*(.19+.81*eSkyWrap)*eCavity;
 float eWetEdge=pow(1.-saturate(dot(eWN,eVW)),3.);
 outgoingLight+=eIsZombie*eSkyWrap*(diffuseColor.rgb*.55+vec3(.055,.083,.107)*(.13+eWetEdge));
+${mode==='zombie'?`
+ // Thin areas carry a subdued warm return from behind the moving plane.
+ // Retain the eye sockets and mouth by gating it with the scanned pigment.
+ float eBack=smoothstep(-.25,.68,dot(eWN,vec3(.46,-.19,-.86)));
+ float eVeil=eFlesh*(.69+.38*eClothGrain);
+ outgoingLight+=eVeil*eBack*vec3(.041,.016,.012)*(.51+.49*eWetEdge);
+ // A softer, cooler sky strip follows the same posed normals as the key.
+ vec3 eReflection=reflect(-eVW,eWN);
+ float eGlint=1.-smoothstep(.025,.44,abs(eReflection.y-.36));
+ float eRain=mix(.44,.93,eScuff)*coat+.39*eVeil+.91*eBootMask;
+ outgoingLight+=vec3(.053,.074,.098)*eGlint*eRain*(.18+.82*eWetEdge);
+`:''}
 // R63 directional streetlamp key + warm amber grazing rim: crisp lit-vs-shadow
 // split across faceted trousers & worn leather boots.
 {
@@ -697,10 +712,17 @@ outgoingLight+=eIsZombie*eSkyWrap*(diffuseColor.rgb*.55+vec3(.055,.083,.107)*(.1
   lampR += uLampColorInt[li] * atten * lRim;
  }
  vec3 warmDiff = lampD * diffuseColor.rgb * 1.24;
+ ${mode==='zombie'?`
+ // Roll off the sodium lamp on pale skin. Let the pore and cloth detail
+ // modulate the return instead of making the entire shoulder glow.
+ warmDiff*=mix(vec3(.90,.93,.95),vec3(.51,.64,.78),eFlesh);
+ warmDiff*=.89+.19*eClothGrain;
+ `:''}
  float wdMax = max(max(warmDiff.r, warmDiff.g), warmDiff.b);
  outgoingLight += warmDiff / (1. + wdMax * .42);
  vec3 warmRim = lampR * vec3(1.0, .58, .18) * 1.38 + lampS * vec3(1.0, .72, .38) * mix(.16, .24, eBootMask);
- warmRim *= 1. - eIsZombie * (.37 + .17 * eSkin);
+ warmRim *= 1. - eIsZombie * (.43 + .26 * eSkin);
+ warmRim *= mix(1.,.32+.68*eCavity,eIsZombie);
  float wrMax = max(max(warmRim.r, warmRim.g), warmRim.b);
  outgoingLight += (warmRim / (1. + wrMax * .80)) * mix(.64, .60, uStreetlampResponse);
 }`
