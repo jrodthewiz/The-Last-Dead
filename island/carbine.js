@@ -134,7 +134,13 @@ export function makeRifle(camera){
   }
   // Recessed ejection port with an independent charging handle.
   box(gun,.038,.075,-.075,.004,.035,.11,'end');
-  const bolt=new T.Group();gun.add(bolt);box(bolt,.041,.078,-.07,.011,.025,.075,'edge');rod(bolt,[.045,.073,-.04],[.087,.052,-.04],.009,'steel');mesh(bolt,new T.IcosahedronGeometry(.015,1),'end',.088,.052,-.04);
+  const bolt=new T.Group();gun.add(bolt);box(bolt,.041,.078,-.07,.011,.025,.075,'edge');// A rolled collar catches the edge light as the handle travels.
+  rod(bolt,[.045,.073,-.04],[.061,.070,-.04],.011,'steel',.008);
+  rod(bolt,[.061,.070,-.04],[.084,.055,-.04],.008,'steel',.006);
+  rod(bolt,[.074,.061,-.04],[.078,.058,-.04],.009,'edge',.009);
+  const knob=mesh(bolt,new T.SphereGeometry(.014,20,12),'steel',.089,.052,-.04);
+  knob.scale.set(1.25,1,.98);knob.rotation.z=-.52;
+  rod(bolt,[.100,.045,-.04],[.103,.043,-.04],.007,'end',.006);
   for(const [z,w,y] of [[.16,.026,-.035],[-.32,.04,.01]])rod(gun,[-w,y,z],[w,y,z],.005,'edge');
   // A U-shaped guard leaves air around the trigger and the index finger.
   rod(gun,[-.018,-.025,.07],[-.018,-.073,.052],.006,'steel');rod(gun,[-.018,-.073,.052],[-.018,-.073,-.015],.006,'steel');rod(gun,[-.018,-.073,-.015],[-.018,-.025,-.035],.006,'steel');rod(gun,[0,-.026,.027],[0,-.055,.018],.004,'edge');
@@ -143,10 +149,25 @@ export function makeRifle(camera){
   const baseplate=box(magazine,0,-.128,-.075,.055,.009,.092,'end');baseplate.rotation.x=-.10;
   for(const x of [-.026,.026])for(const z of [-.095,-.055])box(magazine,x,-.075,z,.003,.085,.007,'edge');
   // Aperture and front blade share the barrel axis.
-  for(const x of [-.018,.018])box(gun,x,.116,.015,.008,.027,.018,'steel');
-  box(gun,0,.105,.015,.044,.010,.020,'steel');
+  // Radiused ears cast a narrow shadow on the scalloped sight bed. Keep
+  // the existing witness paint and centre line in both camera poses.
+  const sight=new T.Shape();
+  sight.moveTo(-.024,.100);sight.lineTo(-.022,.125);
+  sight.quadraticCurveTo(-.021,.133,-.014,.129);sight.lineTo(-.014,.116);
+  sight.bezierCurveTo(-.014,.106,.014,.106,.014,.116);
+  sight.lineTo(.014,.129);sight.quadraticCurveTo(.021,.133,.022,.125);
+  sight.lineTo(.024,.100);sight.closePath();
+  mesh(gun,new T.ExtrudeGeometry(sight,{depth:.015,bevelEnabled:true,bevelSize:.001,bevelThickness:.001,bevelSegments:2,curveSegments:6}),'steel',0,0,.008);
+  rod(gun,[-.028,.104,.015],[.028,.104,.015],.004,'steel');
+  for(const side of [-1,1]){
+    rod(gun,[.024*side,.104,.015],[.029*side,.104,.015],.007,'edge',.006);
+    rod(gun,[.029*side,.104,.015],[.030*side,.104,.015],.0035,'steel');
+  }
   box(gun,0,.111,-.68,.009,.055,.013,'edge');
-  for(const x of [-.018,.018])rod(gun,[x,.073,-.68],[x,.127,-.68],.0035,'steel');
+  for(const x of [-.018,.018]){
+    rod(gun,[x*.77,.073,-.68],[x,.108,-.68],.004,'steel');
+    rod(gun,[x,.108,-.68],[x*1.42,.124,-.68],.004,'steel',.0024);
+  }
   m.trim=material(0xc0bca3);
   // The player sees the rear of the action at arm's length. Carry the
   // rounded shroud back to the stock, leaving the sight channel open.
@@ -162,7 +183,7 @@ export function makeRifle(camera){
   inlay(0,.074,.0624,.013,.0024,.0015,'steel').rotation.z=.46;
   for(const side of [-1,1]){
     // Sight witness marks and a slim seating rail above each cheek.
-    inlay(side*.018,.121,.0245,.004,.006,.0016,'trim');
+    inlay(side*.018,.121,.0245,.0033,.005,.0016,'trim');
     inlay(side*.024,.069,.033,.006,.005,.052,'edge');
     for(let j=0;j<4;j++)inlay(side*.025,.072,.012+.011*j,.004,.002,.004,'steel');
     rod(gun,[side*.025,.047,.069],[side*.025,.047,.074],.004,'edge');
