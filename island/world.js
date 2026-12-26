@@ -516,6 +516,7 @@ function compileBuilding(kit,b,arrivalTreads,blocks){
   };
   streetTrim(b,emitTrim);
   serviceIronwork(b,emitTrim);
+  fitPortCorner(b,emitTrim,kit);
   const y=b.baseY,rng=random(b.seed),roomHeight=b.interiorHeight||3.4;kit.surface=1;
   kit.box(b.x,(y+b.foundationBottom)/2,b.z,b.w+.5,y-b.foundationBottom,b.d+.5,0x858d78,0,7);
   if(b.enterable){
@@ -903,7 +904,7 @@ function buildLandmarks(scene,kit){
   }
 }
 import {fitJunction} from './junction.js';
-import {fitShop} from './shop-awnings.js';
+import {fitShop,fitPortCorner,shopBlade} from './shop-awnings.js';
 function streetDetails(scene,kit,data,lampSpots){
   const rng=random(843);
   const hasLamp=(col,row)=>col>=0&&col<10&&row>=0&&row<12&&!(Math.abs(400+col*76-740)<65&&Math.abs(-448+row*76)<90);
@@ -941,6 +942,10 @@ function streetDetails(scene,kit,data,lampSpots){
     if(FRONTAGES[b.id])continue;
     const w=Math.min(b.w-2,cafe||b.id==='building-79'?10:15),z=b.z+b.d/2+.22;
     if(b.id!=='building-79')fitShop(kit,b,name);
+    // A pedestrian passing the return can read what is sold inside.
+    const trade=cafe?'COFFEE':b.cityInterior?'FERRY TICKETS':
+      b.id==='building-87'?'CHANDLERY':name.replace(/^(ORIN |SAINT ORIN |ALDER |NORTH STAR |COASTAL )/,'');
+    shopBlade(kit,b,trade);
     if(!fronts.has(name))fronts.set(name,[]);
     fronts.get(name).push({x:b.x,z,w});boards.push({x:b.x,z,w});
   }
