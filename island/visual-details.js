@@ -139,7 +139,9 @@ export function coastalUnderstory(kit,data){
   const {x:cx,z:cz,scale}=tree;
   if(tree.urban||cx< -815||cx> -610||cz<180||cz>357)continue;
   const outer=Math.min(4.6,2.9*scale),seed=rng()*6.28;
-  const colonies=scale>1.25?4:2;
+  // The new windbreak grows in tight groups. Only the mature leaders
+  // have room for a single fern colony in their drip line.
+  const colonies=tree.shoreStand?(scale>=1.44?1:0):scale>1.25?4:2;
   for(let k=0;k<colonies;k++){
    const angle=seed+2.4*k+.58*rng(),r=1.2+outer*rng();
    const x=cx+Math.sin(angle)*r,z=cz+Math.cos(angle)*r;

@@ -160,6 +160,48 @@ export function buildingPlan(id,x,z,w,d,floors,district,seed) {
   b.entry={x,z:z+d/2,length:cottage?12:2,width:3,steps:cottage?30:4};return b;
 }
 export function entranceHeight(b,x,z){const e=b.entry;if(!b.enterable||Math.abs(x-e.x)>e.width/2||z<e.z||z>e.z+e.length)return null;const t=Math.floor(clamp((z-e.z)/e.length,0,1)*e.steps)/e.steps;return Math.max(terrainHeight(x,z),lerp(b.baseY+.2,terrainHeight(e.x,e.z+e.length),t));}
+// Uneven stands along the wet cut, with a sheltered second growth layer.
+// Generate after loot and encounters so existing saves keep their IDs.
+function shoreStand(seed,trees,buildings,paths,rocks,supplies,enemies){
+ const rng=random(seed+77533),planted=[];
+ const beds=[[15,-16],[26,-23],[38,-14],[46,-30],[59,-18],[82,-22],[96,-13],
+    [13,16],[23,24],[31,14],[41,29],[53,18],[72,13],[89,26],[104,17],
+    [125,-17],[138,20],[163,-18],[165,23],[187,-24],[225,11],[252,-26]];
+ for(const [along,side] of beds){
+  const count=4+Math.floor(rng()*5);
+  for(let i=0;i<count;i++){
+   const a=2.4*i+rng()*1.2,d=i===0?0:3+6*rng();
+   const u=along+d*Math.cos(a),v=side+d*Math.sin(a);
+   const x=-748+.955*u+.296*v,z=284-.296*u+.955*v;
+   const road=roadAt(x,z),y=terrainHeight(x,z);
+   if(y<6||road.distance<road.width*.5+5.9||reservedPlace(x,z,3)||
+      settlementReserved(x,z,3)||accessReserved(paths,x,z,3)||orchardReserved(x,z)||
+      Math.hypot(x-SPAWN.x,z-SPAWN.z)<14)continue;
+   const close=(p,r)=>Math.abs(x-p.x)<r&&Math.abs(z-p.z)<r&&Math.hypot(x-p.x,z-p.z)<r;
+   if(buildings.some(b=>Math.abs(x-b.x)<b.w/2+8&&Math.abs(z-b.z)<b.d/2+8)||
+      LANDMARKS.some(p=>close(p,19))||enemies.some(p=>close(p,6))||
+      supplies.some(p=>close(p,4))||rocks.some(p=>close(p,2+p.s))||
+      trees.some(p=>close(p,3.5))||planted.some(p=>close(p,3.25)))continue;
+   const scale=i===0?1.54+rng()*.54:.61+rng()*1.03;
+   planted.push({x,y,z,scale,kind:'pine',rotation:rng()*6.283,shoreStand:true});
+  }
+ }
+ return planted;
+}
+
+// A position saved before these trunks existed can now be inside one.
+// Move only those saves, using the live collision grid and local ground.
+export function clearShoreTrunk(state,data,grid){
+ const tree=data.trees.find(t=>t.shoreStand&&Math.abs(t.x-state.x)<.35*t.scale+.44&&Math.abs(t.z-state.z)<.35*t.scale+.44);
+ if(!tree||!grid.blocked(state.x,state.z,state.y,.42))return;
+ const dir=Math.atan2(state.z-tree.z,state.x-tree.x);
+ for(let i=0;i<24;i++){
+  const angle=dir+2.4*i,r=.35*tree.scale+1.02+.075*i;
+  const x=tree.x+Math.cos(angle)*r,z=tree.z+Math.sin(angle)*r,y=terrainHeight(x,z);
+  if(!grid.blocked(x,z,y,.52)){Object.assign(state,{x,y,z});return;}
+ }
+}
+
 export function createWorldData(seed=SEED) {
   const rng=random(seed),buildings=[],trees=[],rocks=[],supplies=[],enemies=[];
   const add=(x,z,w,d,f,district,id)=>buildings.push(buildingPlan(id||`building-${buildings.length}`,x,z,w,d,f,district,seed+buildings.length*97));
@@ -213,8 +255,9 @@ export function createWorldData(seed=SEED) {
   }
   const planted=orchardTrees(buildings,accessPaths,terrainHeight,accessReserved),urbanTrees=cityStreetTreePlan(buildings,groundHeight);
   const entryClear=(x,z,r)=>buildings.every(b=>!b.enterable||Math.abs(x-b.entry.x)>b.entry.width/2+r||z<b.entry.z-r||z>b.entry.z+b.entry.length+r);
+  const windbreak=shoreStand(seed,trees,buildings,accessPaths,rocks,supplies,enemies);
   const shoreClearing=(x,z)=>Math.hypot(x+862,z-173)<16;
-  return {seed,buildings,accessPaths,trees:[...trees.filter(t=>!settlementReserved(t.x,t.z,3)&&!accessReserved(accessPaths,t.x,t.z,3)&&!orchardReserved(t.x,t.z)&&entryClear(t.x,t.z,2)),...planted,...urbanTrees].filter(t=>!shoreClearing(t.x,t.z)),rocks:rocks.filter(r=>buildings.every(b=>Math.abs(r.x-b.x)>b.w/2+r.s+.5||Math.abs(r.z-b.z)>b.d/2+r.s+.5)&&!settlementReserved(r.x,r.z,r.s)&&!accessReserved(accessPaths,r.x,r.z,r.s)&&entryClear(r.x,r.z,r.s)),supplies,enemies,landmarks:LANDMARKS,wrecks:BRIDGE_WRECKS,parkedCars:PARKED_CARS};
+  return {seed,buildings,accessPaths,trees:[...trees.filter(t=>!settlementReserved(t.x,t.z,3)&&!accessReserved(accessPaths,t.x,t.z,3)&&!orchardReserved(t.x,t.z)&&entryClear(t.x,t.z,2)),...planted,...urbanTrees,...windbreak].filter(t=>!shoreClearing(t.x,t.z)),rocks:rocks.filter(r=>buildings.every(b=>Math.abs(r.x-b.x)>b.w/2+r.s+.5||Math.abs(r.z-b.z)>b.d/2+r.s+.5)&&!settlementReserved(r.x,r.z,r.s)&&!accessReserved(accessPaths,r.x,r.z,r.s)&&entryClear(r.x,r.z,r.s)),supplies,enemies,landmarks:LANDMARKS,wrecks:BRIDGE_WRECKS,parkedCars:PARKED_CARS};
 }
 export function regionAt(x,z) {
   if(x>68&&x<372&&Math.abs(z)<25)return 'Saint Orin Bridge';

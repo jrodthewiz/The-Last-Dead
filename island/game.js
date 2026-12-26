@@ -39,6 +39,7 @@ import {contactShadow} from './contact-shadow.js';
 import {loadActors,updateEnemies,damageEnemy,Soundscape,setEnemyAction,resetNavigation,cullActorViews,groundEnemyFeet} from './actors.js';
 import {installSunCasters} from './sun-casters.js';
 import {freshState,readSave,writeSave,stepPlayer,supportHeight,viewCeiling,objective,allRelaysRestored,restoredRelayCount,restoreRelay,rayBox,clearShot} from './simulation.js';
+import {clearShoreTrunk} from './data.js';
 import {makeRifle} from './carbine.js';
 import {createFeedback} from './feedback.js';
 import {createPresentation} from './presentation.js';
@@ -96,6 +97,7 @@ function resume(){mode='playing';sound.menu(false);$('overlay').hidden=true;$('m
 function begin(continuing=false){expeditionSession=!!coop?.playing;fieldUI.clear();resetNavigation(grid);cancelActions();crimsonVisuals?.clear();actionHands?.clearBlood();feedback?.clear();searchAction=healing=null;nextPunch=0;backpackUI?.close();backpackUI?.reset();state=continuing?(readSave(localStorage)||freshState()):freshState();hasRun=true;firstPersonMotion.reset();movementFrame={};vehicle=null;photo=null;reload=0;charge=heat=shoveCooldown=0;barrelCooling=false;for(const p of projectiles)p.mesh.removeFromParent();projectiles.length=0;pendingStrike=null;restore=null;generatorRun=null;lastRegion='';autosave=0;damageTimer=contactSoundTimer=0;pin=null;
   for(let index=0;index<actors.vehicles.length;index++){const v=actors.vehicles[index],saved=state.vehicles[index];Object.assign(v,saved||v.home,{speed:0});v.root.position.set(v.x,effectFloorHeight(v.x,v.z,groundHeight(v.x,v.z))+.01,v.z);v.root.rotation.set(0,v.angle+Math.PI,0);v.updateContact();}if(state.activeVehicle!==null)vehicle=actors.vehicles[state.activeVehicle]||null;if(!continuing)save();
   for(const e of actors.enemies){const source=data.enemies.find(s=>s.id===e.id);Object.assign(e,{x:source.x,z:source.z,health:70,alive:!state.kills.includes(e.id),notice:0,hit:0,crimsonWindow:0,finisherHeld:false,pushX:0,pushZ:0,cooldown:0,path:[],navTimer:0,attackTimer:0,lastKnown:null,seesPlayer:false,sightTimer:0});setEnemyAction(e,e.alive?'idle':'dead');if(!e.alive)e.mixer.update(5);}
+  if(continuing)clearShoreTrunk(state,data,grid);
   supplyVisuals.sync(state.collected);resume();sound.start().then(()=>sound.setVolume(settings.volume)).catch(()=>{});if(continuing)notify('Your journey continues.',3);updateHUD();
 }
 function returnTitle(){if(hasRun&&!expeditionSession)save();if(coop?.connection.active||coop?.session)coop.leave();closePanels();hasRun=false;mode='title';unlock();menuSound();$('overlay').hidden=true;$('hud').hidden=true;$('title').hidden=false;$('continue').hidden=!readSave(localStorage);$('begin').textContent='New game';focusControl($('continue').hidden?'begin':'continue');}
