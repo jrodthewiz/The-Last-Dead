@@ -57,3 +57,93 @@ export const streetMasonry=/* glsl */`
       artRough=.74-.27*wetRun;
     }
 `;
+
+// Dimensions follow the physical openings from houseShell. No part of the
+// new trim enters an opening or changes the collision shell.
+export function streetTrim(b,emit){
+ if(b.district==='village')return;
+ const old=b.district==='oldtown',office=b.district==='downtown';
+ const stone=[0xb0a591,0xc8bfa9,0xaa9d87,0xb5ad9d][b.seed%4];
+ const iron=[0x40494a,0x435451,0x483e36,0x343e43][(b.seed>>>2)%4];
+ const wet=0x51514d;
+ const port=old&&Math.abs(b.x-605)<96&&Math.abs(b.z)<83;
+ const bespoke=['building-54','building-55','building-78','building-79'].includes(b.id);
+ const podium=b.tiers[0];
+ for(let face=0;face<4;face++){
+  if(!face&&bespoke)continue;
+  const front=face<2,dir=face===0||face===2?1:-1;
+  const length=front?b.w:b.d,depth=(front?b.d:b.w)/2;
+  const count=Math.floor(length/3.4),span=length/count;
+  const block=(u,y,n,w,h,d,color)=>{
+   const off=(depth+n)*dir;
+   emit(b.x+(front?u:off),b.baseY+y,b.z+(front?off:u),front?w:d,h,front?d:w,color,0,0);
+  };
+  // Split the plinth and its coping at the three-metre entrance.
+  const base=(u,w)=>{
+   block(u,.48,.237,w,.69,.137,iron);
+   block(u,.839,.274,w+.016,.103,.208,stone);
+   block(u,.204,.29,w,.146,.223,wet);
+  };
+  if(face===0){
+   const half=length/2;
+   for(const s of [-1,1])base(s*(half+1.57)/2,half-1.57);
+  }else base(0,length+.54);
+  // Two shadow lines separate the trading floor from the rooms above it.
+  const belt=office?6.8:3.4;
+  if(b.height>=belt){
+   block(0,belt-.18,.235,length+.57,.273,.326,iron);
+   block(0,belt-.015,.32,length+.82,.096,.412,stone);
+  }
+  for(let i=0;i<=count;i++){
+   const atEnd=i===0||i===count;
+   const u=(i-count/2)*span+(i===0?.16:i===count?-.16:0);
+   if(!face&&Math.abs(u)<2.87)continue;
+   if(atEnd||(!office&&i%2===b.seed%2)||office){
+    const width=atEnd?.50:office?.414:.272;
+    block(u,1.99,.231,width,2.3,.247,atEnd||office?stone:iron);
+    block(u,1.027,.265,width+.114,.287,.30,stone);
+    block(u,3.051,.30,width+.172,.149,.34,stone);
+    if(office)block(u,4.824,.246,width,3.331,.22,stone);
+    if(atEnd&&podium.h>belt+.45)block(u,(podium.h+belt)/2,.082,width*.82,podium.h-belt-.1,.26,stone);
+   }
+  }
+  if(office&&b.tiers.length>1){
+   // The skyline reads as vertical piers, even from the next block.
+   const high=b.tiers[1],run=front?high.w:high.d;
+   const bays=Math.floor(run/3.4),step=run/bays;
+   for(let i=0;i<=bays;i++){
+    if(i&&i!==bays&&b.seed%2&&i%2)continue;
+    const end=i===0||i===bays;
+    block(i*step-run/2+(end?(i===0?.19:-.19):0),high.y+high.h/2,-1.91,end?.473:.273,high.h-.24,.236,stone);
+   }
+  }
+  for(let f=0;f<Math.min(podium.floors,face===1?1:2);f++){
+   const open=f*3.4<b.interiorHeight,skin=open?.20:0;
+   for(let i=0;i<count;i++){
+    const u=(i+.5)*span-length/2;
+    if(!face&&f===0&&Math.abs(u)<2.8)continue;
+    if(f>0&&!face&&port)continue;
+    if(b.id==='building-79'&&face>=2&&f===0)continue;
+    const h=1.9+3.4*f;
+    // Keep masonry outside the 1.25 × 1.65 m sightline.
+    const trim=office?iron:f===0?iron:stone;
+    for(const s of [-1,1])block(u+s*.699,h,skin+.067,.143,1.703,.165,trim);
+    block(u,h+.94,skin+.091,1.79,.226,.245,stone);
+    if(f===0&&old){
+     block(u,h+1.077,skin+.136,1.94,.066,.317,iron);
+     block(u,h+.977,skin+.185,.217,.276,.163,stone);
+    }
+    if(old&&f===1&&i%4===0&&face===0){
+     // A small iron guard fits the existing balcony slab.
+     block(u,h-.148,skin+.936,1.95,.061,.063,iron);
+     for(let j=-4;j<=4;j++)block(u+j*.226,h-.48,skin+.936,.034,.696,.039,iron);
+     for(const s of [-1,1])block(u+s*.944,h-.148,skin+.48,.056,.061,.955,iron);
+    }
+   }
+  }
+  if(!port&&old){
+   block(0,podium.h-.21,.086,length+.46,.226,.294,iron);
+   block(0,podium.h-.369,.101,length+.34,.076,.196,stone);
+  }
+ }
+}

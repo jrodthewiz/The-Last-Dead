@@ -494,9 +494,21 @@ function towerCrown(kit,b,y,tier){
   }
 }
 
-import {streetFinish} from './street-facades.js';
+import {streetFinish,streetTrim} from './street-facades.js';
 function compileBuilding(kit,b,arrivalTreads){
   const finish=streetFinish(b);
+  streetTrim(b,(x,y,z,sx,sy,sz,color)=>{
+    // Short-range town detail fits the existing box buffers. Local tiles
+    // keep unseen streets out of the primary, reflection and shadow views.
+    const key='trim:'+Math.floor(x/46)+','+Math.floor(z/46);
+    let part=kit.parts.get(key);
+    if(!part){
+      part={shape:'box',items:[],detail:true,distance:99};
+      kit.parts.set(key,part);
+    }
+    part.items.push({x,y,z,sx,sy,sz,color,role:0,ry:0});
+    kit.count++;
+  });
   const y=b.baseY,rng=random(b.seed),roomHeight=b.interiorHeight||3.4;kit.surface=1;
   kit.box(b.x,(y+b.foundationBottom)/2,b.z,b.w+.5,y-b.foundationBottom,b.d+.5,0x858d78,0,7);
   if(b.enterable){

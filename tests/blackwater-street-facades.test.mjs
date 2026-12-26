@@ -16,3 +16,28 @@ test('all city addresses carry a stable masonry finish and village shells keep t
  }
  for(const district of ['downtown','oldtown'])assert.ok(seen.get(district).size>=3);
 });
+import {streetTrim} from '../island/street-facades.js';
+test('street trim clears the door, stays local and never crosses a window opening',()=>{
+ let count=0;
+ for(const b of blocks){
+  let n=0;
+  streetTrim(b,(x,y,z,w,h,d)=>{
+   n++;count++;
+   assert.ok([x,y,z,w,h,d].every(Number.isFinite));
+   assert.ok(Math.min(w,h,d)>0);
+   const dx=Math.abs(x-b.x)-w/2,dz=Math.abs(z-b.z)-d/2;
+   assert.ok(dx>=b.w/2-.101||dz>=b.d/2-.101||y-h/2>=b.baseY+10);
+   assert.ok(!(dx<1.5&&z>b.z&&y-h/2<b.baseY+2.71),b.id);
+   const local=y-b.baseY;
+   if(local-h/2>=b.interiorHeight) return;
+   const side=dx>dz&&dx>b.w/2-.101||dz<b.d/2-.101;
+   const len=side?b.d:b.w,span=len/Math.floor(len/3.4);
+   const u=side?z-b.z:x-b.x;
+   const offset=Math.abs(((u+len/2)%span)-span*.5);
+   if(offset-(side?d:w)/2<.624&&Math.max(w,d)<2)
+    for(let floor=0;floor*3.4<b.interiorHeight;floor++)assert.ok(Math.abs(local-1.9-floor*3.4)-h/2>=.824,b.id);
+  });
+  assert.equal(n===0,b.district==='village');
+ }
+ assert.ok(count<85000,count+' trim pieces');
+});
