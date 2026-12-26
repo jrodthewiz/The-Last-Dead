@@ -45,8 +45,38 @@ export function createFeedback(scene,floorAt=groundHeight){
   const fanShape=new T.Shape(),lobes=[.92,.90,.48,.55,.82,1,.62,.40,.76,.81,.57,.45,.85,.92,.61,.35,.72,.65];for(let i=0;i<lobes.length;i++){const a=i/lobes.length*Math.PI*2,x=Math.cos(a)*lobes[i],y=Math.sin(a)*lobes[i];if(i===0)fanShape.moveTo(x,y);else fanShape.lineTo(x,y);}fanShape.closePath();
   const burstCount=12,bursts=new T.InstancedMesh(new T.ShapeGeometry(fanShape),new T.MeshLambertMaterial({color:0x85352c,side:T.DoubleSide,depthWrite:false}),burstCount),fans=Array.from({length:burstCount},()=>({life:0,duration:0,p:new T.Vector3(),q:new T.Quaternion(),n:new T.Vector3(),size:0}));bursts.frustumCulled=false;scene.add(bursts);let nextBurst=0;const axis=new T.Vector3(),tangent=new T.Vector3(),bitangent=new T.Vector3(),up=new T.Vector3(0,1,0);
 
-  const caseCount=24,cases=new T.InstancedMesh(new T.CylinderGeometry(1,1,3.4,6),new T.MeshLambertMaterial({color:0xffffff,flatShading:true}),caseCount),caps=new T.InstancedMesh(new T.CylinderGeometry(1.12,1.12,.35,6),new T.MeshLambertMaterial({color:0xbba36e,flatShading:true}),caseCount);cases.frustumCulled=caps.frustumCulled=false;scene.add(cases,caps);const shells=Array.from({length:caseCount},()=>({life:0,p:new T.Vector3(),v:new T.Vector3(),rotation:new T.Vector3(),size:.018,bounced:false})),casePoint=new T.Vector3(),caseVelocity=new T.Vector3(),capPoint=new T.Vector3(),caseColour=new T.Color();let nextCase=0;
-  function cartridge(point,velocity,shotgun=false){const i=nextCase++%caseCount,p=shells[i];p.p.copy(point);p.v.copy(velocity);p.rotation.set(.4,i*1.3,.7);p.life=1.5;p.size=shotgun?.023:.014;p.bounced=false;caseColour.setHex(shotgun?0x8e4b37:0xb8a36e);cases.setColorAt(i,caseColour);cases.instanceColor.needsUpdate=true;writeCase(i,p);cases.instanceMatrix.needsUpdate=caps.instanceMatrix.needsUpdate=true;}
+  // Both pieces use the same origin and a fixed pool. Vertex tones darken
+  // the open throat and put a narrow highlight on the rim in a fast tumble.
+  const caseCount=24;
+  function lathedCase(profile,name){
+    const g=new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),16);
+    const tint=[];
+    for(let i=0;i<g.attributes.position.count;i++){
+      const t=profile[i%profile.length][2];tint.push(t,t,t);
+    }
+    g.setAttribute('color',new T.Float32BufferAttribute(tint,3));
+    const material=new T.MeshPhongMaterial({vertexColors:true,specular:0xa98950,shininess:31});
+    const batch=new T.InstancedMesh(g,material,caseCount);
+    batch.name=name;batch.frustumCulled=false;scene.add(batch);
+    return batch;
+  }
+  const cases=lathedCase([[.99,-1.38,.47],[1,-1.26,.76],[.94,.99,1],[.76,1.30,.8],
+    [.76,1.65,1.15],[.72,1.70,1.5],[.60,1.70,.78],[.59,1.58,.12],[0,.64,.01]],'Spent cases');
+  const caps=lathedCase([[0,-1.71,.33],[.37,-1.71,.34],[.43,-1.75,.87],[.98,-1.75,1],
+    [1.09,-1.69,1.3],[1.09,-1.54,.94],[.88,-1.51,.40],[.88,-1.41,.41],[1,-1.38,.83]],'Case rims');
+  caps.material.color.setHex(0xd49d50);
+  const shells=Array.from({length:caseCount},()=>({life:0,p:new T.Vector3(),v:new T.Vector3(),
+    rotation:new T.Vector3(),size:.018,bounced:false,colour:new T.Color(),spin:0}));
+  const casePoint=new T.Vector3(),caseVelocity=new T.Vector3();
+  let nextCase=0;
+  function cartridge(point,velocity,shotgun=false){
+    const i=nextCase++%caseCount,p=shells[i];
+    p.p.copy(point);p.v.copy(velocity);
+    p.rotation.set(.61+i*.74,i*1.3,.66);p.spin=10+(i*13)%9;
+    p.life=1.5;p.size=shotgun?.019:.011;p.bounced=false;
+    p.colour.setHex(shotgun?0x924532:0xbf8844);
+    updateCases(0);
+  }
   const emit=(point,velocity,size,color,life,blood=false,pooling=false)=>{const i=next++%count,p=particles[i];p.p.copy(point);p.v.copy(velocity);p.size=size;p.life=life;p.age=0;p.blood=blood;p.pooling=pooling;mesh.setColorAt(i,colour.setHex(color));mesh.instanceColor.needsUpdate=true;writeParticle(i,p);mesh.instanceMatrix.needsUpdate=true;};
   const trailPositions=new Float32Array(12*6),trailColors=new Float32Array(12*6),trailLife=new Float32Array(12),trailGeometry=new T.BufferGeometry();trailGeometry.setAttribute('position',new T.BufferAttribute(trailPositions,3));trailGeometry.setAttribute('color',new T.BufferAttribute(trailColors,3));const trails=new T.LineSegments(trailGeometry,new T.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.7}));trails.frustumCulled=false;scene.add(trails);let nextTrail=0;
   // These pools change colour on every impact. Allocate their colour attributes
@@ -54,7 +84,34 @@ export function createFeedback(scene,floorAt=groundHeight){
   for(const pool of [mesh,cases,surfaces])pool.instanceColor=new T.InstancedBufferAttribute(new Float32Array(pool.count*3).fill(1),3);
   const flightDirection=new T.Vector3();
   function writeParticle(i,p){dummy.position.copy(p.p);if(p.life>0){flightDirection.copy(p.v);if(flightDirection.lengthSq()<.0001)flightDirection.copy(up);dummy.quaternion.setFromUnitVectors(up,flightDirection.normalize());const size=p.size*Math.max(0,Math.min(1,p.life*8)),stretch=p.blood?1+Math.max(0,1-p.age/.14)*1.4:1.8;dummy.scale.set(size*.8,size*stretch,size*.8);}else dummy.scale.setScalar(0);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);}
-  function writeCase(i,p){dummy.position.copy(p.p);dummy.rotation.set(p.rotation.x,p.rotation.y,p.rotation.z);dummy.scale.setScalar(p.life>0?p.size*Math.min(1,p.life*6):0);dummy.updateMatrix();cases.setMatrixAt(i,dummy.matrix);capPoint.set(0,-1.6,0).applyMatrix4(dummy.matrix);dummy.position.copy(capPoint);dummy.updateMatrix();caps.setMatrixAt(i,dummy.matrix);}
+  function updateCases(dt){
+    let active=0;
+    for(const p of shells){
+      if(p.life<=0)continue;
+      p.life-=dt;
+      if(p.life<=0)continue;
+      if(dt>0){
+        p.p.addScaledVector(p.v,dt);p.p.y-=4.905*dt*dt;p.v.y-=9.81*dt;
+        const floor=floorAt(p.p.x,p.p.z)+p.size;
+        if(p.p.y<floor){
+          p.p.y=floor;
+          p.v.y=p.bounced?0:Math.abs(p.v.y)*.27;
+          p.v.x*=.64;p.v.z*=.64;p.bounced=true;
+        }
+        if(!p.bounced||p.v.y>.1){
+          p.rotation.x+=dt*p.spin;p.rotation.z+=dt*6;
+        }else{
+          p.rotation.x=0;p.rotation.z=Math.PI*.5;
+        }
+      }
+      dummy.position.copy(p.p);dummy.rotation.set(p.rotation.x,p.rotation.y,p.rotation.z);
+      dummy.scale.setScalar(p.size*Math.min(1,p.life*6));dummy.updateMatrix();
+      cases.setColorAt(active,p.colour);cases.setMatrixAt(active,dummy.matrix);
+      caps.setMatrixAt(active++,dummy.matrix);
+    }
+    cases.count=caps.count=active;
+    if(active)cases.instanceColor.needsUpdate=cases.instanceMatrix.needsUpdate=caps.instanceMatrix.needsUpdate=true;
+  }
   function writeSurface(i,p){const size=p.life>0?p.size*Math.min(1,p.life/3):0;dummy.position.copy(p.p);dummy.quaternion.copy(p.q);dummy.scale.set(size,size*p.aspect,1);dummy.updateMatrix();surfaces.setMatrixAt(i,dummy.matrix);}
   function writeFan(i,p){const t=p.duration?1-p.life/p.duration:1,size=p.life>0?p.size*(.2*(1-t)+.9*Math.sin(Math.PI*t)**.65):0;dummy.position.copy(p.p).addScaledVector(p.n,t*.035);dummy.quaternion.copy(p.q);dummy.scale.set(size,size*(p.aspect||1),1);dummy.updateMatrix();bursts.setMatrixAt(i,dummy.matrix);}
   const api={
@@ -78,7 +135,7 @@ export function createFeedback(scene,floorAt=groundHeight){
     eject(point,velocity,shotgun=true){cartridge(point,velocity,shotgun);},
     casing(camera,socket=null){if(socket){socket.updateWorldMatrix(true,false);socket.getWorldPosition(casePoint);}else casePoint.set(.11,-.15,-.53).applyMatrix4(camera.matrixWorld);caseVelocity.set(1.8,1.4,.4).applyQuaternion(camera.quaternion);cartridge(casePoint,caseVelocity);},
     update(dt){for(let i=0;i<12;i++){trailLife[i]-=dt;if(trailLife[i]<=0)trailPositions.fill(0,i*6,i*6+6);}trailGeometry.attributes.position.needsUpdate=true;for(let i=0;i<count;i++){const p=particles[i];if(p.life>0){p.life-=dt;p.age+=dt;p.v.y-=7*dt;p.p.addScaledVector(p.v,dt);if(p.blood&&p.p.y<floorAt(p.p.x,p.p.z)+.02){stain(p.p,p.size*(p.pooling?3.4:2.3),p.pooling?.38:.22);p.life=0;}}writeParticle(i,p);}mesh.instanceMatrix.needsUpdate=true;
-     for(let i=0;i<caseCount;i++){const p=shells[i];if(p.life>0){p.life-=dt;p.v.y-=9*dt;p.p.addScaledVector(p.v,dt);const floor=floorAt(p.p.x,p.p.z)+p.size;if(p.p.y<floor){p.p.y=floor;p.v.y=p.bounced?0:Math.abs(p.v.y)*.24;p.v.x*=.6;p.v.z*=.6;p.bounced=true;}if(!p.bounced||p.v.y>.1){p.rotation.x+=dt*9;p.rotation.z+=dt*6;}}writeCase(i,p);}cases.instanceMatrix.needsUpdate=caps.instanceMatrix.needsUpdate=true;
+     updateCases(dt);
      groundBlood.update(dt);
      if(dust.visible){let active=false;for(let i=0;i<dustCount;i++){const p=puffs[i];if(p.age<1){p.age=Math.min(1,p.age+dt*2.4);p.p.addScaledVector(p.v,dt);p.p.toArray(dustCenters,i*3);active ||=p.age<1;}dustPhases[i]=p.age;}dustPosition.needsUpdate=dustPhase.needsUpdate=true;dust.visible=active;}
      for(let i=0;i<surfaceCount;i++){const p=surfaceMarks[i];p.life=Math.max(0,p.life-dt);writeSurface(i,p);}surfaces.instanceMatrix.needsUpdate=true;
