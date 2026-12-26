@@ -16,7 +16,7 @@ import {softenSkinSeams} from './skin-seams.js';
 import {boundSkin,orderSkinFaces} from './skin-cache.js';
 import {coastalVehicle} from './coastal-vehicle.js';
 import {createParkedVehicleBatches} from './parked-vehicle-batches.js';
-import {contactShadow} from './contact-shadow.js';
+import {mountVehicleContact} from './contact-shadow.js';
 
 const _footA=new T.Vector3(),_footB=new T.Vector3(),_footV=new T.Vector3();
 
@@ -360,12 +360,17 @@ export async function loadActors(scene,data,onProgress){
     model.traverse(o=>{if(o.isSkinnedMesh&&(!mirrorBody||(o.geometry.index?.count??o.geometry.attributes.position.count)>(mirrorBody.geometry.index?.count??mirrorBody.geometry.attributes.position.count)))mirrorBody=o;});
     const enemy={...source,role,opaque,mirrorBody,variant:['ash witness','drowned dockworker','fever runner'][variant],lastKnown:null,sightTimer:0,seesPlayer:false,attackYaw:0,root,model,mixer,actions,footRig,footState:null,state:'',cooldown:0,notice:0,alive:true,home:{x:source.x,z:source.z},hit:0,path:[],navTimer:0,attackTimer:0};setEnemyAction(enemy,'idle');enemy.action.time=(source.phase%1)*enemy.action.getClip().duration;enemies.push(enemy);
   }
+  const carFloor=(x,z)=>effectFloorHeight(x,z,groundHeight(x,z));
   function vehicle(template,x,z,angle,drive=false){
     const model=template.scene.clone(true),box=new T.Box3().setFromObject(model),s=4.8/Math.max(box.max.x-box.min.x,box.max.z-box.min.z);model.scale.setScalar(s);model.position.set(-(box.max.x+box.min.x)*s/2,-box.min.y*s,-(box.max.z+box.min.z)*s/2);
-    stylizeModel(model,{entity:'vehicle'});const root=new T.Group();root.add(model);root.add(contactShadow(5.4,2.5,.75));root.position.set(x,groundHeight(x,z)+.01,z);root.rotation.y=angle+Math.PI;scene.add(root);if(!drive)freezeLocalTransforms(root);return {root,x,z,angle,speed:0,drive,home:{x,z,angle}};
+    stylizeModel(model,{entity:'vehicle'});const root=new T.Group();root.add(model);
+    root.position.set(x,carFloor(x,z)+.01,z);root.rotation.y=angle+Math.PI;
+    const updateContact=mountVehicleContact(root,carFloor);
+    scene.add(root);if(!drive)freezeLocalTransforms(root);
+    return {root,x,z,angle,speed:0,drive,home:{x,z,angle},updateContact};
   }
   const vehicles=[vehicle(truck,-690,260,1.76,true),vehicle(truck,752,76,Math.PI/2,true)];
-  const parked=createParkedVehicleBatches(scene,sedan,[...data.wrecks.map(w=>({...w,wreck:true})),...data.parkedCars],groundHeight);
+  const parked=createParkedVehicleBatches(scene,sedan,[...data.wrecks.map(w=>({...w,wreck:true})),...data.parkedCars],carFloor);
   if(!parked){
     for(const w of data.wrecks){const v=vehicle(sedan,w.x,w.z,w.angle);v.root.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.color.multiplyScalar(.65);}});}
     for(const v of data.parkedCars)vehicle(sedan,v.x,v.z,v.angle);

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
+import {mountVehicleContact} from '../island/contact-shadow.js';
 import {coastalVehicle} from '../island/coastal-vehicle.js';
 import {createParkedVehicleBatches} from '../island/parked-vehicle-batches.js';
 
@@ -17,9 +18,28 @@ test('car-space finish stays in metres through the terrain translation and rigid
  const old=globalThis.document;
  globalThis.document={createElement:()=>({getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})})};
  try{
+  const root=new T.Group(),height=(x,z)=>14.05+.08*x-.05*z;
+  const update=mountVehicleContact(root,height);
+  for(const tilt of [0,.23,-.17]){
+   root.position.set(3+tilt,14.1,2-tilt);
+   root.rotation.set(tilt,1.76+tilt,-tilt*.5);
+   update();root.updateMatrixWorld(true);
+   const shadow=root.children[0],p=shadow.geometry.attributes.position;
+   assert.equal(p.count,15);
+   for(let i=0;i<p.count;i++){
+    const q=new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(shadow.matrixWorld);
+    assert.ok(Math.abs(q.y-height(q.x,q.z)-.019)<1e-5);
+   }
+  }
   const scene=new T.Scene();
   const batch=createParkedVehicleBatches(scene,car,[{x:465,z:-350,angle:.7},{x:475,z:-351,angle:1},{x:480,z:-352,angle:1,wreck:true}],()=>14.05);
   assert.ok(batch);
+  const shadow=scene.getObjectByName('Parked sedan contact shadows');
+  assert.equal(shadow.count,3);
+  shadow.geometry.computeBoundingBox();
+  const size=shadow.geometry.boundingBox.getSize(new T.Vector3());
+  assert.ok(Math.abs(size.x-2.5)<1e-5&&Math.abs(size.z-5.4)<1e-5);
+  assert.equal(shadow.material.depthWrite,false);
   const bodies=scene.children.filter(o=>o.name.startsWith('Parked sedans'));
   assert.deepEqual(bodies.map(b=>b.material.userData.entityStyled).sort(),['vehicle','wreck']);
   for(const {material} of bodies){
