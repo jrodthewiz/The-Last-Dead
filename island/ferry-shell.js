@@ -5,6 +5,22 @@ const beam=26,length=66,height=14.05;
 
 // Half breadth along the keel. A fine entry forward and a broad transom aft.
 const stations=[[-33,.032],[-32,.23],[-30,.48],[-27,.72],[-23,.9],[-18,.98],[-13,1],[19,1],[25,.98],[29,.9],[31,.79],[32,.62]];
+// The hull is convex in plan. Express each side plate as an inward
+// half-plane in normalized section space, so the water can follow the
+// actual taper at any wave height without a wake mesh or a depth pass.
+export function ferryWaterline(){
+ const cuts=[[0,-1,33],[0,1,32]];
+ for(let i=1;i<stations.length;i++){
+  const [z,r]=stations[i-1],[end,tip]=stations[i];
+  const slope=(tip-r)/(end-z),k=1/Math.hypot(1/10.68,slope/.9);
+  cuts.push([k,-k*slope,k*(r-z*slope)]);
+ }
+ return cuts;
+}
+export const hullDistanceGLSL=ferryWaterline().map(([a,b,c])=>
+ '   hullGap=max(hullGap,dot(section,vec2('+a.toFixed(6)+','+b.toFixed(6)+'))-('+c.toFixed(6)+'));'
+).join('\n');
+
 export function ferryShell(T){
   const perimeter=[...stations,...stations.slice().reverse().map(([z,x])=>[z,-x])];
   const pos=[],uv=[],index=[];

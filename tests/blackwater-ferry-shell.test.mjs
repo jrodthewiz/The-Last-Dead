@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
 import {terrainHeight,LANDMARKS} from '../island/data.js';
-import {berthFerry,EAST_FERRY_X} from '../island/ferry-shell.js';
+import {berthFerry,EAST_FERRY_X,ferryWaterline} from '../island/ferry-shell.js';
 
 function build(){
   const kit={geometries:{},boxes:[],rods:[],add(...a){this.shell=a},box(...b){this.boxes.push(b)},rod(...r){this.rods.push(r)}};
@@ -43,4 +43,19 @@ test('the ferry floats clear of the exposed bank and leaves the landing objectiv
   assert.equal(kit.boxes.filter(([x,y,z,w,h])=>Math.abs(y-h/2-6.35)<.001&&Math.abs(y+h/2-11.14)<.001).length,14);
   const {x,z}=LANDMARKS.find(p=>p.id==='ferry');
   assert.deepEqual([x,z],[1180,300]);
+});
+
+test('foam follows both sides of the flared hull throughout the swell',()=>{
+ const cuts=ferryWaterline();
+ for(const [z,r] of [[-33,.032],[-30,.48],[-23,.9],[0,1],[29,.9],[32,.62]]){
+  for(const wave of [-.1,.2,.5]){
+   const t=(wave+1.5)/2.35,span=9.2+t*2.05,reach=.858+t*.062;
+   const gap=(x,d)=>Math.max(...cuts.map(([a,b,c])=>a*Math.abs(x)/span+b*d/reach-c));
+   for(const side of [-1,1]){
+    assert.ok(Math.abs(gap(side*r*span,z*reach))<1e-6);
+    assert.ok(gap(side*(r*span+2),z*reach)>.5);
+   }
+   assert.ok(gap(0,0)<-9);
+  }
+ }
 });

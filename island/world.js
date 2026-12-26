@@ -1,7 +1,7 @@
 import {createRoomLight,roomLight} from './room-light.js';
 import {horizonGeometry} from './sun-casters.js';
 import {ferryPier} from './ferry-pier.js';
-import {berthFerry} from './ferry-shell.js';
+import {berthFerry,EAST_FERRY_X,hullDistanceGLSL} from './ferry-shell.js';
 import {ferryTopside} from './ferry-topside.js';
 import {ferryQueue} from './ferry-queue.js';
 import {leafLayers} from './leaf-sprays.js';
@@ -1196,19 +1196,45 @@ function createWater(scene){
       vec3 rDir=reflect(-toEye,wNorm);
       float fres=0.16+0.78*pow(1.-clamp(dot(toEye,wNorm),0.,1.),3.8);
       vec3 stormSky=mix(vec3(.028,.034,.038),vec3(.095,.066,.046),smoothstep(-.05,.45,rDir.y));
+      // Capillary waves break up hard mirror pixels at grazing angles.
+      // Fade independent wavelengths as the projected footprint widens.
+      float footprint=max(length(dFdx(wpW)),length(dFdy(wpW)));
+      vec2 drift=vec2(rxW,rzW)*13.+vec2(.37,-.53)*uTime;
+      float chop=sin(dot(wpW,vec2(1.2,5.1))+uTime*2.6+foamField*17.+rxW*39.)
+        *(1.-smoothstep(.16,.62,footprint));
+      float ruffle=2.*artNoise(wpW*vec2(1.6,4.2)+drift+foamField*5.)-1.;
+      float breaker=(chop*.37+ruffle*.85)*(1.-smoothstep(.13,.53,footprint));
+      float hullWash=0.,hullShade=0.;
+      vec2 ship=abs(vec2(vWater.x-${EAST_FERRY_X.toFixed(1)},vWater.z-300.));
+      if(ship.x<17.&&ship.y<36.&&wDist<145.){
+       float t=clamp((vWater.y+1.5)/2.35,0.,1.);
+       vec2 section=vec2(ship.x,vWater.z-300.)/mix(vec2(9.2,.858),vec2(11.25,.92),t);
+       float hullGap=-32.;
+       ${hullDistanceGLSL}
+       float poolEdge=hullGap+.14*breaker+.38*(foamField-.5);
+       hullShade=(1.-smoothstep(.0,2.15,poolEdge))*foamFade;
+       float lace=.29+.36*breaker+.24*sin(4.7*hullGap-uTime*1.26+foamField*21.)+.17*foamField;
+       hullWash=(1.-smoothstep(.04,.62,poolEdge))*smoothstep(.33,.94,lace)*foamFade;
+      }
       vec3 wRefl=stormSky;
       if(uReflPlane<1.&&uReflEnabled>.5&&vWaterRefl.w>0.){
        vec2 ruv=vWaterRefl.xy/max(vWaterRefl.w,1e-4);
-       vec2 jit=wNorm.xz*0.048;
+       vec2 wave=wNorm.xz+vec2(chop,breaker)*.044;
+       vec2 jit=wave*vec2(.063,.147)*(.5+.5*fres);
        vec3 rSharp=texture2D(tRefl,clamp(ruv+jit,0.002,0.998)).rgb;
        vec3 rBlur=texture2D(tReflBlur,clamp(ruv+jit*0.5,0.002,0.998)).rgb;
        vec3 pRefl=mix(rSharp,rBlur,smoothstep(35.,200.,wDist)*.65)*vec3(.94,.86,.76);
        float pPeak=max(max(pRefl.r,pRefl.g),pRefl.b);
        pRefl=pRefl/(1.+pPeak*.75);
-       wRefl=mix(stormSky,pRefl,1.-smoothstep(180.,600.,wDist));
+       vec2 edge=min(ruv,1.-ruv);
+       float inBounds=smoothstep(0.,.056,min(edge.x,edge.y));
+       wRefl=mix(stormSky,pRefl,inBounds*(1.-smoothstep(180.,600.,wDist)));
       }
       float rAmt=fres*.82*(1.-foam*.65);
       outgoingLight=outgoingLight*(1.-rAmt*.55)+wRefl*rAmt;
+      outgoingLight*=(1.-.32*hullShade)*(1.+breaker*.17);
+      outgoingLight+=vec3(.048,.068,.079)*smoothstep(.35,.96,breaker)*fres;
+      outgoingLight=mix(outgoingLight,vec3(.32,.39,.41),hullWash*.56);
      }
      #include <opaque_fragment>
     `);
