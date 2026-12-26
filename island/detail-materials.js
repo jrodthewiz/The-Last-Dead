@@ -2,6 +2,9 @@ import * as T from '../vendor/three.module.js';
 // Circular with surface-art.js by design: both modules only dereference the
 // bindings inside runtime function bodies, never at module evaluation time.
 import {lampUniforms} from './surface-art.js';
+import {storm,stormLight} from './storm-sky.js';
+import {roomLight} from './room-light.js';
+import {planarReflUniforms} from './planar-reflection.js';
 import {streetlampResponse} from './lighting-tuning.js';
 
 // One 256²×8 RGBA array serves every modular world surface: RG = normal.xy,
@@ -279,6 +282,7 @@ export function paintWeaponHero(material, role = 'steel', {field=false}={}) {
     previous.call(this, shader, renderer);
     const p = this.userData.weaponHeroParams || [1, .8, .28, .25];
     const t = this.userData.weaponHeroTint || [.84, .90, .95];
+    Object.assign(shader.uniforms,{...storm,uGunRoom:roomLight.uRoomBox,uGunHeight:roomLight.uRoomHeight,uGunTime:planarReflUniforms.uReflTime});
     shader.uniforms.uWeaponDetailArray = { value: weaponDetailArray };
     shader.uniforms.uWeaponParams = { value: new T.Vector4(p[0], p[1], p[2], p[3]) };
     shader.uniforms.uWeaponSpecTint = { value: new T.Vector3(t[0], t[1], t[2]) };
@@ -301,6 +305,9 @@ varying vec3 vWeaponObjN;
 varying vec3 vWeaponBX;
 varying vec3 vWeaponBY;
 varying vec3 vWeaponBZ;
+${stormLight}
+uniform vec4 uGunRoom,uGunHeight;
+uniform float uGunTime;
 uniform sampler2DArray uWeaponDetailArray;
 uniform vec4 uWeaponParams;
 uniform vec3 uWeaponSpecTint;
@@ -388,6 +395,20 @@ float wCloud = 1.-smoothstep(.035,.13+wBlur,abs(wHeight-.25));
 vec3 wGround=mix(vec3(.078,.058,.039),vec3(.024,.035,.044),smoothstep(-.65,.05,wHeight));
 vec3 wOvercast=mix(vec3(.18,.24,.29),vec3(.061,.097,.135),saturate(wHeight));
 vec3 wEnv=mix(wGround,wOvercast,wSky)+wCloud*vec3(.12,.14,.16);
+// Compare the ray with the same cloud field seen in the wet road.
+// Rough bluing spreads the reflection over a much wider part of the sky
+// than the worn steel edges. A ceiling cuts it off across the threshold.
+if(uStormReady && wHeight>.012 && wMetal>.15){
+ vec2 inset=uGunRoom.zw-abs(cameraPosition.xz-uGunRoom.xy);
+ float inside=smoothstep(-.28,.46,min(inset.x,inset.y))*uGunHeight.w;
+ inside*=step(uGunHeight.x,cameraPosition.y)*step(cameraPosition.y,uGunHeight.x+uGunHeight.y);
+ vec3 worldRay=inverseTransformDirection(wRefl,viewMatrix);
+ vec3 specSky=cloudRadiance(worldRay,uGunTime,clamp(3.05+8.*wRough,3.,8.));
+ float glint=smoothstep(.19,.62,specSky.g);
+ vec3 ceiling=mix(vec3(.09,.071,.054),vec3(.029,.021,.016),wHeight);
+ vec3 skyLit=specSky*(.99+.28*glint);
+ wEnv=mix(wEnv,mix(skyLit,ceiling,inside),.85*wSky);
+}
 float wBevel=1.-max(wAbs.x,max(wAbs.y,wAbs.z));
 float wEdge=smoothstep(.018,.24,wBevel)*wRub;
 float wBrushing=wUv.y*735.+2.5*wTap.g;

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
+import {storm} from '../island/storm-sky.js';
+import {roomLight} from '../island/room-light.js';
 import {paintWeaponHero,paintViewmodelWeathering} from '../island/detail-materials.js';
 
 test('the held carbine and armory share one finish lookup and preserve the foreground mask',()=>{
@@ -15,6 +17,11 @@ test('the held carbine and armory share one finish lookup and preserve the foreg
    assert.ok(s.indexOf('float wRough')<s.indexOf('float wBlur'));
    assert.match(s,/gl_FragColor.a = .90/);
    assert.match(s,/vVmMeta/);
+   assert.equal(shader.uniforms.uStorm,storm.uStorm);
+   assert.equal(shader.uniforms.uGunRoom,roomLight.uRoomBox);
+   assert.equal(shader.uniforms.uGunHeight,roomLight.uRoomHeight);
+   assert.match(s,/inverseTransformDirection\(wRefl,viewMatrix\)/);
+   assert.match(s,/cloudRadiance\(worldRay,uGunTime/);
    assert.doesNotMatch(s,/wBand|wRefl\.y/);
    return shader.uniforms;
   });
