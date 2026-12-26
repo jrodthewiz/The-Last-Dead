@@ -91,7 +91,19 @@ export function batchFieldCases(scene,supplies,floor){
  }
  supplies.forEach(({id,type,x,z},index)=>{
   const shell=make(type,index);
-  shell.position.set(x,floor(x,z),z);
+  const y=floor(x,z);
+  shell.position.set(x,y,z);
+  // Align the skids with the bank. Reject discontinuities at doorsteps
+  // and curbs rather than interpolating across two different floors.
+  const left=floor(x-.25,z),right=floor(x+.25,z);
+  const back=floor(x,z-.25),front=floor(x,z+.25);
+  const normal=new T.Vector3(left-right,.5,back-front);
+  if(Math.abs(left+right-2*y)<.028&&Math.abs(front+back-2*y)<.028&&
+     normal.x**2+normal.z**2<.055){
+   shell.quaternion.premultiply(new T.Quaternion().setFromUnitVectors(shell.up,normal.normalize()));
+   // Preserve the contact offset along world up, including the tilted patch.
+   shell.children[0].position.applyQuaternion(shell.quaternion.clone().invert());
+  }
   shell.updateMatrixWorld(true);
   shell.traverse(o=>add(id,o,o.matrixWorld));
  });
