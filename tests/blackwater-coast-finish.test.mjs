@@ -3,10 +3,25 @@ import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
 import {createWorldData,roadAt,terrainHeight} from '../island/data.js';
 import {fieldCases,batchFieldCases} from '../island/field-cases.js';
-import {coastalVerge,coastalBotany} from '../island/visual-details.js';
+import {coastalVerge,coastalBotany,landingScrub} from '../island/visual-details.js';
 import {advancePartner} from '../island/coop-world.js';
 import {renderReturn} from '../island/tidal-air.js';
 import {Soundscape} from '../island/actors.js';
+
+test('landing ledges sit below the soil, leave the carriageway open and use bounded cover',()=>{
+ const data=createWorldData(),trees=data.trees.length;
+ let draws=0;
+ const crew=landingScrub({add(shape,x,y,z,w,h,d,c,a,q){
+   const road=roadAt(x,z);
+   assert.ok(road.distance-road.width/2>Math.max(w,d));
+   if(shape!=='cylinder')assert.ok(y<=terrainHeight(x,z));
+   if(shape==='shingle')assert.ok(q&&Math.abs(q.length()-1)<1e-6&&h<.65);
+   draws++;
+ }},data);
+ assert.ok(crew.shrubs>=24&&crew.stones>=20&&crew.tussocks>=20);
+ assert.ok(draws<=180);
+ assert.equal(data.trees.length,trees);
+});
 
 test('roadside growth stays rooted, grouped, clear of the road and inside the instance budget',()=>{
  const data=createWorldData(),banks=[0,0];

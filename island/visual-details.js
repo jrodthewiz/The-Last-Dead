@@ -93,6 +93,42 @@ function bankRotation(x,z,yaw){
  return new T.Quaternion().setFromUnitVectors(up,normal).multiply(new T.Quaternion().setFromAxisAngle(up,yaw));
 }
 
+
+// Low shore-pine scrub grows in the lee of broken ledges above the road.
+// All roots use the actual triangulated slope. Reuse the sapling, shingle
+// and ground-cover batches without adding trunks to the collision layer.
+export function landingScrub(kit,data){
+ const rng=random(27601);
+ const beds=[[13,16,-1],[26,21,-1],[35,18,-1],[64,23,-1],[82,17,-1],
+             [12,14,1],[22,19,1],[33,16,1],[51,21,1],[72,18,1]];
+ const result={shrubs:0,stones:0,tussocks:0};
+ for(const [metres,offset,side] of beds){
+  const yaw=.29+side*.22;
+  for(let i=0;i<14;i++){
+   const along=metres+5.1*Math.sin(i*2.4)*rng(),across=side*(offset+3.8*Math.cos(i*2.4)-.52*i);
+   const x=-748+.955*along+.296*across,z=284-.296*along+.955*across;
+   const road=roadAt(x,z),y=terrainHeight(x,z);
+   if(y<5||road.distance<road.width*.5+2.25||reservedPlace(x,z,2)||settlementReserved(x,z,2)||
+      accessReserved(data.accessPaths||[],x,z,2)||data.buildings.some(b=>Math.abs(x-b.x)<b.w*.5+5&&Math.abs(z-b.z)<b.d*.5+5))continue;
+   const r=.62+.61*rng(),a=yaw+.43*(rng()-.5);
+   if(i<4){
+    // Taper from one high leader to broad, wind-pruned outer sprays.
+    const h=(.30-i*.053)*r,w=.43*r;
+    kit.add('pine',x,y-.16,z,w,h,w*.82,[0x3f5c41,0x53663c,0x535f43,0x566741][i],a+i*1.4,null,4.25);
+    kit.add('cylinder',x,y+2.7*h,z,.049*r,6.4*h,.045*r,0x574939,a,null,3);
+    result.shrubs++;
+   }else if(i<8){
+    kit.add('shingle',x,y-.045,z,r*1.47,.49*r,.86*r,0x878679,0,bankRotation(x,z,a),.25);
+    result.stones++;
+   }else{
+    kit.add('sedge',x,y-.035,z,1.6*r,1.53*r,1.3*r,[0x72743c,0x8b8645,0xa49255][i%3],0,bankRotation(x,z,a+.8*i),4.02);
+    result.tussocks++;
+   }
+  }
+ }
+ return result;
+}
+
 export function coastalBotany(kit,data){
  kit.geometries.sedge=sedgePatch();kit.geometries.meadow=meadowPatch();kit.geometries.fern=fernGeometry();kit.geometries.tuft=tuftGeometry();const rng=random(26016);let count=0,shrubs=0,saplings=0,deadfall=0,meadows=0;
  const ground=(x,z,margin=.7)=>{const y=terrainHeight(x,z),r=roadAt(x,z);if(y<4||y>85||reservedPlace(x,z,margin)||settlementReserved(x,z,margin)||accessReserved(data.accessPaths||[],x,z,margin)||r.distance<r.width/2+1.6+margin)return null;
@@ -242,7 +278,7 @@ export function coastalBotany(kit,data){
    count++;
   }
  }
- return {ferns:count,shrubs,saplings,deadfall,meadows,forestPatches,verge:coastalVerge(kit,data)};
+ return {ferns:count,shrubs,saplings,deadfall,meadows,forestPatches,scrub:landingScrub(kit,data),verge:coastalVerge(kit,data)};
 }
 
 export function streetCraft(kit,data){
