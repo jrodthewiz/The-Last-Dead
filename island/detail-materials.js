@@ -259,7 +259,7 @@ const WEAPON_PRESETS = {
 };
 
 // First-person weapon hero finish: object-space dominant-axis walnut/steel/brass
-// DataArrayTexture, stepped 3-band specular, metallic Fresnel coastal sky
+// DataArrayTexture, roughness-filtered sky reflection, continuous sun
 // sheen and rim separation. Uniform-driven so all weapons add at most +2 programs.
 export function paintWeaponHero(material, role = 'steel', {field=false}={}) {
   if (!material || material.userData.weaponHeroStyled) return material;
@@ -308,9 +308,7 @@ uniform float uWeaponUvScale;
 uniform float uArtDebug;
 ` + shader.fragmentShader;
 
-    if (!isPhysical) {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_lambert_pars_fragment>', toonLambertChunk);
-    }
+    // Preserve continuous diffuse shading, including on the Lambert carbine.
 
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <color_fragment>',
@@ -375,39 +373,42 @@ normal = normalize(normal + wTView * wSlope.x + wBView * wSlope.y);`
       outTarget,
       `${outTarget}
 ${field?'vec3 caseLight=outgoingLight;':''}
+// Schlick grazing response with a filtered, world-up overcast environment.
+// Roughness broadens the strip of open sky and softens the dark treeline.
+// In particular the horizon must not roll with the camera when aiming.
 vec3 wV = normalize(vViewPosition);
-float wFres = pow(1. - saturate(dot(normal, wV)), 3.2);
-vec3 wUpView = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
-vec3 wRefl = reflect(-wV, normal);
-float wSkyMix = clamp(dot(wRefl, wUpView) * .5 + .5, 0., 1.);
-vec3 wEnvColor = mix(vec3(.14, .18, .21), vec3(.74, .84, .90), wSkyMix);
-// Broken reflection of the overcast horizon on polished planes.
-float wHorizon=1.-smoothstep(.035,.26,abs(wSkyMix-.53));
-float wPolish=wMetal*wMetal*(1.-wRough)*(.55+.45*wTap.a);
-// Catch the rolled edges without outlining the flat panels. Filter fine
-// machining lines before they approach a pixel in the distance.
+float wNv = saturate(dot(normal,wV));
+float wFres = pow(1.-wNv,5.);
+vec3 wRefl = reflect(-wV,normal);
+float wHeight = dot(wRefl,viewMatrix[1].xyz);
+float wBlur = .035+.4*wRough*wRough;
+float wSky = smoothstep(.12-wBlur,.12+wBlur,wHeight);
+float wCloud = 1.-smoothstep(.035,.13+wBlur,abs(wHeight-.25));
+vec3 wGround=mix(vec3(.078,.058,.039),vec3(.024,.035,.044),smoothstep(-.65,.05,wHeight));
+vec3 wOvercast=mix(vec3(.18,.24,.29),vec3(.061,.097,.135),saturate(wHeight));
+vec3 wEnv=mix(wGround,wOvercast,wSky)+wCloud*vec3(.12,.14,.16);
 float wBevel=1.-max(wAbs.x,max(wAbs.y,wAbs.z));
+float wEdge=smoothstep(.018,.24,wBevel)*wRub;
 float wBrushing=wUv.y*735.+2.5*wTap.g;
 float wLine=sin(wBrushing)*(1.-smoothstep(.6,2.8,fwidth(wBrushing)));
-outgoingLight*=1.+wMetal*(wLine*.075+.13*(wTap.a-.5));
-outgoingLight+=smoothstep(.018,.24,wBevel)*wMetal*(.38+.62*wRub)*vec3(.076,.084,.09);
-outgoingLight+=wPolish*(wHorizon*vec3(.073,.085,.097)+wFres*vec3(.04,.043,.048));
-// Narrow cool skylight and a warmer ground bounce track the camera.
-float wSkyEdge = smoothstep(-.18,.02,wRefl.y)*(1.-smoothstep(.04,.32,wRefl.y));
-outgoingLight += wPolish*(.62+.63*patina)*(wSkyEdge*vec3(.23,.29,.34)+max(-wRefl.y,0.)*vec3(.046,.032,.021));
-outgoingLight+=wFabric*diffuseColor.rgb*wFres*.28;
-outgoingLight += wEnvColor * mix(diffuseColor.rgb, uWeaponSpecTint, .55) * wMetal * (1. - wRough * .72) * (.22 + .78 * wFres) * .56;
-outgoingLight += mix(vec3(.04, .055, .065), uWeaponSpecTint * .18, wMetal) * wFres;
+float wFinish=clamp(.36+.52*wRub+.42*wEdge+.10*wLine,.30,1.20);
+// Dark bluing is a coating. Exposed peaks in the wear map show bare metal.
+vec3 wF0=mix(vec3(.04),uWeaponSpecTint*wFinish,wMetal);
+vec3 wReflectance=mix(wF0,vec3(1.),wFres*(1.-wRough));
+float wOcclusion=.62+.38*wTap.a;
+outgoingLight*=1.-.25*wMetal;
+outgoingLight+=wEnv*wReflectance*wOcclusion*(1.-.78*wRough);
+outgoingLight+=wFabric*diffuseColor.rgb*wFres*.24;
 #if NUM_DIR_LIGHTS > 0
-vec3 wL = normalize(directionalLights[0].direction);
-vec3 wH = normalize(wV + wL);
-float wNdl = saturate(dot(normal, wL));
-float wSpec = pow(saturate(dot(normal, wH)), mix(10., 68., 1. - wRough));
-// Keep the three painted bands but filter boundaries as the hand turns.
-float wFeather = clamp(fwidth(wSpec) * .65, .045, .19);
-float wBand = ${field?'wSpec':'dot(smoothstep(vec3(.22,.52,.80)-wFeather,vec3(.22,.52,.80)+wFeather,vec3(wSpec)),vec3(.32,.36,.38))'};
-vec3 wSpecCol = mix(vec3(.32, .36, .38), uWeaponSpecTint * .98, wMetal);
-outgoingLight += directionalLights[0].color * wSpecCol * wBand * (.20 + .80 * wNdl) * (1. - wRough * .55) * mix(.45, 1.15, wMetal);
+vec3 wL=directionalLights[0].direction;
+vec3 wH=normalize(wV+wL);
+float wNdl=saturate(dot(normal,wL));
+float wNh=saturate(dot(normal,wH));
+// Broaden subpixel highlights on the barrel instead of clipping a hard band.
+float wA2=clamp(wRough*wRough+.45*fwidth(wNh),.045,1.);
+float wD=1.+wNh*wNh*(wA2-1.);
+float wLobe=wA2/(wD*wD+.0001);
+outgoingLight+=directionalLights[0].color*wReflectance*wNdl*wLobe*.076;
 #endif
 // A pickup sits low against its case. Keep the scene's own shaded value
 // dominant and leave the stronger polish on the first-person model.
@@ -425,7 +426,7 @@ gl_FragColor.a = .90;`
     );
   };
 
-  const suffix = isPhysical ? '-weapon-hero-std-v2' : '-weapon-hero-lambert-v2';
+  const suffix = isPhysical ? '-weapon-hero-std-v3' : '-weapon-hero-lambert-v3';
   material.customProgramCacheKey = () => previousKey() + suffix + (field?'-field':'');
   material.needsUpdate = true;
   return material;
