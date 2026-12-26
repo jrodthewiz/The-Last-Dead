@@ -48,6 +48,14 @@ export default {
       );
     }
 
-    return env.ASSETS.fetch(request);
+    const asset = await env.ASSETS.fetch(request);
+    // Only the versioned phone payloads are immutable. Keep the manifest,
+    // HTML and all unversioned gameplay code revalidating on every visit.
+    if (asset.status === 200 && /^\/assets\/touch\/[\w-]+\.[a-f0-9]{16}\.(?:webp|bin)$/.test(url.pathname)) {
+      const cached = new Response(asset.body, asset);
+      cached.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      return cached;
+    }
+    return asset;
   },
 };

@@ -3,7 +3,9 @@ import * as T from '../vendor/three.module.js';
 // CC0 Poly Haven sets copied from the Opus 5.5 parkour reference. The kit keeps
 // its authored vertex palette; these add albedo grain, tangent relief and an
 // ARM response instead of replacing the art direction with a photo texture.
+import {touchURL} from '../assets/touch-assets.js';
 const base='assets/pbr/';
+const scanURL=file=>touchURL('pbr/'+file)??base+file;
 const white=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1);white.needsUpdate=true;
 const flat=new T.DataTexture(new Uint8Array([128,128,255,255]),1,1);flat.needsUpdate=true;
 const armFlat=new T.DataTexture(new Uint8Array([255,210,0,255]),1,1);armFlat.needsUpdate=true;
@@ -11,7 +13,7 @@ const armFlat=new T.DataTexture(new Uint8Array([255,210,0,255]),1,1);armFlat.nee
 const loader=typeof document==='undefined'?null:new T.TextureLoader();
 const load=(file,srgb,fallback,directory=base)=>{
  if(!loader)return fallback;
- const t=loader.load(directory+file,undefined,undefined,()=>{});
+ const t=loader.load(directory===base?scanURL(file):directory+file,undefined,undefined,()=>{});
  t.wrapS=t.wrapT=T.RepeatWrapping;
  t.anisotropy=8;
  if(srgb)t.colorSpace=T.SRGBColorSpace;
@@ -43,7 +45,7 @@ function terrainScan(name){
  if(!loader)return pair;
  let complete=0;
  for(const key of ['colour','normal']){
-  loader.load(base+name+'-'+key+'.webp',t=>{
+  loader.load(scanURL(name+'-'+key+'.webp'),t=>{
    t.wrapS=t.wrapT=T.RepeatWrapping;
    t.anisotropy=4;
    if(key==='colour')t.colorSpace=T.SRGBColorSpace;

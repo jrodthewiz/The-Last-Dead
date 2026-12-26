@@ -2,6 +2,7 @@ import {createKeeperFuse} from './keeper-fuse.js';
 import {batchFieldCases} from './field-cases.js';
 import {transitCaseFactory} from './transit-case.js';
 import {sleepHiddenBranch,prepareRenderer} from './render-lifecycle.js';
+import {onGearProgress} from '../assets/touch-assets.js';
 import {loadGlb} from '../assets/load-glb.js';
 import {createFirstPersonMotion} from './first-person-motion.js';
 import {createFirstPersonBody} from './first-person-body.js';
@@ -561,6 +562,11 @@ async function init(){
     // Asset parsing and shader preparation own startup. Do not render partially
     // loaded rigs and synchronously compile their materials between fetches.
     setLoading('Unpacking expedition gear',.46);
+    // Report actual bytes as the touch downloads finish, without repeatedly
+    // announcing the same status to screen readers.
+    if(touch)onGearProgress(fraction=>{
+      $('loading-meter').firstElementChild.style.width=Math.round(46+19*Math.min(1,fraction))+'%';
+    });
     // These immutable templates are parsed once per startup. Each consumer
     // already clones its skeleton, edited geometry and mutable materials.
     let armsAsset=loadGlb(new URL('../assets/survivor/fps-arms-v5.glb',import.meta.url).href),survivorAsset=loadGlb(new URL('../assets/survivor/tld-survivor-v02.glb',import.meta.url).href);
@@ -568,7 +574,7 @@ async function init(){
     localBody=createFirstPersonBody(scene,await survivorAsset);
     coop=createCoopWorld({scene,gltf:await survivorAsset,actors,rifle,armory:armoryModels,getState:()=>state,getGrid:()=>grid,getMode:()=>mode,getVehicle:()=>vehicle?actors.vehicles.indexOf(vehicle):-1,enterVehicle(index){const v=actors.vehicles[index];if(mode==='playing'&&v&&Math.hypot(state.x-v.x,state.z-v.z)<6){resetTravel();vehicle=v;state.y=groundHeight(v.x,v.z);state.yaw=v.angle;notify('W / S drive · A / D steer · E leave',4);}else coop.releaseVehicle(index);},cancelGrab(id){if(crimson?.enemy.id===id)cancelActions();},begin,returnTitle,unlock(){mode='lobby';unlock();},notify,wound,takeDamage,feedback});
     armsAsset=survivorAsset=null; // Consumers own their live rigs; release startup parser caches.
-    await armoryModels.ready;setLoading('Preparing your survivor',.66);await new Promise(requestAnimationFrame);
+    await armoryModels.ready;onGearProgress(null);setLoading('Preparing your survivor',.66);await new Promise(requestAnimationFrame);
     // Prepare each shared anatomy variant while startup already owns parsing
     // and shaders. Gameplay queries conservative, bone-deformed triangle bounds.
     await crimsonVisuals.prepare(actors.enemies);prepareImpactContacts(actors.enemies);
@@ -604,7 +610,7 @@ async function init(){
     if(lightingReviewMode)window.__BLACKWATER__.lightingReview=createLightingReview(shopLamp);
     if(params.has('dev'))toggleFlight();
   }catch(error){
-    console.error(error);mode='load-error';
+    onGearProgress(null);console.error(error);mode='load-error';
     setLoading('The coast could not load. '+error.message,1);
     // Startup may fail before normal controls are bound. Offer one working
     // recovery action without touching the saved journey or partial runtime.
