@@ -15,7 +15,7 @@ export function coastalVehicle(pickup){
    // Use the same eight bytes as the primitive UVs. There is no atlas on
    // these shells. Keep signed local metres after the parking tile merge.
    const surface=new Int16Array(p.count*4);
-   const finish=c===glass?1:c===paint?2:c===0x171b1d?3:c===0xc7ba93?4:c===steel?5:0;
+   const finish=c===glass?1:c===paint?2:c===0x171b1d?3:c===0xc7ba93||c===0x991f16?4:c===steel?5:0;
    for(let i=0;i<p.count;i++){
      surface[i*4]=Math.round(p.getX(i)*8192);
      surface[i*4+1]=Math.round(p.getY(i)*8192);
@@ -92,9 +92,25 @@ export function coastalVehicle(pickup){
    box(s*.84,base-.138,2.288,.068,.14,.031,0xc3752e);
    box(s*.641,.548,2.365,.239,.084,.014,0x3d4544);
    box(s*.641,.548,2.375,.183,.047,.012,0x9e9271);
-   box(s*.78,base-.166,-2.253,.15,.274,.067,0x9d3222);
-   box(s*.78,base-.2,-2.29,.14,.052,.012,0xe1bd80);
-   if(pickup){
+   if(!pickup){
+     // Separate boot cut, rear light trough and wraparound indicator.
+     // Lamp lenses share the headlight shader and the same opaque batch.
+     box(s*.64,base+.003,-1.87,.015,.008,.64,seal);
+     box(s*.615,base-.14,-2.252,.485,.204,.071,seal);
+     box(s*.615,base-.139,-2.287,.464,.176,.019,steel);
+     box(s*.617,base-.139,-2.299,.444,.153,.014,0x991f16);
+     box(s*.80,base-.14,-2.31,.074,.15,.014,0xda6c23);
+     box(s*.441,base-.17,-2.31,.085,.068,.014,0xcac4a2);
+     box(s*.616,base-.13,-2.319,.46,.012,.008,seal);
+     box(s*.874,base-.14,-2.103,.026,.136,.176,0xb23e20);
+     box(s*.831,base-.337,-2.36,.102,.038,.018,0x841f17);
+     // A channel along the gutter and a polished window surround.
+     rod([s*.735,top+.029,back],[s*.735,top+.029,.53],.016,steel);
+     rod([s*.803,base+.03,rear],[s*.718,top,back],.022,seal);
+     box(s*.862,base+.033,(rear+1.14)/2,.014,.018,1.14-rear,steel);
+   }else{
+     box(s*.78,base-.166,-2.253,.15,.274,.067,0x991f16);
+     box(s*.78,base-.2,-2.29,.14,.052,.012,0xe1bd80);
      box(s*.826,base+.065,-1.43,.11,.132,1.65,paint);
      box(s*.826,base+.14,-1.43,.12,.03,1.67,seal);
    }
@@ -111,7 +127,19 @@ export function coastalVehicle(pickup){
      arch.rotateY(Math.PI/2);add(arch,seal,s*.895,r,z);
    }
  }
- if(pickup){
+ if(!pickup){
+   box(0,base+.017,-1.538,1.66,.044,.059,seal);
+   box(0,base+.008,-2.208,1.59,.042,.084,paint);
+   box(0,base-.026,-2.242,1.64,.015,.023,steel);
+   box(0,base-.143,-2.251,.75,.191,.045,seal);
+   box(0,base-.148,-2.277,.475,.126,.023,steel);
+   box(0,base-.148,-2.293,.445,.106,.012,0xc8bfa1);
+   box(0,base-.047,-2.293,.227,.034,.071,0x454c4e);
+   box(0,base-.043,-2.33,.064,.042,.009,0xb5a170);
+   box(0,base-.255,-2.256,1.69,.019,.05,steel);
+   rod([-.65,.38,-2.03],[-.65,.332,-2.37],.06,0x404341);
+   rod([-.65,.337,-2.36],[-.65,.331,-2.387],.046,seal);
+ }else{
    box(0,base+.008,-1.425,1.54,.016,1.55,0x252e30);
    for(let i=-5;i<=5;i++)box(i*.132,base+.024,-1.44,.028,.02,1.5,0x435051);
    box(0,base+.065,-2.18,1.6,.134,.12,paint);
@@ -121,11 +149,35 @@ export function coastalVehicle(pickup){
  for(const s of [-1,1]){
    box(0,.548,s*2.264,1.84,.166,.203,seal);
    box(0,.619,s*2.361,1.78,.026,.024,steel);
-   box(0,.53,s*2.372,.441,.109,.024,0xb5ae8a);
+   if(s>0||pickup)box(0,.53,s*2.372,.441,.109,.024,0xb5ae8a);
  }
  box(0,base-.168,2.257,.91,.272,.078,seal);
  for(let j=0;j<5;j++)box(0,base-.062-j*.052,2.308,.877,.014,.023,steel);
  box(0,base-.16,2.332,.115,.081,.022,0xa2936e);
+ // Blackwater municipal stamp and die-cut numerals, both ends. Use flat
+ // strips in the body batch so the license needs no texture or extra draw.
+ function stamp(sign,y,z){
+   const strip=(x,h,w,d,c=seal)=>{
+     const g=new T.PlaneGeometry(w,d);
+     if(sign<0)g.rotateY(Math.PI);
+     add(g,c,x*sign,y+h,z);
+   };
+   strip(0,.042,.434,.015,0x315364);
+   strip(0,-.044,.434,.009,0x86401f);
+   // Seven-segment tooling on a worn fleet plate.
+   const bars=[[0,.026,.033,.008],[.017,.013,.008,.027],[.017,-.013,.008,.027],
+     [0,-.026,.033,.008],[-.017,-.013,.008,.027],[-.017,.013,.008,.027],[0,0,.033,.008]];
+   for(const [i,bits] of (pickup?[0x07,0x6d,0x66,0x3f,0x5b,0x4f]:[0x66,0x5b,0x07,0x7d,0x6f,0x06]).entries()){
+     const x=(i-2.5)*.057+(i<3?-.011:.011);
+     for(let j=0;j<7;j++)if(bits&(1<<j)){
+       const [u,v,w,h]=bars[j];
+       strip(x+u,v-.004,w,h);
+     }
+   }
+   strip(0,-.004,.018,.009);
+ }
+ stamp(1,.53,2.386);
+ stamp(-1,pickup?.53:base-.148,pickup?-2.386:-2.301);
  const g=mergeGeometries(parts);for(const part of parts)part.dispose();
  const scene=new T.Group(),body=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.47,metalness:.26}));
  body.name=pickup?'Harbour pickup':'Coastal sedan';scene.add(body);

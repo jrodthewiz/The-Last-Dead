@@ -1034,12 +1034,34 @@ if(uOralPart>.5){
           outgoingLight=outgoingLight*.053+cabin+reflected*(1.-.34*wiped);
           outgoingLight+=vec3(.086,.12,.14)*(bead+.19*smoothstep(.57,.89,runoff))*(1.-.78*wiped);
           outgoingLight*=1.-.65*trim;
+          if(vEntRestP.z<-.98&&vEntRestY>.95){
+            // Frit border and rear-window heater grid. Filter individual
+            // traces as soon as several occupy the same screen pixel.
+            float y=(vEntRestY-.95)/.56;
+            float border=min(min(y,1.-y),.836-.109*y-abs(x));
+            float footprint=max(.006,fwidth(y));
+            float trace=abs(fract(y*12.)-.5);
+            float wire=(1.-smoothstep(.015,.019+footprint*6.,trace))*
+              (1.-smoothstep(.024,.07,footprint));
+            float headrest=(1.-smoothstep(.135,.19,abs(abs(x)-.404)))*
+              (1.-smoothstep(.31,.4,y));
+            outgoingLight*=.93-.56*headrest;
+            outgoingLight=mix(outgoingLight,vec3(.062,.038,.022),wire*.51);
+            outgoingLight*=.24+.76*smoothstep(.018,.062+footprint,border);
+          }
         }else if(abs(vFinish-2.)<.5){
           float lacquer=(.14+.51*grazing)*(1.-grime)*(.67+.48*wet);
           outgoingLight+=env*lacquer+vec3(.027,.033,.036)*bead;
           outgoingLight=mix(outgoingLight,vec3(.11,.064,.034),grime*smoothstep(.64,.88,runoff)*.52);
         }
-        if(abs(vFinish-4.)<.5){
+        if(abs(vFinish-4.)<.5&&vEntRestP.z<0.){
+          vec2 ribs=vEntRestP.xy*vec2(110.,42.);
+          vec2 fade=1.-smoothstep(.27,.89,fwidth(ribs));
+          vec2 prism=cos(ribs*6.28318)*fade;
+          float sheen=.54+.16*prism.x+.14*prism.y;
+          outgoingLight=outgoingLight*sheen+vec3(.098,.004,.001)*sheen
+            +env*(.06+.34*grazing)+.064*bead;
+        }else if(abs(vFinish-4.)<.5){
           float lens=.5+.5*sin(322.*vEntRestP.x);
           float filament=pow(max(0.,cos(19.64*vEntRestP.x)),6.);
           float glassY=fract((vEntRestY+.025)*7.14);
