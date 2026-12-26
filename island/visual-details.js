@@ -412,7 +412,11 @@ export function coastalVerge(kit,data){
     const s=.72+rng()*.92, angle=yaw+(rng()-.5)*.7;
     if(j%6===0||gap<1.15){
      const r=gap<1.15?.16:.34;
-     kit.add('rock',x,y-.025,z,r*s,r*s*(.42+rng()*.54),r*s*.75,slate[j%4],angle);
+     // Settle the larger foreground fragments into the slope. The small
+     // chips use the original batch, with the same mineral surface.
+     const turn=angle+.83*j+1.7*s,thickness=r*s*(.39+rng()*.41);
+     const near=r>.2&&x>-788&&x<-656&&z>228&&z<318;
+     kit.add(near?'shingle':'rock',x,y-.025,z,r*s,thickness,r*s*(.5+.17*(j%3)),slate[j%4],0,bankRotation(x,z,turn),.25);
      stats.stones++;
     }else if(j===1&&gap>3){
      // Three offset crowns form one low clump of salt heath.
