@@ -743,6 +743,28 @@ ${mode==='zombie'?`
   vec3 dyed=outgoingLight*(.93+.20*dry+nap-.29*streak);
   dyed+=vec3(.019,.023,.024)*salt*(.49+1.38*tide);
   dyed+=vec3(.009,.013,.016)*eWetEdge*(.14+streak);
+  // Dyed wool on the open overshirt. Warp the threads over the scanned
+  // folds in bind space. Resolve the two scales separately at distance.
+  vec2 weave=(vEntRestP.xy+vEntRestP.z*vec2(.41,.13))*vec2(9.,8.2);
+  weave+=vec2(eGrime,eClothGrain)*.23;
+  vec2 sett=abs(fract(weave)-.5);
+  float tintLine=(1.-smoothstep(.09,.16,min(sett.x,sett.y)));
+  float twill=(1.-smoothstep(.006,.037,min(abs(sett.x-.26),abs(sett.y-.26))))*(1.-smoothstep(2.,6.,skinMM));
+  float checkFade=uWitness*coat*smoothstep(.029,.088,eLuma)*(1.-smoothstep(7.,15.,skinMM));
+  vec3 thread=mix(vec3(.68,.47,.38),vec3(.34,.30,.31),tintLine);
+  thread+=vec3(.24,.19,.11)*twill;
+  dyed*=mix(vec3(1.),thread,checkFade);
+  // The soaked collar wicks down the placket. Leave the back and the
+  // enamel pass untouched, even with an extreme upper-body twist.
+  vec2 bib=vec2(vEntRestP.x-.038,1.55-vEntRestY);
+  float run=bib.x+.036*sin(11.*bib.y)+.047*(wick-.5);
+  float blotch=length(vec2(run*8.,(bib.y-.067)*5.6));
+  float soak=1.-smoothstep(.62,1.18,blotch+.82*(fray-.5)+.6*(eGrime-.5));
+  float drips=(1.-smoothstep(.003,.020+.018*fray,abs(run)))*(1.-smoothstep(.19,.47,bib.y));
+  float front=coat*smoothstep(-.017,.05,vEntRestP.z);
+  float stain=front*max(soak,drips*(.55+.4*wick));
+  dyed*=mix(vec3(1.),vec3(.59,.165,.126)*(.56+.59*dry),stain);
+  dyed+=vec3(.045,.007,.003)*stain*eSkyWrap;
   outgoingLight=mix(outgoingLight,dyed,garment*(1.-smoothstep(7.,16.,skinMM)));
  }
  float eNearFlesh=eFlesh*(1.-smoothstep(3.,13.,skinMM));
@@ -790,6 +812,16 @@ ${mode==='zombie'?`
   float oralFade=smoothstep(-15.,7.,eyeMM.z)*(1.-smoothstep(3.,7.,skinMM));
   float cracked=entNoise(mouth*vec2(.43,.17));
   float opening=length(mouth*vec2(.031,.109))+.22*(cracked-.5);
+  // Asymmetric fever flush breaking down from the temple into the
+  // cheek. Sample across the moving face, never in screen coordinates.
+  vec2 temple=vec2(eyeMM.x+28.,eyeMM.y+5.);
+  float mark=length(temple*vec2(.026,.019));
+  float mottled=entNoise(eyeMM.xy*.124+eGrime);
+  float fever=(1.-smoothstep(.59,1.18,mark+.62*(mottled-.5)))*oralFade;
+  float streak=1.-smoothstep(1.2,4.+skinMM,abs(mouth.x-14.+.22*mouth.y+2.*cracked));
+  float track=streak*smoothstep(-41.,-18.,mouth.y)*(1.-smoothstep(-7.,.5,mouth.y))*oralFade;
+  outgoingLight*=mix(vec3(1.),vec3(.83,.42,.38),fever);
+  outgoingLight*=mix(vec3(1.),vec3(.56,.18,.12),track*(.51+.45*cracked));
   float margin=1.-smoothstep(.65,1.47,opening);
   float fold=strain+.65*mouth.y+2.*cracked-30.;
   float crease=(1.-smoothstep(.3,2.6+skinMM,abs(fold)))*smoothstep(-4.,6.,mouth.y)*(1.-smoothstep(21.,29.,mouth.y));
