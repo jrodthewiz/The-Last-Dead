@@ -43,6 +43,13 @@ export function rescueWatch(parent){
     if(k%5===0)tick(a,.0179,k%15===0?.004:.0029,.0055,.0127,lume);
     tick(a,.0256,k%5===0?.00185:.00085,k%5===0?.004:.0017,.01265,k===0?amber:alloy);
   }
+  // Machined grip around the rim, including a double-width index at
+  // twelve. Keep all 36 ridges in the existing static metal batch.
+  for(let k=0;k<36;k++){
+    const a=k*tau/36;
+    const g=new T.BoxGeometry(k?.0025:.0041,.0026,.0048);
+    add(g,k%3?0x758281:alloy,-Math.sin(a)*.0306,Math.cos(a)*.0306,.0088,a);
+  }
   // Long minute hand, luminous hour hand and a recessed central hub.
   tick(1.05,.0064,.0038,.014,.013,lume);
   tick(-.97,.0083,.0026,.019,.0134,lume);
@@ -54,6 +61,28 @@ export function rescueWatch(parent){
   shell.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   shell.setIndex(indices);
   const mat=new T.MeshLambertMaterial({vertexColors:true});
+  // Shade the domed glass on the dial itself. The world-up reflection
+  // follows wrist roll and does not add a transparent shell or a depth sort.
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 vDial;varying vec3 vCurve;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+       vDial=position;
+       vCurve=normalMatrix*vec3(position.xy*8.2,0.);`);
+    shader.fragmentShader='varying vec3 vDial;varying vec3 vCurve;\n'+shader.fragmentShader
+      .replace('#include <opaque_fragment>',`
+       float r=length(vDial.xy);
+       float crystal=(1.-smoothstep(.0208,.0222,r))*smoothstep(.011,.0121,vDial.z);
+       vec3 viewRay=normalize(vViewPosition);
+       vec3 lens=normalize(normal+vCurve);
+       float reflected=dot(reflect(-viewRay,lens),viewMatrix[1].xyz);
+       float silver=smoothstep(.13,.48,reflected)*(1.-smoothstep(.48,.69,reflected));
+       float grazing=1.-max(0.,dot(viewRay,lens));
+       float steel=smoothstep(.028,.030,r)*step(.006,vDial.z);
+       vec3 cloud=vec3(.37,.48,.54)*(.18+.82*silver);
+       outgoingLight+=cloud*(crystal*(.062+.31*grazing*grazing)+steel*.18);
+       #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey=()=>'rescue-watch-crystal-v1';
   const watch=new T.Mesh(shell,mat);
   watch.name='Blackwater station watch';
   watch.position.set(-.008,.018,.0615);watch.rotation.y=-.13;
