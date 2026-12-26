@@ -2,6 +2,7 @@ import {roomLight,roomLightGLSL} from './room-light.js';
 import * as T from '../vendor/three.module.js';
 import {SPRAY_RANGE,pineProfile} from './coastal-canopy.js';
 import {DETAIL_PARS,attachDetailUniforms,artDetailDebug,toonLambertChunk} from './detail-materials.js';
+import {storm,stormLight} from './storm-sky.js';
 import {attachPbrUniforms,pbrTextures,plankScan,duffScan,pathScan} from './pbr-textures.js';
 import {planarReflUniforms} from './planar-reflection.js';
 import {CITY_GROUND} from './data.js';
@@ -212,6 +213,7 @@ export function paintTerrain(shader,segments,roadPaint,roadBounds,groundAtlas){
  shader.uniforms.uLaneAlbedo=pbrTextures.asphalt.diff;
  shader.uniforms.uLaneNormal=pbrTextures.asphalt.nor;
  Object.assign(shader.uniforms,{
+  ...storm,
   uDuffColour:duffScan.colour,uDuffNormal:duffScan.normal,uDuffReady:duffScan.ready,
   uTrackColour:pathScan.colour,uTrackNormal:pathScan.normal,uTrackReady:pathScan.ready
  });
@@ -223,6 +225,7 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
  uniform float uReflTime;
  uniform vec4 artRoadSegments[${segments.length}];
  uniform vec4 artRoadPaint[${segments.length}];
+ ${stormLight}
  uniform sampler2D uDuffColour,uDuffNormal,uTrackColour,uTrackNormal;
  uniform bool uDuffReady,uTrackReady;
  uniform int artRoadCount;uniform sampler2D uGroundAlbedo,uGroundNormal,uLaneAlbedo,uLaneNormal;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.fragmentShader;
@@ -559,7 +562,22 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
   float waterFilm=clamp(.026+.66*film+.43*pool+.07*rut-.16*aggregate-.27*grainRelief,0.,1.);
   waterFilm*=1.-paving*(1.-pool)*.36;
   vec3 reflection=mix(vec3(.24,.31,.38),skyReturn,.38);
-  float reflectionWeight=sheen*waterFilm*(.082+.60*artFres)*smoothstep(.03,.84,rw-rd);
+  // Camera-dependent sky return follows the local road grade. Filter the
+  // broken wet film more than a pool and keep the body shadow above it.
+  if(uStormReady&&sheen>.02){
+   vec3 filmNormal=normalize(mix(artWorldNormal,vGroundNormal,.64+.27*pool));
+   vec3 ray=reflect(normalize(vGroundWorld-cameraPosition),filmNormal);
+   vec3 horizon=cloudRadiance(ray,uReflTime,5.6-2.7*pool-1.05*film);
+   float opening=smoothstep(-.048,.123,ray.y);
+   // The bluff shades the low angles. The parts that open to the sky
+   // collect a stronger specular return in the hollows of each wheel rut.
+   vec3 bank=mix(vec3(.026,.039,.042),horizon*(1.16+.24*film),opening);
+   float standing=smoothstep(.36,.76,level+.14*erosion-.11*aggregate+.16*pool);
+   waterFilm=clamp(waterFilm*(.53+.91*standing)+.17*standing*pool,0.,1.);
+   reflection=mix(reflection,bank,.82);
+   skyReturn=mix(skyReturn,bank,.58);
+  }
+  float reflectionWeight=sheen*waterFilm*(.12+.72*artFres)*smoothstep(.03,.84,rw-rd);
   outgoingLight=mix(outgoingLight,reflection*(1.-.92*reflectedBody),reflectionWeight);
   outgoingLight+=skyReturn*sheen*gloss*.12*(1.-reflectedBody);
   // Resolve individual drops only on nearby wet asphalt.
