@@ -683,10 +683,31 @@ outgoingLight+=eIsZombie*eSkyWrap*(diffuseColor.rgb*.55+vec3(.055,.083,.107)*(.1
 ${mode==='zombie'?`
  #ifdef USE_MAP
  // The separate enamel and mouth materials have no skin atlas.
- // The broad lividity, capillaries and pores share the animated skin's
- // bind coordinates. Fade subpixel frequencies before they can sparkle.
+ // All fine detail uses the animated surface's bind coordinates. Fade
+ // subpixel frequencies before they can sparkle.
  vec3 eFootprint=fwidth(vEntRestP);
  float skinMM=1000.*max(max(eFootprint.x,eFootprint.y),eFootprint.z);
+ // Water wicks into the lower edges of the canvas. Keep the pale worn
+ // fibres on the dry folds, and stop resolving weave beyond arm's reach.
+ float garment=clamp(coat+eTrouserMask,0.,1.);
+ if(garment>.001 && skinMM<16.){
+  vec2 cloth=vec2(vEntRestP.x+.73*vEntRestP.z,vEntRestY+.31*vEntRestP.z);
+  float wick=entNoise(cloth*vec2(46.,6.)+eGrime*1.35);
+  float fray=entNoise(cloth*vec2(168.,97.)+wick);
+  float dry=smoothstep(.28,.68,.50*eClothGrain+.29*wick+.21*eGrime);
+  float streak=smoothstep(.56,.87,wick+.22*(fray-.5));
+  float threads=sin(cloth.x*1730.+wick*5.)*sin(cloth.y*1510.);
+  // Stop before two pixels per thread, including the oblique projection.
+  float yarn=1.-smoothstep(.34,1.10,skinMM);
+  float nap=(fray-.5)*.34*(1.-smoothstep(2.,5.,skinMM))+threads*.22*yarn;
+  float fold=smoothstep(.018,.094,eLuma);
+  float salt=dry*(.32+.53*fold)*(.58+.42*eSkyWrap);
+  float tide=smoothstep(.21,.67,fray+.4*eGrime-.18);
+  vec3 dyed=outgoingLight*(.93+.20*dry+nap-.29*streak);
+  dyed+=vec3(.019,.023,.024)*salt*(.49+1.38*tide);
+  dyed+=vec3(.009,.013,.016)*eWetEdge*(.14+streak);
+  outgoingLight=mix(outgoingLight,dyed,garment*(1.-smoothstep(7.,16.,skinMM)));
+ }
  float eNearFlesh=eFlesh*(1.-smoothstep(3.,13.,skinMM));
  if(eNearFlesh>.001){
   vec2 tissue=vec2(vEntRestP.x+.69*vEntRestP.z,vEntRestP.y-.39*vEntRestP.z);
@@ -861,7 +882,7 @@ ${mode==='zombie'?`
   };
 
   const suffix = isPhysical ? '-stylized-entity-std-v6' : '-stylized-entity-lambert-v6';
-  material.customProgramCacheKey = () => previousKey() + suffix + (mode==='zombie'?'-skin-soft-key-pigment-eye':mode==='vehicle'||mode==='wreck'?'-fleet':'');
+  material.customProgramCacheKey = () => previousKey() + suffix + (mode==='zombie'?'-skin-soft-key-pigment-eye-cloth':mode==='vehicle'||mode==='wreck'?'-fleet':'');
   material.needsUpdate = true;
   return material;
 }
