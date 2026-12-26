@@ -51,3 +51,24 @@ for (const failDraw of [false,true]) {
   assert.equal(cuff.visible,false);
  });
 }
+
+import {queueEntryShaders} from '../island/render-lifecycle.js';
+test('mobile shader submission respects driver support and restores the active target',()=>{
+ const previous={},target={},camera={},scene={};
+ let active=previous,parallel=false,calls=0;
+ const renderer={
+  extensions:{has:feature=>parallel&&feature==='KHR_parallel_shader_compile'},
+  getRenderTarget:()=>active,setRenderTarget:t=>{active=t;},
+  compile(root,view){
+   calls++;
+   assert.equal(root,scene);assert.equal(view,camera);
+   assert.equal(active,target);throw Error('shader submission failure');
+  }
+ };
+ const queue=()=>queueEntryShaders(renderer,{enabled:true,target},scene,camera);
+ queue();assert.equal(calls,0);
+ parallel=true;
+ assert.throws(queue,/shader submission failure/);
+ assert.equal(calls,1);
+ assert.equal(active,previous);
+});

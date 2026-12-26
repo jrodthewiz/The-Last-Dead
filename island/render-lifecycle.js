@@ -61,3 +61,15 @@ export async function prepareRenderer(renderer,presentation,scene,camera,inspect
  }finally{renderer.setRenderTarget(target);}
  return {milliseconds:performance.now()-start,textures:textures.size,programs:renderer.info.programs.length,parallelCompile:renderer.extensions.has('KHR_parallel_shader_compile')};
 }
+
+// Submit the static coast and carbine shaders while the heavier rig
+// downloads are in flight. compile() queues the work on parallel drivers;
+// drawView remains the readiness barrier for the actual visible materials.
+export function queueEntryShaders(renderer,presentation,scene,camera){
+ if(!renderer.extensions.has('KHR_parallel_shader_compile'))return;
+ const target=renderer.getRenderTarget();
+ try{
+  renderer.setRenderTarget(presentation.enabled?presentation.target:null);
+  renderer.compile(scene,camera);
+ }finally{renderer.setRenderTarget(target);}
+}

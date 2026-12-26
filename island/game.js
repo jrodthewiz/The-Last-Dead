@@ -1,7 +1,7 @@
 import {createKeeperFuse} from './keeper-fuse.js';
 import {batchFieldCases} from './field-cases.js';
 import {transitCaseFactory} from './transit-case.js';
-import {sleepHiddenBranch,prepareRenderer} from './render-lifecycle.js';
+import {sleepHiddenBranch,prepareRenderer,queueEntryShaders} from './render-lifecycle.js';
 import {onGearProgress} from '../assets/touch-assets.js';
 import {loadGlb} from '../assets/load-glb.js';
 import {createFirstPersonMotion} from './first-person-motion.js';
@@ -596,6 +596,7 @@ async function init(){
     // These immutable templates are parsed once per startup. Each consumer
     // already clones its skeleton, edited geometry and mutable materials.
     let armsAsset=loadGlb(new URL('../assets/survivor/fps-arms-v5.glb',import.meta.url).href),survivorAsset=loadGlb(new URL('../assets/survivor/tld-survivor-v02.glb',import.meta.url).href);
+    if(touch&&!lightingReviewMode)queueEntryShaders(renderer,presentation,scene,camera);
     [actors,scenery,inspection,armoryModels,exploration,actionHands,crimsonVisuals]=await Promise.all([loadActors(scene,data),loadScenery(scene,data),createInspection(survivorAsset),createArmoryModels(camera,armsAsset),loadExploration(scene,data,survivorAsset),createActionHands(camera,armsAsset),createCrimsonVisuals(scene,effectsFloor,feedback)]);crimsonVisuals.setOrganSource(actionHands.heart);actionHands.bloodSurface(armoryModels.rig);actionHands.bloodSurface(rifle.root);
     localBody=createFirstPersonBody(scene,await survivorAsset);
     coop=createCoopWorld({scene,gltf:await survivorAsset,actors,rifle,armory:armoryModels,getState:()=>state,getGrid:()=>grid,getMode:()=>mode,getVehicle:()=>vehicle?actors.vehicles.indexOf(vehicle):-1,enterVehicle(index){const v=actors.vehicles[index];if(mode==='playing'&&v&&Math.hypot(state.x-v.x,state.z-v.z)<6){resetTravel();vehicle=v;state.y=groundHeight(v.x,v.z);state.yaw=v.angle;notify('W / S drive · A / D steer · E leave',4);}else coop.releaseVehicle(index);},cancelGrab(id){if(crimson?.enemy.id===id)cancelActions();},begin,returnTitle,unlock(){mode='lobby';unlock();},notify,wound,takeDamage,feedback});
