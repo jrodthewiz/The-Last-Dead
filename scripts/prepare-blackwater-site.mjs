@@ -3,10 +3,14 @@ import{mkdir,cp,readFile,writeFile,rm,stat}from'node:fs/promises';
 import{resolve,dirname,relative}from'node:path';
 import{fileURLToPath}from'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),site=resolve(root,'sites/blackwater'),staging=resolve(root,'dist/sites-stage'),publicDir=resolve(site,'public');
-// Only this dedicated staging subfolder is rebuilt. The player's main dist
-// files and local server remain intact while hosted content is prepared.
+// Only the combined CI job owns dist. Standalone preparation continues
+// to use its isolated staging directory alongside any local server.
 if(relative(root,staging).startsWith('..')||relative(site,publicDir).startsWith('..'))throw Error('Unsafe staging path');
-await build({dist:staging});await rm(publicDir,{recursive:true,force:true});await mkdir(publicDir,{recursive:true});await cp(staging,publicDir,{recursive:true});
+const portable=process.argv.includes('--build-portable');
+const {outputRoot}=await build(portable ? {} : {dist:staging});
+await rm(publicDir,{recursive:true,force:true});
+await mkdir(publicDir,{recursive:true});
+await cp(outputRoot,publicDir,{recursive:true});
 // The legacy renderer's optional 34 MB boss is not used by the island game and
 // exceeds Cloudflare's per-static-file limit. The original stays in GitHub.
 await rm(resolve(publicDir,'assets/models/bloodworks-warden.glb'),{force:true});await rm(resolve(publicDir,'legacy.html'),{force:true});
