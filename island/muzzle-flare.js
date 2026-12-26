@@ -2,6 +2,21 @@ import * as T from '../vendor/three.module.js';
 
 const card = new T.PlaneGeometry(2, 2);
 
+// A short, local light pulse. Read the socket only once after all shoulder
+// and wall offsets. A shared uniform avoids a scene light or another pass.
+export function createFlashBounce(socket,camera){
+  const point=new T.Vector3(),uniform={value:new T.Vector4(0,0,0,0)};
+  function sync(age){
+    const output=uniform.value;
+    output.w=1-T.MathUtils.smoothstep(age,.008,.062);
+    if(!output.w)return;
+    camera.worldToLocal(socket.getWorldPosition(point));
+    output.set(point.x,point.y,point.z,output.w);
+  }
+  return {uniform,sync};
+}
+
+
 // A camera-facing chamber pulse gives the same read from the hip or through
 // the sights. Fixed geometry and uniforms carry the fire and the residual gas.
 export function createMuzzleFlare(socket, radius, energy = false){

@@ -11,7 +11,7 @@ import {oilskinMap,oilskinShell} from './rescue-sleeve.js';
 import {createLookSway} from './look-sway.js';
 import {consoleMaterial} from './retro-materials.js';
 import {paintWeaponHero,paintViewmodelWeathering,bakeWeaponVertexMeta} from './detail-materials.js';
-import {createMuzzleFlare} from './muzzle-flare.js';
+import {createMuzzleFlare,createFlashBounce} from './muzzle-flare.js';
 
 // A small authored viewmodel: the wooden furniture has a continuous profile,
 // the action has a separate moving bolt, and the support hand owns the magazine.
@@ -300,9 +300,12 @@ export function makeRifle(camera){
   const action=createCarbineAction({support,trigger,magazine,bolt,foreGlove,firingGlove});
   const flash=new T.Object3D();flash.position.set(0,.069,-.786);gun.add(flash);
   const muzzleFlare=createMuzzleFlare(flash,.096);
+  const bounce=createFlashBounce(flash,camera);
+  for(const surface of Object.values(m))surface.userData.flashBounce=bounce.uniform;
   let wasVisible=false,equipAge=1,shotAge=9,lastShot=0;const firePose={},drawPose={};const sway=createLookSway({response:9,xGain:-.3/60,yGain:-.3/60,maxRate:4.8});
   const ejectionSocket=new T.Object3D();ejectionSocket.position.set(.055,.065,-.01);gun.add(ejectionSocket);
   const api={root,gun,flash,magazine,support,trigger,bolt,ejectionSocket,get shotAge(){return shotAge;},poseOverride:null,
+    syncFlash(){bounce.sync(root.visible?shotAge:Infinity);},
     update(time,moving,aim,recoil,reloadPhase,visible,dt=1/60,motion=true,stride=null,shotSequence=null){
       const p=api.poseOverride??reloadPhase,reloading=p>=0,tilt=reloading?reloadWeight(p):0;
       root.visible=visible;root.scale.setScalar(.94);if(!visible){wasVisible=false;shotAge=9;lastShot=shotSequence;sway.reset();return;}

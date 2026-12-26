@@ -283,6 +283,7 @@ export function paintWeaponHero(material, role = 'steel', {field=false}={}) {
     const p = this.userData.weaponHeroParams || [1, .8, .28, .25];
     const t = this.userData.weaponHeroTint || [.84, .90, .95];
     Object.assign(shader.uniforms,{...storm,uGunRoom:roomLight.uRoomBox,uGunHeight:roomLight.uRoomHeight,uGunTime:planarReflUniforms.uReflTime});
+    if(this.userData.flashBounce)shader.uniforms.uFlashBounce=this.userData.flashBounce;
     shader.uniforms.uWeaponDetailArray = { value: weaponDetailArray };
     shader.uniforms.uWeaponParams = { value: new T.Vector4(p[0], p[1], p[2], p[3]) };
     shader.uniforms.uWeaponSpecTint = { value: new T.Vector3(t[0], t[1], t[2]) };
@@ -307,6 +308,7 @@ varying vec3 vWeaponBY;
 varying vec3 vWeaponBZ;
 ${stormLight}
 uniform vec4 uGunRoom,uGunHeight;
+${this.userData.flashBounce?'uniform vec4 uFlashBounce;':''}
 uniform float uGunTime;
 uniform sampler2DArray uWeaponDetailArray;
 uniform vec4 uWeaponParams;
@@ -434,6 +436,19 @@ float wD=1.+wNh*wNh*(wA2-1.);
 float wLobe=wA2/(wD*wD+.0001);
 outgoingLight+=directionalLights[0].color*wReflectance*wNdl*wLobe*.076;
 #endif
+// Finite muzzle radius limits the highlight right at the front sight.
+${this.userData.flashBounce?`
+if(uFlashBounce.w>0.){
+ vec3 pathToFlash=vViewPosition+uFlashBounce.xyz;
+ float rangeSq=dot(pathToFlash,pathToFlash);
+ vec3 toFlash=pathToFlash*inversesqrt(max(.00001,rangeSq));
+ float facing=max(0.,dot(normal,toFlash));
+ float glow=uFlashBounce.w*.41/(.065+rangeSq);
+ float glint=pow(max(0.,dot(toFlash,wRefl)),mix(68.,5.,wRough));
+ vec3 reflected=wReflectance*glint*(1.-wRough);
+ vec3 lit=diffuseColor.rgb*(.085+facing*(1.-.62*wMetal));
+ outgoingLight+=vec3(1.,.39,.098)*glow*wOcclusion*(lit+reflected);
+}`:''}
 // A pickup sits low against its case. Keep the scene's own shaded value
 // dominant and leave the stronger polish on the first-person model.
 ${field?'outgoingLight=mix(caseLight,outgoingLight,.54);':''}
@@ -451,7 +466,7 @@ gl_FragColor.a = .90;`
   };
 
   const suffix = isPhysical ? '-weapon-hero-std-v3' : '-weapon-hero-lambert-v3';
-  material.customProgramCacheKey = () => previousKey() + suffix + (field?'-field':'');
+  material.customProgramCacheKey = () => previousKey() + suffix + (field?'-field':'') + (material.userData.flashBounce?'-bounce':'');
   material.needsUpdate = true;
   return material;
 }
