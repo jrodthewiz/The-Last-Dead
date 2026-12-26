@@ -162,7 +162,17 @@ export function businessLayout(k,b,identity,{back,front,lx,rx}){
   for(const side of [-1,1])bench(0,0,3.6,interiorPlacement(communal,{x:side*1.8,z:0,q:side<0?1:-1}).box);
   for(const dz of [-1.5,0,1.5]){communal.cylinder('communal-cup',-.55,1.0,dz,.11,.22,paper);communal.box('communal-open-book',.35,.93,dz,.65,.08,.76,edge);}
   communal.box('cafe-communal-rug',0,.025,0,6.0,.035,5.6,0x999374);
-  bench(left,spaces.reading.z,3.8);desk(left,spaces.reading.z-1.7,2.7,.95,false);
+  bench(left,spaces.reading.z,3.8);
+  waitingJoinery(interiorPlacement(k,spaces.reading),3.8);
+  desk(left,spaces.reading.z-1.7,2.7,.95,false);
+  const hung=interiorPlacement(k,spaces.reading);
+  // Brass drop lights above the reading table, off the travel lane.
+  for(const x of [-.93,.93]){
+   hung.cylinder('pendant-cord',x,2.659,-1.7,.021,.758,0x313630);
+   hung.cylinder('lamp-holder',x,2.288,-1.7,.077,.129,0xab874e);
+   hung.cone('lamp-shade',x,2.17,-1.7,.244,.247,.244,0x27544b);
+   hung.cylinder('lamp-lens',x,2.048,-1.7,.204,.027,0xffdf9c);
+  }
   cylinder('reading-table-mug',left,1.0,spaces.reading.z-1.7,.11,.20,paper);
   // The side return connects preparation and serving into one working L.
   const prepEnd=spaces.prep.z+.625,serviceEnd=spaces.service.z-.71,returnZ=(prepEnd+serviceEnd)/2,returnD=serviceEnd-prepEnd;
@@ -175,6 +185,7 @@ export function businessLayout(k,b,identity,{back,front,lx,rx}){
   const ticket=interiorPlacement(k,spaces.ticket),z=0;
   counter('ticket-counter',0,z,5.4,ticket.box);
   serviceJoinery(ticket,false);
+  hallHanger(k,b);
   ticket.box('timetable-board',0,2.52,z-.55,5.35,.72,.12,edge,true);
   for(const dx of [-2.45,2.45])ticket.box('timetable-support',dx,1.73,z-.55,.11,1.04,.12,wood,true);
   for(let i=0;i<3;i++){
@@ -286,5 +297,32 @@ function waitingJoinery({box},width){
   box('arm-support',x,.683,-.211,.06,.244,.064,steel);
   box('arm-casting',x,.824,0,.091,.078,.563,steel);
   box('arm-pad',x,.866,0,.12,.043,.485,slats);
+ }
+}
+
+// Reuse a ceiling hanger in a clear bay, above the highest player eye.
+// A public clock and two signs are readable on the way in and out.
+function hallHanger(k,b){
+ const centre=b.d/2-6.35,teal=0x234644,brass=0xaa8851;
+ const {box,disc,label}=k;
+ box('overhead-board',0,2.48,centre,3.4,.56,.144,teal);
+ for(const s of [-1,1]){
+  box('board-hanging-strap',s*1.32,2.899,centre,.052,.282,.059,0x353c35);
+  box('board-cap',0,2.48+s*.264,centre,3.5,.045,.187,brass);
+  label(s===1?'FERRY  /  TICKETS':'WAY OUT','',0,2.48,centre+s*.082,3.35,.48,s===1?0:Math.PI);
+ }
+ const x=2.213;
+ box('clock-hanger',x,2.918,centre,.076,.239,.08,0x293741);
+ disc('station-clock',x,2.487,centre,.36,.161,teal);
+ for(const s of [-1,1]){
+  disc('clock-lip',x,2.487,centre+s*.091,.324,.032,brass);
+  disc('station-dial',x,2.487,centre+s*.114,.294,.02,0xf4e1b7);
+  for(let i=0;i<12;i++){
+   const a=i*Math.PI/6;
+   box('dial-mark',x+Math.sin(a)*.253,2.487+Math.cos(a)*.253,centre+s*.127,
+    i%3?.019:.037,i%3?.019:.037,.01,teal);
+  }
+  box('clock-minute',x,2.589,centre+s*.137,.021,.219,.015,teal);
+  box('clock-hour',x-s*.068,2.487,centre+s*.137,.146,.027,.015,teal);
  }
 }

@@ -1268,7 +1268,7 @@ ${streetMasonry}
     vec2 tile=local/.423;
     vec2 aa=max(fwidth(tile),vec2(.003));
     vec2 seam=abs(fract(tile+.5)-.5);
-    vec2 gap=(1.-smoothstep(vec2(.004),.011+aa,seam))*(1.-smoothstep(.06,.4,aa));
+    vec2 gap=(1.-smoothstep(vec2(.003),.007+aa*.75,seam))*(1.-smoothstep(.06,.4,aa));
     float joint=max(gap.x,gap.y);
     float age=artHash(floor(tile));
     float check=mod(floor(tile.x)+floor(tile.y),2.)*(1.-smoothstep(.14,.55,max(aa.x,aa.y)));
@@ -1277,8 +1277,8 @@ ${streetMasonry}
     vec3 ceramic=mix(tileTone,vec3(.046,.080,.078),max(band,check*.58));
     float worn=1.-smoothstep(.24,2.7,abs(local.x+.24));
     float field=uRoomHeight.w*smoothstep(-.05,.15,min(uRoomBox.z-abs(local.x),uRoomBox.w-abs(local.y)));
-    diffuseColor.rgb=mix(diffuseColor.rgb,ceramic*(.79+.27*age+.24*patina-.53*joint+.09*worn),field);
-    artSemAO*=1.-.36*joint*field;
+    diffuseColor.rgb=mix(diffuseColor.rgb,ceramic*(.77+.27*age+.24*patina-.28*joint+.11*worn),field);
+    artSemAO*=1.-.16*joint*field;
     artRough=mix(artRough,.48+.16*age+.20*joint-.18*worn,field);
    }
    if(hasNormalDetail)diffuseColor.rgb*=.93+artDetail.a*.10;

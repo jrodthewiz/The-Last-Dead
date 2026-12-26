@@ -16,7 +16,7 @@ export function cityInteriorPlan(b){
   pieces.push({shape:'box',role,x:b.x+x,y:floor+y,z:b.z+z,w,h,d,color,rotation:0});
   if(solid)solids.push({id:b.id+'-'+role,x:b.x+x,z:b.z+z,w,d,y:floor+y-h/2,h});
  };
- const cylinder=(role,x,y,z,r,h,color,solid=false)=>{pieces.push({shape:'cylinder',role,x:b.x+x,y:floor+y,z:b.z+z,w:r,h,d:r,color,rotation:0});if(solid)solids.push({id:b.id+'-'+role,x:b.x+x,z:b.z+z,w:r*2,d:r*2,y:floor+y-h/2,h});};
+ const cylinder=(role,x,y,z,r,h,color,solid=false)=>{pieces.push({shape:'cylinder',role,x:b.x+x,y:floor+y,z:b.z+z,w:r,h,d:r,color,rotation:0,finish:role==='lamp-lens'?16:undefined});if(solid)solids.push({id:b.id+'-'+role,x:b.x+x,z:b.z+z,w:r*2,d:r*2,y:floor+y-h/2,h});};
  const cone=(role,x,y,z,w,h,d,color,rotation=0)=>pieces.push({shape:'cone',role,x:b.x+x,y:floor+y,z:b.z+z,w,h,d,color,rotation});
  const disc=(role,x,y,z,r,depth,color,rotation=0)=>pieces.push({shape:'dial',role,x:b.x+x,y:floor+y,z:b.z+z,w:r,h:r,d:depth,color,rotation});
  const label=(text,subline,x,y,z,w,h,rotation=0)=>pieces.push({shape:'label',x:b.x+x,y:floor+y,z:b.z+z,w,h,text,subline,colour:identity.colour,rotation});
@@ -75,7 +75,7 @@ export function cityInteriorPlan(b){
   label(identity.name,identity.room,brandX,3.76,back+.316,6,.86);
  }
  if(business){
-  businessLayout({box,cylinder,disc,label,desk,chair,shelves,plant,palette},b,identity,{back,front,lx,rx});
+  businessLayout({box,cylinder,cone,disc,label,desk,chair,shelves,plant,palette},b,identity,{back,front,lx,rx});
   if(kind==='tower-lobby'){
   const liftZ=back+.28;
   box('lift-bank-stone',0,1.45,liftZ,5.4,2.9,.16,palette.edge,true);
