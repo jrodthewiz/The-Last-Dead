@@ -931,10 +931,15 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
     if(vArtRole>4.01 && vArtRole<4.1){
      // Soft sky-facing lobes prevent two-sided blades from turning ink black.
      artWorldNormal=normalize(vec3(artWorldNormal.x*.56,.78+.21*abs(artWorldNormal.y),artWorldNormal.z*.56));
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.175,.072),.32);
-     float heads=smoothstep(.72,1.,vArtUv.y);
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.51,.22),heads*.32);
-     diffuseColor.rgb*=mix(vec3(.22,.31,.29),vec3(.94,1.,.96),smoothstep(.34,.85,vArtAO));
+     // Give the blades a shaded fold and paler upper ribs. The arc of
+     // each stem stays visible when backlit against the pale marine sky.
+     float stem=smoothstep(.025,.61,vArtUv.y);
+     float fold=1.-smoothstep(.02,.29,abs(vArtUv.x-.5));
+     float heads=smoothstep(.68,.94,vArtUv.y);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.096,.131,.056),.36);
+     diffuseColor.rgb*=mix(vec3(.21,.30,.27),vec3(.95,1.,.86),stem);
+     diffuseColor.rgb*=.84+.26*fold+.12*(vArtInstHash-.5);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.34,.14),heads*.45);
     }
     diffuseColor.rgb *= mix(vec3(.62,.69,.75),vec3(1.20,1.12,.90),smoothstep(.22,.82,fleck));
     float leafDown=1.-clamp(artWorldNormal.y,0.,1.);

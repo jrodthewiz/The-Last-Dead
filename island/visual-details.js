@@ -36,23 +36,33 @@ function tuftGeometry(){
 // Each patch is one instance. Long seed stems rise through a bed of
 // shorter, wind-combed blades. Keep both faces visible from either lane.
 export function meadowPatch(){
- const points=[],rng=random(9347);
- const face=(a,b,c)=>points.push(...a,...b,...c,...c,...b,...a);
+ const points=[],uv=[],rng=random(9347);
+ function face(a,b,c){
+  for(const [x,y,z,u,v] of [a,b,c,c,b,a]){
+   points.push(x,y,z);
+   uv.push(u,v);
+  }
+ }
  for(let i=0;i<56;i++){
   const a=i*2.39996,r=.94*Math.sqrt(i/56),x=Math.cos(a)*r,z=Math.sin(a)*r*.68;
-  const h=(.28+rng()*.48)*(1-.57*r),w=.009+rng()*.012;
+  const h=(.28+rng()*.48)*(1-.57*r),w=.006+rng()*.011;
   const dx=w*Math.cos(i),dz=w*Math.sin(i);
   const bend=-.16+rng()*.62+.08*Math.sin(4*a);
-  const tip=[x+h*bend,h,z+h*(.17-rng()*.61)];
-  face([x-dx,-.075,z-dz],[x+dx,-.075,z+dz],tip);
-  if(i%6===0){
-   const [u,v,t]=tip;
-   face([u-.012,v-.07,t],[u+.016,v-.055,t+.012],[u+.027+bend*.12,v+.112,t-.04]);
-   if(i%18===0)face([u-.012,v-.055,t],[u+.04,v+.034,t+.019],[u-.086,v+.055,t+.03]);
-  }
+  const drift=.17-rng()*.61;
+  const left=[x-dx,-.075,z-dz,0,0],right=[x+dx,-.075,z+dz,1,0];
+  const tip=[x+h*bend,h,z+h*drift,.5,.65];
+  if(i%8!==0){face(left,right,tip);continue;}
+  // Each flowering stem grows through a shared knee. The seed head used
+  // to be a separate floating triangle once the grass bent in the wind.
+  const bx=x+h*bend*.31,bz=z+h*drift*.31;
+  const m=[bx-.58*dx,.71*h,bz-.58*dz,.21,.59];
+  const k=[bx+.58*dx,.71*h,bz+.58*dz,.79,.59];
+  tip[1]+=.079;tip[4]=1.;
+  face(left,right,m);face(m,right,k);face(m,k,tip);
  }
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  g.computeVertexNormals();
  return g;
 }
