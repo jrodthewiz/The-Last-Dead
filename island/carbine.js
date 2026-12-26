@@ -94,7 +94,25 @@ export function makeRifle(camera){
     return mesh(parent,g,mat);
   }
   loft(gun,[[.385,-.055,.087,.155],[.34,-.045,.086,.145],[.245,-.024,.075,.118],[.18,-.035,.051,.073],[.105,-.036,.045,.068],[.07,-.025,.058,.065]],'wood');
-  loft(gun,[[.395,-.055,.090,.159],[.382,-.055,.090,.159]],'end');
+  // A tapered, ribbed rubber pad comes into full view on the reload roll.
+  // Keep the ribs and recessed heads in the existing rigid material batches.
+  loft(gun,[[.398,-.055,.082,.150],[.395,-.055,.089,.158],[.383,-.055,.090,.159]],'steel');
+  loft(gun,[[.400,-.055,.077,.145],[.398,-.055,.082,.150]],'end');
+  loft(gun,[[.384,-.055,.0905,.1595],[.381,-.055,.090,.159]],'edge');
+  for(let i=-9;i<=9;i++){
+    const y=-.055+.0068*i;
+    const w=.066-Math.max(0,Math.abs(i)-6)*.0024;
+    const split=Math.abs(i)>=6&&Math.abs(i)<=8?.011:0;
+    for(const side of [-1,1]){
+      const rib=inlay(side*(w*.25+split*.5),y,.4004,w*.5-split,.0035,.0026,'steel');
+      rib.rotation.z=.059*side;
+    }
+  }
+  for(const y of [-.0074,-.1026]){
+    rod(gun,[0,y,.4],[0,y,.4018],.009,'steel',.0076);
+    rod(gun,[0,y,.4018],[0,y,.4025],.0057,'edge');
+    inlay(0,y,.4029,.0085,.0018,.001,'end').rotation.z=y*9;
+  }
   profile(gun,[[.12,-.012],[-.42,-.005],[-.45,.025],[-.43,.06],[-.20,.065],[-.13,.04],[.09,.037]],.072,'wood');
   profile(gun,[[.065,.03],[-.25,.03],[-.27,.065],[-.24,.075],[.025,.075],[.07,.06]],.060,'steel');
   rod(gun,[0,.075,.025],[0,.075,-.25],.027,'steel');
@@ -181,9 +199,21 @@ export function makeRifle(camera){
     rod(gun,[0,.069,z],[0,.069,z-.014],.0195,'steel');
     rod(gun,[0,.069,z],[0,.069,z+.003],.0195,'edge',.018);
   }
-  // Leather sling and rivets break up the hard mechanical silhouette.
-  const curve=new T.CatmullRomCurve3([new T.Vector3(-.047,-.02,.27),new T.Vector3(-.068,-.15,.03),new T.Vector3(-.049,-.09,-.25),new T.Vector3(-.045,-.005,-.38)]);
-  mesh(gun,new T.TubeGeometry(curve,12,.007,4,false),'end');
+  // Route the flat webbing down the far side. The old near-side cord
+  // passed through the moving support wrist as the magazine came out.
+  const sling=[[.041,-.063,.27],[.051,-.138,.151],[.058,-.185,-.035],
+    [.061,-.162,-.187],[.052,-.083,-.345],[.045,-.005,-.38]];
+  const curve=new T.CatmullRomCurve3(sling.map(p=>new T.Vector3(...p)));
+  const points=curve.getPoints(20);
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],centre=a.clone().lerp(b,.5);
+    const belt=inlay(centre.x,centre.y,centre.z,.021,.004,a.distanceTo(b)+.001,'end');
+    belt.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),a.clone().sub(b).normalize());
+  }
+  for(const [x,y,z] of [sling[0],sling.at(-1)]){
+    rod(gun,[x-.009,y,z],[x+.009,y,z],.007,'steel');
+    rod(gun,[x+.009,y,z],[x+.013,y,z],.005,'edge');
+  }
   const firingGlove=rescueGlove(gun,1,m.glove,m.seam);
   const foreGlove=rescueGlove(gun,-1,m.glove,m.seam);
   const trigger=firingGlove.hand;trigger.position.set(.028,-.06,.10);trigger.rotation.set(-.45,0,.27);
