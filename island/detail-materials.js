@@ -680,6 +680,28 @@ outgoingLight+=eFace*(vec3(.009,.012,.014)+diffuseColor.rgb*.31)*(.19+.81*eSkyWr
 float eWetEdge=pow(1.-saturate(dot(eWN,eVW)),3.);
 outgoingLight+=eIsZombie*eSkyWrap*(diffuseColor.rgb*.55+vec3(.055,.083,.107)*(.13+eWetEdge));
 ${mode==='zombie'?`
+ #ifdef USE_MAP
+ // The separate enamel and mouth materials have no skin atlas.
+ // The broad lividity, capillaries and pores share the animated skin's
+ // bind coordinates. Fade subpixel frequencies before they can sparkle.
+ vec3 eFootprint=fwidth(vEntRestP);
+ float skinMM=1000.*max(max(eFootprint.x,eFootprint.y),eFootprint.z);
+ float eNearFlesh=eFlesh*(1.-smoothstep(3.,13.,skinMM));
+ if(eNearFlesh>.001){
+  vec2 tissue=vec2(vEntRestP.x+.69*vEntRestP.z,vEntRestP.y-.39*vEntRestP.z);
+  float flush=entNoise(tissue*53.+eClothGrain*1.6);
+  float capillary=entNoise(tissue*147.+vec2(flush,eGrime)*1.46);
+  float pore=entNoise(tissue*478.+capillary*.7);
+  float fine=1.-smoothstep(.66,2.75,skinMM);
+  float shaded=1.-smoothstep(.22,.83,eSkyWrap);
+  float bruise=smoothstep(.44,.88,.68*flush+.32*eClothGrain+.12*shaded);
+  float veins=1.-smoothstep(.018,.12+.03*skinMM,abs(capillary-.50));
+  vec3 tint=mix(vec3(1.05,.985,.91),vec3(.68,.47,.58),bruise);
+  tint*=1.-(.18+.32*bruise)*veins*fine;
+  tint*=1.+(pore-.5)*.55*fine+(capillary-.5)*.25;
+  outgoingLight*=mix(vec3(1.),tint,eNearFlesh);
+ }
+ #endif
  // Thin areas carry a subdued warm return from behind the moving plane.
  // Retain the eye sockets and mouth by gating it with the scanned pigment.
  float eBack=smoothstep(-.25,.68,dot(eWN,vec3(.46,-.19,-.86)));
@@ -814,7 +836,7 @@ ${mode==='zombie'?`
   };
 
   const suffix = isPhysical ? '-stylized-entity-std-v6' : '-stylized-entity-lambert-v6';
-  material.customProgramCacheKey = () => previousKey() + suffix + (mode==='zombie'?'-skin-soft-key':mode==='vehicle'||mode==='wreck'?'-fleet':'');
+  material.customProgramCacheKey = () => previousKey() + suffix + (mode==='zombie'?'-skin-soft-key-pigment':mode==='vehicle'||mode==='wreck'?'-fleet':'');
   material.needsUpdate = true;
   return material;
 }
