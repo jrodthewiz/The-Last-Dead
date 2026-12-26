@@ -522,7 +522,13 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
   float pebbles=mix(artNoise(land*1.74+tuft*.45),.5,smoothstep(.16,.50,footprint));
   float hollows=artNoise(land*.79+vec2(heather,tuft)*.54);
   float level=.30*rPuddleN+.41*hollows+.19*pebbles+.10*grit+.068*rut;
-  float film=smoothstep(.47,.605,level+.092*erosion+.033*aggregate-.075*laneRock-.047*paving);
+  // The crown drains first. Let the twin worn tracks collect water while
+  // raised stones and wind-scoured islands break through the sky return.
+  float track=1.-smoothstep(.063,.156,abs(rd/max(.1,rw)-axle)+.021*(grit-.5));
+  float relief=.112*erosion+.061*(grit-.5)-.103*laneRock-.091*aggregate;
+  float bedLevel=level+relief+paving*(.09*track-.098);
+  float edgeSoft=.025+.047*smoothstep(.03,.42,footprint);
+  float film=smoothstep(.548-edgeSoft,.548+edgeSoft,bedLevel);
   float gloss=(.045+.955*film)*(.73+.27*pool)*(1.+.51*stone*chipMask)*(.37+.26*rut+.21*tuft)*smoothstep(.04,.96,rw-rd);
   vec3 skyReturn=mix(vec3(.135,.186,.245),vec3(.29,.225,.163),smoothstep(.42,.84,tuft));
   // A sloping road cannot share the harbor mirror plane. Trace a broad,
@@ -565,15 +571,17 @@ varying vec2 vRoadCell;varying float vLitter;varying float vSlope;varying vec3 v
   // Camera-dependent sky return follows the local road grade. Filter the
   // broken wet film more than a pool and keep the body shadow above it.
   if(uStormReady&&sheen>.02){
-   vec3 filmNormal=normalize(mix(artWorldNormal,vGroundNormal,.64+.27*pool));
+   float standing=smoothstep(.473,.649,bedLevel+.045*pool);
+   vec3 filmNormal=normalize(mix(artWorldNormal,vGroundNormal,.34+.58*standing));
    vec3 ray=reflect(normalize(vGroundWorld-cameraPosition),filmNormal);
    vec3 horizon=cloudRadiance(ray,uReflTime,5.6-2.7*pool-1.05*film);
    float opening=smoothstep(-.048,.123,ray.y);
    // The bluff shades the low angles. The parts that open to the sky
    // collect a stronger specular return in the hollows of each wheel rut.
    vec3 bank=mix(vec3(.026,.039,.042),horizon*(1.16+.24*film),opening);
-   float standing=smoothstep(.36,.76,level+.14*erosion-.11*aggregate+.16*pool);
-   waterFilm=clamp(waterFilm*(.53+.91*standing)+.17*standing*pool,0.,1.);
+   float pores=clamp(.12+1.6*max(0.,grainRelief)+.38*max(0.,aggregate),0.,.68);
+   waterFilm=clamp(waterFilm*(.24+.94*standing)+.17*standing*pool,0.,1.);
+   waterFilm*=1.-paving*pores*(1.-.8*standing);
    reflection=mix(reflection,bank,.82);
    skyReturn=mix(skyReturn,bank,.58);
   }
