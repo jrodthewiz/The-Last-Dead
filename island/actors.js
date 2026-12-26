@@ -6,7 +6,7 @@ import {stepEnemyImpulse} from './shove.js';
 import {ENEMY_ROLES,hearNoise,canSeePlayer,neighbourField,attackConnects} from './enemy-behavior.js';
 import * as T from '../vendor/three.module.js';
 import {clone} from '../vendor/utils/SkeletonUtils.js';
-import {bakeBrokenRush,bakeWatchIdle,bakeEnemyReactions} from './chase-pose.js';
+import {bakeBrokenRush,bakeWatchIdle,bakeEnemyReactions,bakeShuffle} from './chase-pose.js';
 import {loadGlb} from '../assets/load-glb.js';
 import {terrainHeight,groundHeight,effectFloorHeight,clamp} from './data.js';
 import {walkableLine,createPathQueue} from './navigation.js';
@@ -328,7 +328,7 @@ export async function loadActors(scene,data,onProgress){
     asset.scene.traverse(o=>{if(o.isSkinnedMesh&&o.boundingBox)o.boundingSphere=o.boundingBox.getBoundingSphere(new T.Sphere());});
     const refScale=(ti===2?1.85:1.95)/(bounds.max.y-bounds.min.y);
     const style=['witness','dockworker','runner'][ti];
-    const posed=bakeEnemyReactions(bakeWatchIdle(asset,style),style);
+    const posed=bakeShuffle(bakeEnemyReactions(bakeWatchIdle(asset,style),style),style);
     const footCal=calibrateFootOffsets(posed,bounds,refScale);
     const chase=ti===2?ENEMY_ROLES.runner.runClip:ENEMY_ROLES.shambler.runClip;
     return {asset:bakeBrokenRush(posed,chase,[1,.74,.85][ti],style),bounds,footCal};

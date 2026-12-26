@@ -82,6 +82,36 @@ export function createChasePose(actor){
       }
       return;
     }
+    if(p.shuffle){
+      // Contact samples on the source stride put the left toe forward at
+      // phase zero and the right at one half. The imported arm channels
+      // moved *with* the adjacent leg. Keep their twist but oppose that leg.
+      const drive=Math.cos(step-.31);
+      const delayed=Math.cos(step-(heavy?.93:fast?.44:.68));
+      const drop=Math.pow(.5+.5*Math.cos(step-.65),5);
+      const brace=Math.pow(.5+.5*Math.cos(step-3.78),4);
+      const tilt=heavy?-1:1;
+      const stoop=(heavy?16:fast?21:13)+(heavy?6:4)*drop-2.8*brace;
+      rotate(spine,right,stoop);
+      rotate(spine,up,(heavy?10:7)*drive);
+      rotate(spine,front,tilt*(heavy?6:4)+4.5*Math.sin(step-.44));
+      rotate(neck,right,-stoop*.62-2*delayed);
+      rotate(neck,front,-tilt*6-2.7*Math.sin(step-1.02));
+      rotate(head,up,-6*delayed+tilt*4.8*(brace-drop));
+      rotate(head,right,2+4.1*Math.cos(2*step-1.68));
+      // Let one arm hang low while the leading hand half reaches. The
+      // dockworker carries the loaded shoulder lower than the runner.
+      const span=heavy?.48:fast?.70:.60;
+      guide(left,leftElbow,.28,-.94,.20-drive*span,.86);
+      guide(rightArm,rightElbow,-.30,-.96,.08+drive*span,.86);
+      guide(leftElbow,leftHand,.08,fast?-.33:-.61,.64-delayed*.62,.78);
+      guide(rightElbow,rightHand,-.06,heavy?-.87:-.69,.35+delayed*.74,.82);
+      rotate(leftHand,right,13+18*Math.sin(step-1.28)+7*brace);
+      rotate(leftHand,front,tilt*(14*drop-8*brace));
+      rotate(rightHand,right,8-21*Math.sin(step-1.43));
+      rotate(rightHand,up,tilt*(11*brace-6*drop));
+      return;
+    }
     if(p.watch){
       // A glance leads the chest. Hands trail the shoulders on the exhale.
       const breath=Math.sin(step),turn=Math.pow(.5+.5*Math.cos(step-2.1),4);
@@ -186,6 +216,10 @@ export function bakeBrokenRush(asset,clipName,weight=1,style='witness'){
   return bakeUpperBody(asset,clipName,weight,pose);
 }
 
+export function bakeShuffle(asset,style){
+  return bakeUpperBody(asset,'AshWitness_Shuffle',1,{style,shuffle:true});
+}
+
 export function bakeWatchIdle(asset,style){
   const idle=T.AnimationClip.findByName(asset.animations,'AshWitness_Idle');
   if(!idle)return asset;
@@ -243,7 +277,7 @@ function bakeUpperBody(asset,clipName,weight,pose){
   const changed=new Set(tracks.map(t=>t.name));
   const clip=new T.AnimationClip(source.name,source.duration,
     [...source.tracks.filter(t=>!changed.has(t.name)),...tracks],source.blendMode);
-  clip.userData={...source.userData,...(pose.event?{reaction:pose.style}:pose.watch?{watch:pose.style}:{brokenRush:weight})};
+  clip.userData={...source.userData,...(pose.event?{reaction:pose.style}:pose.watch?{watch:pose.style}:pose.shuffle?{shuffle:pose.style}:{brokenRush:weight})};
   mixer.stopAllAction();
   mixer.uncacheRoot(probe);
   return {...asset,animations:asset.animations.map(c=>c===source?clip:c)};
