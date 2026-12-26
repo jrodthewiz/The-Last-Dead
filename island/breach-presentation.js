@@ -164,6 +164,28 @@ function detailCarrionSteel(model){
   if(sights){
     const enamel=new T.MeshStandardMaterial({color:0xffc459,emissive:0x633408,roughness:.56});
     addSteelDetail(sights,enamel,new T.BoxGeometry(.012,.014,.004),[0,.255,-.794],null,'carrion-post-inlay');
+    // Fit the bevel around the elliptical opening, leaving the post and
+    // original line of aim untouched. Ribs break up the broad rear plate.
+    const collar=new T.TorusGeometry(.031,.0026,6,36);
+    collar.scale(1,1.07,1);
+    addSteelDetail(sights,materials.steel,collar,[0,.286,.268],null,'carrion-aperture-collar');
+    for(const side of [-1,1]){
+      for(let j=0;j<8;j++){
+        const w=.017-Math.max(0,j-5)*.003;
+        addSteelDetail(sights,materials.panel,new T.BoxGeometry(w,.003,.0026),
+          [side*(.038+w*.5),.256+j*.007,.2686],null,'carrion-rib-'+side+'-'+j);
+      }
+      const x=.048*side;
+      addSteelDetail(sights,materials.steel,new T.CylinderGeometry(.009,.010,.005,16),
+        [x,.244,.270],[Math.PI/2,0,0],'carrion-adjuster-'+side);
+      addSteelDetail(sights,materials.panel,new T.BoxGeometry(.014,.0026,.002),
+        [x,.244,.273],[0,0,side*.64],'carrion-index-'+side);
+    }
+    for(let j=-4;j<=4;j++){
+      const height=j===0?.010:j%2===0?.007:.004;
+      addSteelDetail(sights,j===0?enamel:materials.steel,new T.BoxGeometry(.0025,height,.0018),
+        [j*.010,.233-height*.5,.2819],null,'carrion-scale-'+j);
+    }
   }
   if(receiver){
     for(const side of [-1,1]){
