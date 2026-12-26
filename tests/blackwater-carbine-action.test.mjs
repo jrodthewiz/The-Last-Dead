@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Group,Vector3} from '../vendor/three.module.js';
+import {createCarbineAction,createSleevePose} from '../island/carbine-action.js';
+
+const rig=()=>{
+  const parts={support:new Group(),trigger:new Group(),magazine:new Group(),bolt:new Group()};
+  const pose=createCarbineAction(parts);
+  pose(-1);
+  const arms=[parts.support,parts.trigger].map((hand,i)=>{
+    const arm={g:new Group(),sleeve:new Group(),cuff:new Group(),wrist:new Group()};
+    const set=createSleevePose(arm,hand,i?1:-1);
+    return {hand,arm,set,length:arm.sleeve.scale.y+.025};
+  });
+  return {parts,pose,arms};
+};
+test('carbine hand contacts follow the tilted magazine and moving charging knob',()=>{
+  const {parts:{support,trigger,magazine,bolt},pose}=rig();
+  for(let i=0;i<=1000;i++){
+    const p=i/1000;
+    pose(p);
+    if(p>=.17&&p<=.678){
+      const anchor=new Vector3(-.041,-.092,-.072).applyQuaternion(magazine.quaternion).add(magazine.position);
+      assert.ok(anchor.distanceTo(support.position)<1e-8,'magazine '+i);
+    }
+    if(p>=.797&&p<=.891){
+      const knob=new Vector3(.115,.052,-.04).add(bolt.position);
+      assert.ok(knob.distanceTo(trigger.position)<1e-8,'bolt '+i);
+    }
+    assert.ok(support.position.x<0&&trigger.position.x>0,'hands cross action '+i);
+  }
+});
+test('carbine sleeve length and wrist seating survive rewind, repeat and interruption',()=>{
+  const {arms,pose}=rig();
+  for(const hz of [30,60,144]){
+    const phases=Array.from({length:2*hz+1},(_,i)=>i/(2*hz));
+    for(const p of [...phases,...phases.reverse(),.4,.4,.827,-1]){
+      pose(p);
+      for(const {arm,hand,set,length} of arms){
+        set(.03*Math.sin(Math.PI*p)**2);
+        const wrist=new Vector3(0,-.014,.058).applyMatrix4(hand.matrix);
+        const top=new Vector3(0,length/2,0).applyQuaternion(arm.g.quaternion).add(arm.g.position);
+        assert.ok(Math.abs(arm.sleeve.scale.y+.025-length)<1e-9);
+        assert.ok(wrist.distanceTo(top)<1e-6,'wrist seat '+p);
+      }
+    }
+    assert.ok(arms[0].hand.position.distanceTo(new Vector3(-.037,-.012,-.29))<1e-8);
+    assert.ok(arms[1].hand.position.distanceTo(new Vector3(.028,-.06,.10))<1e-8);
+  }
+});

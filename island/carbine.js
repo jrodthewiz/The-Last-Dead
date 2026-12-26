@@ -4,6 +4,7 @@ import {walnutStock,carveStock} from './walnut-stock.js';
 import {rolledBox} from './prop-finish.js';
 import {gaitLift,shoulderSwing} from './first-person-motion.js';
 import {weaponResponse,weaponDraw,reloadWeight} from './weapon-response.js';
+import {createCarbineAction,createSleevePose} from './carbine-action.js';
 import {createLookSway} from './look-sway.js';
 import {consoleMaterial} from './retro-materials.js';
 import {paintWeaponHero,paintViewmodelWeathering,bakeWeaponVertexMeta} from './detail-materials.js';
@@ -232,9 +233,9 @@ export function makeRifle(camera){
     return g;
   }
   const trigger=hand(gun,1);trigger.position.set(.028,-.06,.10);trigger.rotation.set(-.45,0,.27);
-  rod(gun,[.05,-.05,.095],[.059,-.034,.060],.009,'glove',.008);
-  rod(gun,[.059,-.034,.060],[.025,-.043,.030],.008,'glove',.007);
-  rod(gun,[.025,-.043,.030],[.007,-.048,.024],.007,'glove',.006);
+  trigger.attach(rod(gun,[.05,-.05,.095],[.059,-.034,.060],.009,'glove',.008));
+  trigger.attach(rod(gun,[.059,-.034,.060],[.025,-.043,.030],.008,'glove',.007));
+  trigger.attach(rod(gun,[.025,-.043,.030],[.007,-.048,.024],.007,'glove',.006));
   const support=hand(gun,-1);support.position.set(-.037,-.012,-.29);support.rotation.z=-1.1;
   // Sleeves connect wrists to elbows, rather than floating rectangular cuffs.
   function arm(){const g=new T.Group();gun.add(g);const rings=[[-.89,.074],[-.73,.079],[-.62,.068],[-.56,.071],[-.5,.059],[-.39,.066],[-.23,.063],[-.16,.059],[-.12,.056],[-.095,.062],[-.061,.055],[-.032,.057],[.016,.054],[.046,.059],[.077,.054],[.12,.052],[.17,.052],[.198,.051],[.223,.054],[.255,.047],[.29,.049],[.334,.044],[.358,.047],[.39,.041],[.44,.044],[.5,.037]].map(([y,r])=>new T.Vector2(r,y));const sleeve=mesh(g,new T.LatheGeometry(rings,28),'cloth');sleeve.scale.z=.90;
@@ -320,12 +321,11 @@ export function makeRifle(camera){
     const mark=box(gun,-.036,.049,-.12+i*.014,.003,.018,.005,'trim');
     mark.rotation.x=-.25;
   }
-  const armStart=new T.Vector3(),armEnd=new T.Vector3(),armDelta=new T.Vector3(),wristStart=new T.Vector3(),palmSeat=new T.Vector3(),armUp=new T.Vector3(0,1,0);
-  function setArm(arm,elbow,hand){hand.updateMatrix();palmSeat.set(0,-.012,.030).applyMatrix4(hand.matrix);armEnd.set(0,-.014,.058).applyMatrix4(hand.matrix);armStart.fromArray(elbow);armDelta.copy(armEnd).sub(armStart);const length=armDelta.length();arm.g.position.copy(armStart).add(armEnd).multiplyScalar(.5);arm.g.quaternion.setFromUnitVectors(armUp,armDelta.normalize());arm.sleeve.scale.y=length-.025;arm.cuff.position.y=length/2-.017;wristStart.copy(armEnd).addScaledVector(armDelta,-.018);arm.wrist.position.copy(wristStart).add(palmSeat).multiplyScalar(.5);armDelta.copy(palmSeat).sub(wristStart);arm.wrist.quaternion.setFromUnitVectors(armUp,armDelta.clone().normalize());arm.wrist.scale.set(1,Math.max(.65,armDelta.length()/.066),.9);}
-  setArm(right,[.25,-.32,.36],trigger);
+  const leftPose=createSleevePose(left,support,-1);
+  const rightPose=createSleevePose(right,trigger,1);
+  const action=createCarbineAction({support,trigger,magazine,bolt});
   const flash=new T.Object3D();flash.position.set(0,.069,-.786);gun.add(flash);
   const muzzleFlare=createMuzzleFlare(flash,.096);
-  const smooth=(a,b,t)=>T.MathUtils.smoothstep(t,a,b);
   let wasVisible=false,equipAge=1,shotAge=9,lastShot=0;const firePose={},drawPose={};const sway=createLookSway({response:9,xGain:-.3/60,yGain:-.3/60,maxRate:4.8});
   const ejectionSocket=new T.Object3D();ejectionSocket.position.set(.055,.065,-.01);gun.add(ejectionSocket);
   const api={root,gun,flash,magazine,support,trigger,bolt,ejectionSocket,get shotAge(){return shotAge;},poseOverride:null,
@@ -343,22 +343,9 @@ export function makeRifle(camera){
       root.position.set(T.MathUtils.lerp(.20,0,aim),T.MathUtils.lerp(-.25,-.127,aim)+bob+tilt*.14,-.62+(shotSequence===null?kick*.065:firePose.z)-tilt*.045);
       root.rotation.set(kick*.062-tilt*.12,tilt*.12,-tilt*.30+firePose.roll);
       root.position.x+=swayX*(1-aim*.8)+drawPose.x;root.position.y+=swayY*(1-aim*.8)+drawPose.y;root.position.z+=drawPose.z;root.rotation.x+=drawPose.pitch;root.rotation.z+=swayX*.6+drawPose.roll+roll*.009;root.position.x+=roll*.006;
-      // Release, withdraw, insert, charge. The hand and magazine share the
-      // withdraw/insert displacement; return to the fore-end is a separate arc.
-      const reach=reloading?smooth(0,.18,p):0;
-      const drop=reloading?(smooth(.20,.39,p)-smooth(.48,.69,p))*.22:0;
-      magazine.position.set(0,-drop,0);magazine.rotation.x=drop*.45;
-      support.position.set(T.MathUtils.lerp(-.037,-.036,reach),T.MathUtils.lerp(-.012,-.09,reach)-drop,T.MathUtils.lerp(-.29,-.065,reach));
-      support.rotation.z=T.MathUtils.lerp(-1.1,-.6,reach);
-      const charge=reloading?(smooth(.79,.82,p)-smooth(.84,.87,p))*.055:0;
-      if(reloading&&p>=.70){
-        const contact=new T.Vector3(.112,.053,-.04+charge);
-        if(p<.78){const t=smooth(.70,.78,p);support.position.lerp(contact,t);support.position.y+=Math.sin(t*Math.PI)*.13;support.rotation.z=T.MathUtils.lerp(-.6,.35,t);}
-        else if(p<=.88){support.position.copy(contact);support.rotation.z=.35;}
-        else{const t=smooth(.88,1,p);support.position.copy(contact).lerp(new T.Vector3(-.037,-.012,-.29),t);support.position.y+=Math.sin(t*Math.PI)*.13;support.rotation.z=T.MathUtils.lerp(.35,-1.1,t);}
-      }
-      setArm(left,[-.27,-.27,.21],support);
-      bolt.position.z=reloading?charge:(shotSequence===null?recoil:firePose.pulse)*.04;
+      action(p,(shotSequence===null?recoil:firePose.pulse)*.04);
+      leftPose(tilt*.039);
+      rightPose(tilt*.012);
       const flareAge=shotSequence===null?(recoil>.78?0:1):shotAge;
       flash.visible=flareAge<.23;muzzleFlare.update(flareAge,shotSequence??0);
     }

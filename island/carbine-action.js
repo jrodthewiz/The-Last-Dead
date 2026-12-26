@@ -1,0 +1,70 @@
+import {MathUtils,Vector3} from '../vendor/three.module.js';
+
+const ease=(t,a,b)=>MathUtils.smoothstep(t,a,b);
+const up=new Vector3(0,1,0);
+const magazineGrip=new Vector3(-.041,-.092,-.072);
+const home=new Vector3(-.037,-.012,-.29);
+const firingHand=new Vector3(.028,-.06,.10);
+const boltGrip=new Vector3(.115,.052,-.040);
+
+// The magazine, wrists and handle sample the same clock. Replaying any
+// phase, including a cancellation, needs no time step or previous pose.
+export function createCarbineAction({support,trigger,magazine,bolt}){
+  const seat=new Vector3(),knob=new Vector3();
+  return function pose(p,shotTravel=0){
+    const take=ease(p,.018,.17),release=ease(p,.678,.858);
+    const carrying=take-release;
+    const lower=ease(p,.193,.385)-ease(p,.458,.651);
+    const pocket=ease(p,.262,.407)-ease(p,.434,.586);
+    const tap=ease(p,.63,.65)-ease(p,.65,.678);
+    const out=ease(p,.715,.797),back=ease(p,.891,.993);
+    const charging=out-back;
+    const pull=ease(p,.804,.848)-ease(p,.859,.892);
+    magazine.position.set(-.088*pocket,-.178*lower-.188*pocket+.004*tap,.099*pocket);
+    magazine.rotation.set(.065*lower+.25*pocket,-.39*pocket,-.22*pocket);
+    seat.copy(magazineGrip).applyQuaternion(magazine.quaternion).add(magazine.position);
+    support.position.copy(home).lerp(seat,carrying);
+    // Approach the housing from outside. A lower return arc clears the sling.
+    const reachArc=4*take*(1-take),returnArc=4*release*(1-release);
+    support.position.x-=.051*reachArc+.079*returnArc;
+    support.position.y-=.038*reachArc+.059*returnArc;
+    support.rotation.set(magazine.rotation.x+.13*returnArc,
+      magazine.rotation.y-.29*reachArc-.19*returnArc,-1.10+.65*carrying+magazine.rotation.z);
+
+    bolt.position.z=p<0?shotTravel:.065*pull;
+    knob.copy(boltGrip);knob.z+=bolt.position.z;
+    trigger.position.copy(firingHand).lerp(knob,charging);
+    trigger.position.x+=.055*(4*out*(1-out)+4*back*(1-back));
+    trigger.rotation.set(-.45+.28*charging,-.39*charging,.27-.71*charging);
+  };
+}
+
+// The elbow follows an arc around the wrist. Solve in gun space before
+// presentation offsets so recoil, wall clearance and ADS move both contacts.
+export function createSleevePose(arm,hand,side){
+  const pole=side<0?new Vector3(-.27,-.27,.21):new Vector3(.25,-.32,.36);
+  const wrist=new Vector3(),palm=new Vector3(),axis=new Vector3(),join=new Vector3();
+  const bind=new Vector3();
+  hand.updateMatrix();
+  bind.set(0,-.014,.058).applyMatrix4(hand.matrix);
+  const length=bind.distanceTo(pole);
+  arm.sleeve.scale.y=length-.025;
+  arm.cuff.position.y=length*.5-.017;
+  return function pose(follow=0){
+    hand.updateMatrix();
+    palm.set(0,-.012,.030).applyMatrix4(hand.matrix);
+    wrist.set(0,-.014,.058).applyMatrix4(hand.matrix);
+    axis.copy(wrist).sub(pole);
+    axis.y-=(wrist.y-bind.y)*.58;
+    axis.x-=(wrist.x-bind.x)*.48+side*follow;
+    axis.z-=(wrist.z-bind.z)*.62;
+    axis.normalize();
+    arm.g.position.copy(wrist).addScaledVector(axis,-length*.5);
+    arm.g.quaternion.setFromUnitVectors(up,axis);
+    join.copy(wrist).addScaledVector(axis,-.018);
+    arm.wrist.position.copy(join).lerp(palm,.5);
+    axis.copy(palm).sub(join);
+    arm.wrist.scale.set(1,Math.max(.65,axis.length()/.066),.9);
+    arm.wrist.quaternion.setFromUnitVectors(up,axis.normalize());
+  };
+}
