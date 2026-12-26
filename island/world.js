@@ -1141,10 +1141,11 @@ function createWater(scene){
   material.onBeforeCompile=shader=>{
     shader.uniforms.uTime=uniforms.time;shader.uniforms.uCoast={value:depths};
     shader.uniforms.tRefl=planarReflUniforms.tRefl;shader.uniforms.tReflBlur=planarReflUniforms.tReflBlur;shader.uniforms.uReflMatrix=planarReflUniforms.uReflMatrix;shader.uniforms.uReflEnabled=planarReflUniforms.uReflEnabled;
+    shader.uniforms.uReflPlane=planarReflUniforms.uReflPlane;
     shader.vertexShader='uniform float uTime;uniform mat4 uReflMatrix;varying vec3 vWater;varying vec4 vWaterRefl;\n'+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal=normalize(vec3(-cos(position.x*.022+uTime*.55)*.0040,-cos(position.y*.034-uTime*.4)*.0041,1.));');
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.z+=sin(position.x*.022+uTime*.55)*.18+sin(position.y*.034-uTime*.4)*.12;vec4 wWp=modelMatrix*vec4(transformed,1.);vWater=wWp.xyz;vWaterRefl=uReflMatrix*wWp;');
-    shader.fragmentShader='uniform float uTime,uReflEnabled;uniform sampler2D uCoast,tRefl,tReflBlur;varying vec3 vWater;varying vec4 vWaterRefl;\n'+skyNoise+shader.fragmentShader;
+    shader.fragmentShader='uniform float uTime,uReflEnabled,uReflPlane;uniform sampler2D uCoast,tRefl,tReflBlur;varying vec3 vWater;varying vec4 vWaterRefl;\n'+skyNoise+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
      vec2 coastUv=(vWater.xz-vec2(-1400.,-1000.))/vec2(2950.,2000.);
      float ground=texture2D(uCoast,coastUv).r*32.-8.;float depth=max(0.,vWater.y-ground);
@@ -1196,7 +1197,7 @@ function createWater(scene){
       float fres=0.16+0.78*pow(1.-clamp(dot(toEye,wNorm),0.,1.),3.8);
       vec3 stormSky=mix(vec3(.028,.034,.038),vec3(.095,.066,.046),smoothstep(-.05,.45,rDir.y));
       vec3 wRefl=stormSky;
-      if(cameraPosition.x<=340.&&uReflEnabled>.5){
+      if(uReflPlane<1.&&uReflEnabled>.5&&vWaterRefl.w>0.){
        vec2 ruv=vWaterRefl.xy/max(vWaterRefl.w,1e-4);
        vec2 jit=wNorm.xz*0.048;
        vec3 rSharp=texture2D(tRefl,clamp(ruv+jit,0.002,0.998)).rgb;
@@ -1296,7 +1297,7 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   }
   const stats=kit.finish();stats.botany=botany;stats.routes=routes;const contactShadows=addContactShadows(scene,data,kit.quayContacts);const movingRoots=new Set([sky.sky,rain.mesh,sun,sun.target,settlement.boat]);for(const root of scene.children)if(!root.isCamera&&!movingRoots.has(root))freezeLocalTransforms(root);const coastalMotion=createCoastalMotion(scene),life=createSettlementLife(scene,data);
   const birds=new T.Group();const birdMat=new T.MeshBasicMaterial({color:0x3e5754});for(let i=0;i<12;i++){const geo=surface([-1,0,0,0,.25,0,0,0,.3,0,.25,0,1,0,0,0,0,.3]);const bird=new T.Mesh(geo,birdMat);bird.userData.phase=i*.52;birds.add(bird);}scene.add(birds);
-  const reflHide=[{obj:water.water},{obj:rain.mesh},{obj:lampCones},{obj:lampPools},{obj:birds},{obj:wetCityGroup,cityOnly:true},{obj:terrainMesh,cityOnly:true},{obj:accessMesh,cityOnly:true},...contactShadows.map(obj=>({obj})),...stats.detailRoots.map(obj=>({obj}))].filter(e=>e.obj);
+  const reflHide=[{obj:water.water},{obj:rain.mesh},{obj:lampCones},{obj:lampPools},{obj:birds},{obj:wetCityGroup},{obj:terrainMesh,cityOnly:true},{obj:accessMesh,cityOnly:true},...contactShadows.map(obj=>({obj})),...stats.detailRoots.map(obj=>({obj}))].filter(e=>e.obj);
   const updateRoomLight=createRoomLight(data.buildings);
   const worldObj={stats,sun,hemi,lighting,fill,water:water.uniforms,sky,reflHide,shadowUpdated:false,coastalMotion,life,settlement,update(time,player,day=.68,relays=[],fov=60,view=null){ferry.update(time,player);updateRoomLight(player);updateLampUniforms(null,player);const roomScale=Math.max(1,Math.min(2.4,Math.tan(Math.PI/6)/Math.tan(fov*Math.PI/360)));stats.update(player,roomScale,view);kit.material.userData.wind.value=time;life.update(time,player);settlement.update(time,player);water.uniforms.time.value=time;sky.uniforms.time.value=time;sky.sky.position.copy(player);rain.update(time);coastalMotion.update(time,relays);const light=.55+.45*Math.max(0,Math.sin(day*Math.PI));sun.intensity=1.51*light*lighting.key;hemi.intensity=(.78+.20*light)*lighting.fill;const sx=Math.round(player.x),sz=Math.round(player.z),sy=groundHeight(sx,sz);sunPoint.set(sx,sy,sz).applyMatrix4(sunInv);sunPoint.x=Math.round(sunPoint.x/sunTexel)*sunTexel;sunPoint.y=Math.round(sunPoint.y/sunTexel)*sunTexel;sunPoint.z=Math.round(sunPoint.z/sunTexel)*sunTexel;sunPoint.applyMatrix4(sunRot);sun.target.position.copy(sunPoint);sun.position.copy(sunPoint).addScaledVector(sunDir,220);sun.target.updateMatrixWorld();// Keep the 1536px shadow pass at 17Hz; lighting and colour still draw every frame.
     // Teleports invalidate immediately; the cached map stays world anchored

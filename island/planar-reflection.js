@@ -1,4 +1,12 @@
 import * as T from '../vendor/three.module.js';
+import {CITY_GROUND} from './data.js';
+
+// The viaduct approaches the raised streets from the west. Past the quay
+// the same mirror target belongs to the water, even at pier deck height.
+export function reflectionPlane({x,z}){
+  const {x:cx,z:cz,w,d,roadY}=CITY_GROUND;
+  return x>340&&x<=cx+w*.5&&Math.abs(z-cz)<=d*.5?roadY:.2;
+}
 
 // Shared planar reflection uniforms bound to wet Saint Orin streets, sidewalks
 // and the coastal water material (Vesper Street / Mothlight architecture).
@@ -10,7 +18,8 @@ export const planarReflUniforms = {
   tReflBlur: { value: fallbackTex },
   uReflMatrix: { value: new T.Matrix4() },
   uReflTime: { value: 0 },
-  uReflEnabled: { value: 1 },
+  uReflEnabled: { value: 0 },
+  uReflPlane: { value: .2 },
   tInfected: { value: fallbackTex },
   uInfectedMatrix: { value: new T.Matrix4() },
   uInfectedVisible: { value: 0 },
@@ -188,7 +197,7 @@ export function createPlanarReflection(renderer, scene) {
     update(camera, time, hide = [], force = false, allowAuto = true, pressure = 0, enemies = []) {
       planarReflUniforms.uReflTime.value = time;
       if (!rt || !camera || !camera.isPerspectiveCamera) return;
-      const planeY = camera.position.x > 340 ? 14.05 : 0.2;
+      const planeY = reflectionPlane(camera.position);
       if (camera.position.y < planeY + 0.05) {
         planarReflUniforms.uReflEnabled.value = 0;
         submerged = true;
@@ -282,6 +291,7 @@ export function createPlanarReflection(renderer, scene) {
       planarReflUniforms.uReflMatrix.value.copy(nextMatrix);
       planarReflUniforms.tRefl.value = rt.texture;
       planarReflUniforms.tReflBlur.value = blurB.texture;
+      planarReflUniforms.uReflPlane.value = planeY;
       planarReflUniforms.uReflEnabled.value = 1;
       dirty = false;
       refreshFailed = false;

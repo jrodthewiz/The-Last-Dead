@@ -1317,6 +1317,7 @@ export function createWetCityMaterial(kind='road'){
   shader.uniforms.uReflMatrix=planarReflUniforms.uReflMatrix;
   shader.uniforms.uReflTime=planarReflUniforms.uReflTime;
   shader.uniforms.uReflEnabled=planarReflUniforms.uReflEnabled;
+  shader.uniforms.uReflPlane=planarReflUniforms.uReflPlane;
 
   shader.vertexShader='varying vec3 vPad;uniform mat4 uReflMatrix;\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\nvarying vec4 vReflUv;\n'+shader.vertexShader;
   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -1338,7 +1339,7 @@ export function createWetCityMaterial(kind='road'){
 uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
 uniform vec4 uContactCasters[8];uniform int uContactCount;
 uniform vec4 uFootPos[8];uniform vec4 uFootDir[8];uniform int uFootCount;
-uniform float uReflTime,uReflEnabled,uWetSurfaceResponse,uInfectedVisible;
+uniform float uReflTime,uReflEnabled,uReflPlane,uWetSurfaceResponse,uInfectedVisible;
 uniform sampler2D tInfected;
 uniform mat4 uInfectedMatrix;
 varying vec3 vPad;
@@ -1544,7 +1545,7 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    vec2 cGround=evalFootGrounding(vWPos,cShadowDir,wPuddle);
    float cContactAO=cGround.x;
    float cReflAO=cGround.y;
-   if(wUp>.5&&uReflEnabled>.5&&uArtDebug<.5){
+   if(wUp>.5&&uReflPlane>1.&&uReflEnabled>.5&&uArtDebug<.5){
     vec2 ruv=vReflUv.xy/max(vReflUv.w,1e-4);
     vec2 gJit=(wN.xz)*(0.044*wPuddle+0.008);
     vec2 uvSharp=clamp(ruv+gJit,0.002,0.998);
