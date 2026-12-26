@@ -21,6 +21,7 @@ const set=(name)=>({diff:{value:load(name+'-diff.jpg',true,white)},nor:{value:lo
 // The bundled Blackwater CC0 timber scan spans two metres, with nine
 // planks running along the image's vertical axis.
 export const plankScan={value:load('weathered_planks_diff.jpg',true,white,'assets/textures/blackwater/')};
+export const pineScan={value:load('red-pine-scales.webp',true,white)};
 export const pbrTextures={
  plaster:set('plaster_grey_04'),
  brick:set('red_brick_03'),

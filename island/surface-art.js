@@ -3,7 +3,7 @@ import * as T from '../vendor/three.module.js';
 import {SPRAY_RANGE,pineProfile} from './coastal-canopy.js';
 import {DETAIL_PARS,attachDetailUniforms,artDetailDebug,toonLambertChunk} from './detail-materials.js';
 import {storm,stormLight} from './storm-sky.js';
-import {attachPbrUniforms,pbrTextures,plankScan,duffScan,pathScan} from './pbr-textures.js';
+import {attachPbrUniforms,pbrTextures,plankScan,pineScan,duffScan,pathScan} from './pbr-textures.js';
 import {planarReflUniforms} from './planar-reflection.js';
 import {CITY_GROUND} from './data.js';
 import {wetSurfaceResponse} from './lighting-tuning.js';
@@ -665,6 +665,7 @@ export function paintArchitecture(material,floorLight){
   attachDetailUniforms(shader);
   attachPbrUniforms(shader);
   shader.uniforms.uPlankScan=plankScan;
+  shader.uniforms.uPineScan=pineScan;
   shader.uniforms.uCottageFloor={value:floorLight};
   shader.uniforms.uLampPosRad=lampUniforms.posRad;
   shader.uniforms.uLampColorInt=lampUniforms.colorInt;
@@ -750,7 +751,7 @@ export function paintArchitecture(material,floorLight){
     }
    }`);
   shader.fragmentShader=`varying vec2 vBoardUv;
-uniform sampler2D uCottageFloor,uPlankScan,uPlasterD,uPlasterN,uPlasterA,uBrickD,uBrickN,uBrickA;
+uniform sampler2D uCottageFloor,uPlankScan,uPineScan,uPlasterD,uPlasterN,uPlasterA,uBrickD,uBrickN,uBrickA;
 uniform vec4 uLampPosRad[12];uniform vec3 uLampColorInt[12];uniform int uLampCount;
 uniform vec4 uContactCasters[8];uniform int uContactCount;
 uniform vec4 uFootPos[8];uniform vec4 uFootDir[8];uniform int uFootCount;
@@ -977,7 +978,20 @@ vec3 artWindowRoom(vec2 wf,vec3 vDir,vec3 nW,float seed,float isLit,float shopFl
      float closeBark=1.-smoothstep(6.,36.,distance(cameraPosition,vArtWorld));
      diffuseColor.rgb*=mix(.85,mix(.61,1.09,ridges),closeBark)*(.81+.29*moss);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.082,.099,.035),smoothstep(.57,.88,moss)*(1.-smoothstep(.1,.46,vArtUv.y)));
-     artRough=.86;artMetal=0.;
+     // The trunk wraps continuously around the cylinder. Use height in
+     // metres so narrowing rings and tall trees never stretch the bark.
+     vec2 stem=vec2(vArtUv.x*2.+vArtInstHash,vArtWorld.y*.72+vArtInstHash*7.);
+     vec3 plates=texture2D(uPineScan,stem).rgb;
+     float scaleLight=dot(plates,vec3(.21,.72,.07));
+     float visibleBark=(1.-smoothstep(21.,76.,distance(cameraPosition,vArtWorld)))
+                       *smoothstep(.001,.014,scaleLight);
+     float split=smoothstep(.023,.119,scaleLight);
+     float foot=1.-smoothstep(.042,.32,vArtUv.y+.16*(moss-.5));
+     vec3 barkTint=plates*vec3(.81,.94,.98)*(.46+.53*split+.22*ridges);
+     float lichen=smoothstep(.49,.80,moss+.24*(1.-split))*foot;
+     barkTint=mix(barkTint,vec3(.052,.081,.027)*(.53+.89*grain),lichen);
+     diffuseColor.rgb=mix(diffuseColor.rgb,barkTint*(1.-.26*foot),visibleBark*.92);
+     artRough=mix(.86,.63+.23*split-.13*foot,visibleBark);artMetal=0.;
     }else if(abs(vArtRole-2.7)<.03){
      vec2 loc=vArtWorld.xz-uRoomBox.xy;
      vec3 sn=abs(nWorld);
