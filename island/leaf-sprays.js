@@ -13,6 +13,40 @@ const species={
 
 // Draw once per grove. Alternating pinnae leave real gaps between the
 // fronds at eye level without increasing the seven-quad instance budget.
+// The source depicts one shoot. Build an entire bough from that shoot once
+// when the image arrives. The same mip chain covers the two forest ranges.
+export function needleBough(texture){
+  const shoot=texture.image;
+  if(!shoot?.width)return;
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=512;
+  const brush=canvas.getContext('2d');
+  if(!brush)return;
+  const rng=random(6103);
+  brush.lineCap='round';
+  const trunk=t=>249+13*Math.sin(6*t)+7*t;
+  for(let i=0;i<24;i++){
+    const t=i/24,next=(i+1.1)/24;
+    brush.beginPath();brush.moveTo(trunk(t),512-482*t);
+    brush.lineTo(trunk(next),512-482*next);
+    brush.strokeStyle='#473f2e';brush.lineWidth=10-8*t;brush.stroke();
+  }
+  for(let i=0;i<17;i++){
+    const t=.068+i*.050,side=i%2?1:-1;
+    const reach=(.59+.43*rng())*(1-.63*t);
+    brush.save();
+    brush.translate(trunk(t),512-445*t);
+    brush.rotate(side*(1.22-.94*t+.56*(rng()-.5)));
+    if(i%3===1)brush.scale(-1,1);
+    const width=119*reach;
+    brush.drawImage(shoot,-width*.48,-249*reach,width,256*reach);
+    brush.restore();
+  }
+  brush.drawImage(shoot,199,2,108,155);
+  texture.image=canvas;
+  texture.needsUpdate=true;
+}
+
 function fernMap(){
   const canvas=document.createElement('canvas');
   canvas.width=256;canvas.height=512;
@@ -65,7 +99,7 @@ export function sprayGeometry(shape,distant=false){
         // Cool, sheltered inner needles give way to sunlit yellow-green
         // shoots. The two edges face different amounts of open sky.
         const sky=T.MathUtils.clamp(.5+side.y*(x-.5)*.36+(v.y-8)*.049,0,1);
-        const tipLight=k*(.72+sky*.54);
+        const tipLight=k*(.69+sky*.67)*(.93+.22*Math.sin(base.y*4.26+tip.x*3.1));
         colors.push(tipLight*(.74+y*.24+sky*.19),tipLight,tipLight*(1.14-.27*y-.14*sky));
       }else colors.push(k,k,k);
     }
@@ -77,15 +111,17 @@ export function sprayGeometry(shape,distant=false){
     const side=new T.Vector3(-radial.z,0,radial.x);
     const up=new T.Vector3(0,1,0);
     if(shape==='pine'){
-      const height=13*(.27+.73*t),length=(3.25-2.63*t)*(1+.201*(2*rng()-1));
+      const tier=(i%9)*.28;
+      const height=13*(.221+.779*t)+.24*Math.sin(tier*4+i*.39);
+      const length=(3.42-2.86*t)*(1+.235*(2*rng()-1));
       const root=new T.Vector3(.34*T.MathUtils.smoothstep(height,2,6.8),height,0);
       const tip=root.clone().addScaledVector(radial,length*1.18).addScaledVector(up,.76*t-.93+rng()*.88);
       // Follow the weight of the older lower branches. A little lift at
       // the leader leaves gaps for the sky between the upper whorls.
       const twist=Math.sin(i*2.39+2*a),whorl=Math.sin(height*3.1+a*.37);
-      tip.y+=.53*t-.81*(1.-t)+.28*whorl;
+      tip.y+=.57*t-.86*(1.-t)+.33*whorl;
       tip.addScaledVector(side,.16*length*twist);
-      const width=(.73+length*.59)*(.94+.10*whorl);
+      const width=(.68+length*.61)*(.93+.14*whorl);
       if(farPine){
         // Tilt alternating fans into view even from the valley floor.
         side.applyAxisAngle(radial,(i%2?1:-1)*(.67+rng()*.61));
@@ -97,8 +133,8 @@ export function sprayGeometry(shape,distant=false){
       // horizontal cards when viewing the canopy from below a ridge.
       const bank=(i%2?1:-1)*(.54+.39*twist);
       const axis=side.clone().applyAxisAngle(radial,bank);
-      const fork=tip.clone().lerp(root,.11+.08*whorl).addScaledVector(side,.19*width*twist);
-      fork.y-=width*(.13+.12*(1.-t));
+      const fork=tip.clone().lerp(root,.09+.1*whorl).addScaledVector(side,.26*width*twist);
+      fork.y-=width*(.14+.16*(1.-t));
       spray(root,tip,axis.multiplyScalar(width),.81+t*.52);
       spray(root,fork,up.applyAxisAngle(radial,bank*.73).multiplyScalar(width*.79),.66+t*.49);
     }else if(shape==='crown'){
@@ -132,9 +168,9 @@ export function leafLayers(scene,wind){
   const instance=new T.Sphere(),matrix=new T.Matrix4();
   function template(shape,outer=false){
     const {map}=species[shape],range=outer?outerRange[shape]:species[shape].range;
-    const texture=outer?templates.get(shape).material.map:shape==='fern'?fernMap():new T.TextureLoader().load(new URL('./ez-tree/'+map+'.png',import.meta.url).href);
+    const texture=outer?templates.get(shape).material.map:shape==='fern'?fernMap():new T.TextureLoader().load(new URL('./ez-tree/'+map+'.png',import.meta.url).href,shape==='pine'?needleBough:undefined);
     texture.colorSpace=T.SRGBColorSpace;
-    const material=new T.MeshBasicMaterial({map:texture,vertexColors:true,alphaTest:outer ? .21 : .34,side:T.DoubleSide});
+    const material=new T.MeshBasicMaterial({map:texture,vertexColors:true,alphaTest:outer ? .21 : shape==='pine' ? .29 : .34,side:T.DoubleSide});
     material.onBeforeCompile=shader=>{
       shader.uniforms.groveTime=wind;
       shader.vertexShader='uniform float groveTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -162,7 +198,7 @@ export function leafLayers(scene,wind){
         vec4 leaf=texture2D(map,vMapUv);
         float value=dot(leaf.rgb,vec3(.25,.65,.10));
         ${shape==='pine'
-          ? 'diffuseColor.rgb*=vec3(.93,1.,.93)*(.17+value*2.78);'
+          ? 'diffuseColor.rgb*=vec3(.88,.98,1.04)*(.31+value*3.25);'
           : 'diffuseColor.rgb*=vec3(.86,1.,.97)*(.22+value*2.25);'}
         diffuseColor.a*=leaf.a;
       `);

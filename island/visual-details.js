@@ -129,6 +129,40 @@ export function landingScrub(kit,data){
  return result;
 }
 
+
+// Catch shelter around the roots in small, broken colonies. Place these
+// only on the approach to the coast, in the existing fern and sedge tiles.
+export function coastalUnderstory(kit,data){
+ const rng=random(3428);
+ let count=0;
+ for(const tree of data.trees){
+  const {x:cx,z:cz,scale}=tree;
+  if(tree.urban||cx< -815||cx> -610||cz<180||cz>357)continue;
+  const outer=Math.min(4.6,2.9*scale),seed=rng()*6.28;
+  const colonies=scale>1.25?4:2;
+  for(let k=0;k<colonies;k++){
+   const angle=seed+2.4*k+.58*rng(),r=1.2+outer*rng();
+   const x=cx+Math.sin(angle)*r,z=cz+Math.cos(angle)*r;
+   for(let j=0;j<8;j++){
+    const a=j*2.4+angle,d=.32*j*rng()+.1*j;
+    const px=x+d*Math.cos(a),pz=z+d*.74*Math.sin(a),y=terrainHeight(px,pz);
+    const road=roadAt(px,pz),size=(1.85-.12*j)*(.73+.51*rng());
+    if(y<4||road.distance<road.width*.5+2.1||reservedPlace(px,pz,1.1)||
+       settlementReserved(px,pz,1.15)||accessReserved(data.accessPaths||[],px,pz,1.1)||
+       data.buildings.some(b=>Math.abs(b.x-px)<b.w*.5+3&&Math.abs(b.z-pz)<b.d*.5+3))continue;
+    const h=Math.hypot(terrainHeight(px+.5,pz)-terrainHeight(px-.5,pz),terrainHeight(px,pz+.5)-terrainHeight(px,pz-.5));
+    if(h>.44)continue;
+    const turn=bankRotation(px,pz,a);
+    if(j===5||j===7)kit.add('sedge',px,y-.049,pz,.87*size,.93*size,.72*size,0x777342,0,turn,4.02);
+    else kit.add('fern',px,y-.042,pz,size,1.06*size,.86*size,
+      [0x304830,0x385237,0x536736,0x496137,0x675f32,0x506232,0x726738][j],0,turn,4);
+    count++;
+   }
+  }
+ }
+ return count;
+}
+
 export function coastalBotany(kit,data){
  kit.geometries.sedge=sedgePatch();kit.geometries.meadow=meadowPatch();kit.geometries.fern=fernGeometry();kit.geometries.tuft=tuftGeometry();const rng=random(26016);let count=0,shrubs=0,saplings=0,deadfall=0,meadows=0;
  const ground=(x,z,margin=.7)=>{const y=terrainHeight(x,z),r=roadAt(x,z);if(y<4||y>85||reservedPlace(x,z,margin)||settlementReserved(x,z,margin)||accessReserved(data.accessPaths||[],x,z,margin)||r.distance<r.width/2+1.6+margin)return null;
@@ -278,7 +312,7 @@ export function coastalBotany(kit,data){
    count++;
   }
  }
- return {ferns:count,shrubs,saplings,deadfall,meadows,forestPatches,scrub:landingScrub(kit,data),verge:coastalVerge(kit,data)};
+ return {understory:coastalUnderstory(kit,data),ferns:count,shrubs,saplings,deadfall,meadows,forestPatches,scrub:landingScrub(kit,data),verge:coastalVerge(kit,data)};
 }
 
 export function streetCraft(kit,data){
