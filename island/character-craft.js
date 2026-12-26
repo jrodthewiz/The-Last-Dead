@@ -1,10 +1,24 @@
 import {mergeGeometries} from '../vendor/utils/BufferGeometryUtils.js';
 import * as T from '../vendor/three.module.js';
 
+// The radio operator and working survivors stay at their stations. Their
+// skinned parts have fixed origins, but the palms, torso and head animate.
+// Give each camera (including the sun) the same generous whole-body envelope
+// in mesh coordinates. Never freeze a skinned bound at a particular gesture.
+export function stationEnvelope(actor,bounds){
+ const envelope=new T.Sphere(bounds.getCenter(new T.Vector3()),1.2*(bounds.max.y-bounds.min.y));
+ const {body,arms,head}=actor.userData;
+ for(const mesh of [body,arms,head]){
+  mesh.boundingSphere=envelope.clone().applyMatrix4(mesh.matrixWorld.clone().invert());
+  mesh.frustumCulled=true;
+ }
+}
+
 // Retain the authored rig/UVs, but compress busy cloth detail into readable
 // shirt, vest, trouser and boot value groups. Skin keeps its original map.
-export function dressSurvivor(actor,{operator=false,palette:rolePalette}={}){
+export function dressSurvivor(actor,{operator=false,stationary=false,palette:rolePalette}={}){
  actor.updateMatrixWorld(true);const bounds=new T.Box3().setFromObject(actor),height=bounds.max.y-bounds.min.y,point=new T.Vector3(),center=bounds.getCenter(new T.Vector3());
+ if(stationary)stationEnvelope(actor,bounds);
  const palette=rolePalette||(operator?[0x819da6,0xb6a17b,0x7b8c79,0x4d5652]:[0x91aeb4,0xbeb087,0x839889,0x4d5652]),crafted=new Set();let fittedBody;
  for(const [name,part]of Object.entries({body:actor.userData.body,arms:actor.userData.arms})){
   part.skeleton.update();
