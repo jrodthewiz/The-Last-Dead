@@ -425,6 +425,35 @@ outgoingLight+=wEnv*wReflectance*wOcclusion*(1.-.78*wRough);
 // Oiled wood picks up a narrow amber sheen across the comb.
 outgoingLight+=wTimber*wEnv*vec3(.112,.08,.059)*(.18+.82*wStain)*(.34+.66*wFres);
 outgoingLight+=wFabric*diffuseColor.rgb*wFres*.24;
+// Water beads gather on the raised twill. Differentiate the round
+// meniscus in garment UVs so the glints travel across the sleeve with
+// its own rotation. Never sample a screen-locked noise field.
+if(wFabric>.5){
+ vec2 beadCoord=wUv*96.;
+ #ifdef USE_MAP
+  beadCoord=vMapUv*vec2(36.,67.);
+ #endif
+ vec2 cell=floor(beadCoord);
+ vec3 seed=fract(vec3(cell.xyx)*vec3(.1031,.1030,.0973));
+ seed+=dot(seed,seed.yzx+33.33);
+ vec3 droplet=fract((seed.xxy+seed.yzz)*seed.zyx);
+ vec2 q=fract(beadCoord)-.22-.56*droplet.xy;
+ q.x+=q.y*.26;
+ q.y*=.71+.21*droplet.z;
+ float pixel=max(.001,length(fwidth(beadCoord))*.43);
+ float radius=.073+.105*droplet.z;
+ float meniscus=1.-smoothstep(radius-pixel,radius+pixel,length(q));
+ float upper=dot(inverseTransformDirection(normal,viewMatrix),vec3(0.,1.,0.));
+ float collect=smoothstep(-.62,.24,upper)*smoothstep(.49,.96,droplet.z);
+ float bead=meniscus*collect*(1.-smoothstep(.29,.88,pixel));
+ vec2 lens=q/max(radius,.001);
+ float lightArc=1.-smoothstep(.24,.63+pixel,length(lens-vec2(wRefl.x*.55,.31+wRefl.y*.21)));
+ float rain=smoothstep(.08,.77,wTap.g*.65+wTap.a*.35);
+ float grazing=pow(1.-wNv,2.);
+ outgoingLight*=1.-.45*bead;
+ outgoingLight+=wEnv*(.030+.09*grazing)*(.34+.78*rain)*wOcclusion;
+ outgoingLight+=vec3(.68,.77,.81)*bead*(.019+.23*lightArc)*(.36+.44*wSky);
+}
 #if NUM_DIR_LIGHTS > 0
 vec3 wL=directionalLights[0].direction;
 vec3 wH=normalize(wV+wL);
