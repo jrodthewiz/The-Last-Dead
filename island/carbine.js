@@ -81,10 +81,33 @@ export function makeRifle(camera){
       }
     }
     const point=(r,j)=>{const [z,y,w,h]=rings[r],[x,v]=corners[j%corners.length];return [x*w/2,y+v*h/2,z];};
-    const tri=(a,b,c)=>{positions.push(...a,...b,...c);for(const p of [a,b,c])uv.push(p[2]*3,p[1]*9);};
-    for(let r=0;r<rings.length-1;r++)for(let j=0;j<corners.length;j++){const a=point(r,j),b=point(r,j+1),c=point(r+1,j),d=point(r+1,j+1);tri(a,c,b);tri(b,c,d);}
-    for(const r of [0,rings.length-1])for(let j=1;j<corners.length-1;j++)r===0?tri(point(r,0),point(r,j),point(r,j+1)):tri(point(r,0),point(r,j+1),point(r,j));
-    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();return mesh(parent,g,mat);}
+    // Share the long faces across the curved cheek. Duplicate only the
+    // end caps so the sawn end never softens the silhouette of the comb.
+    const faces=[],n=corners.length;
+    function addRing(r){
+      const first=positions.length/3;
+      for(let j=0;j<n;j++){
+        const p=point(r,j);positions.push(...p);uv.push(p[2]*3,p[1]*9);
+      }
+      return first;
+    }
+    for(let r=0;r<rings.length;r++){
+      const base=addRing(r);
+      if(!r)continue;
+      for(let j=0;j<n;j++){
+        const a=base+j,b=base+(j+1)%n;
+        faces.push(a-n,a,b-n,b-n,a,b);
+      }
+    }
+    for(const r of [0,rings.length-1]){
+      const o=addRing(r);
+      for(let j=1;j<n-1;j++)r===0?faces.push(o,o+j,o+j+1):faces.push(o,o+j+1,o+j);
+    }
+    const g=new T.BufferGeometry();g.setIndex(faces);
+    g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+    return mesh(parent,g,mat);
+  }
   loft(gun,[[.385,-.055,.087,.155],[.34,-.045,.086,.145],[.245,-.024,.075,.118],[.18,-.035,.051,.073],[.105,-.036,.045,.068],[.07,-.025,.058,.065]],'wood');
   loft(gun,[[.395,-.055,.090,.159],[.382,-.055,.090,.159]],'end');
   profile(gun,[[.12,-.012],[-.42,-.005],[-.45,.025],[-.43,.06],[-.20,.065],[-.13,.04],[.09,.037]],.072,'wood');
@@ -124,7 +147,7 @@ export function makeRifle(camera){
   box(gun,0,.105,.015,.044,.010,.020,'steel');
   box(gun,0,.111,-.68,.009,.055,.013,'edge');
   for(const x of [-.018,.018])rod(gun,[x,.073,-.68],[x,.127,-.68],.0035,'steel');
-  m.trim=material(0xb8c9be);
+  m.trim=material(0xc0bca3);
   // The player sees the rear of the action at arm's length. Carry the
   // rounded shroud back to the stock, leaving the sight channel open.
   // All faces join the existing rigid batches before the first draw.
@@ -181,7 +204,7 @@ export function makeRifle(camera){
   const right=arm(),left=arm();
   // Tarred canvas, a reflective rescue stripe and a gathered wrist.
   // Attach to the sleeve so folds stretch with each authored hand pose.
-  m.tape=material(0xd36730);
+  m.tape=material(0xad542f);
   for(const {sleeve} of [left,right]){
     const band=(y,width,radius,kind)=>{
       const profile=[[-.5,-.003],[-.36,0],[.32,-.001],[.5,-.004]];
@@ -217,14 +240,27 @@ export function makeRifle(camera){
   const seal=document.createElement('canvas');seal.width=seal.height=128;
   const ink=seal.getContext('2d');
   ink.translate(64,64);
-  for(const [r,c] of [[64,'#473020'],[59,'#cea265'],[51,'#153340']]){
+  for(const [r,c] of [[64,'#281e17'],[60,'#967349'],[56,'#e4c98c'],[52,'#132329'],[42,'#415351'],[40,'#21363c']]){
     ink.fillStyle=c;ink.beginPath();ink.arc(0,0,r,0,Math.PI*2);ink.fill();
   }
+  for(let i=0;i<48;i++){
+    ink.fillStyle=i%6?'#b6ac86':'#eee8cc';
+    ink.fillRect(-.94,-50,1.88,i%6?4:9);ink.rotate(Math.PI/24);
+  }
   for(let i=0;i<8;i++){
-    ink.fillStyle=i===0?'#ff7133':'#ffe0a0';
-    ink.beginPath();ink.moveTo(-10,0);ink.lineTo(0,i%2?-27:-49);ink.lineTo(10,0);ink.fill();
+    ink.fillStyle=i===0?'#ef703a':'#d5c59d';
+    ink.beginPath();ink.moveTo(-10,0);ink.lineTo(0,i%2?-25:-41);ink.lineTo(10,0);ink.fill();
     ink.rotate(Math.PI/4);
   }
+  ink.fillStyle='#6d4a29';ink.beginPath();ink.arc(0,0,9,0,Math.PI*2);ink.fill();
+  ink.fillStyle='#ebcf8c';ink.beginPath();ink.arc(0,-2,5,0,Math.PI*2);ink.fill();
+  // A soft reflection across the shallow compass glass.
+  const glint=ink.createLinearGradient(-32,-48,24,48);
+  glint.addColorStop(0,'rgba(216,238,245,.49)');
+  glint.addColorStop(.48,'rgba(172,206,229,.13)');
+  glint.addColorStop(.51,'rgba(123,148,174,.025)');
+  glint.addColorStop(1,'rgba(8,14,20,.28)');
+  ink.fillStyle=glint;ink.beginPath();ink.arc(0,0,51,0,Math.PI*2);ink.fill();
   const decal=new T.CanvasTexture(seal);decal.colorSpace=T.SRGBColorSpace;
   m.badge=new T.MeshLambertMaterial({map:decal,alphaTest:.5});
   mesh(gun,new T.PlaneGeometry(.033,.033),'badge',0,.016,.1266);
