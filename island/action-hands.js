@@ -6,7 +6,7 @@ import {consoleMaterial} from './retro-materials.js';
 import {paintWeaponHero} from './detail-materials.js';
 import {chestHandPoint,chestTissueState} from '../chest-finisher-visuals.js';
 import {CRIMSON} from './close-combat.js';
-import {punchMotion,searchLidAngle} from './search-motion.js';
+import {punchMotion,searchLidAngle,shoveMotion} from './search-motion.js';
 
 const smooth=(t,a,b)=>T.MathUtils.smoothstep(t,a,b);
 export async function createActionHands(camera,source=loadGlb(new URL('../assets/survivor/fps-arms-v5.glb',import.meta.url).href)){
@@ -37,10 +37,32 @@ float crimsonNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix
  const rightBones={};for(const digit of ['Index','Middle','Ring','Little','Thumb'])for(let i=0;i<3;i++)rightBones[digit+i]=group.getObjectByName('FPS_breach_right_'+digit+i);
  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),u=new T.Vector3(),v=new T.Vector3(),normal=new T.Vector3(),cross=new T.Vector3(),center=new T.Vector3(),propRotation=new T.Quaternion();
  for(const arm of parts){const bones=arm.side==='right'?rightBones:leftBones;arm.hand.updateWorldMatrix(true,true);const across=arm.hand.worldToLocal(bones.Index0.getWorldPosition(new T.Vector3())).sub(arm.hand.worldToLocal(bones.Little0.getWorldPosition(new T.Vector3()))).normalize(),forward=arm.fingerAxis.clone();across.addScaledVector(forward,-across.dot(forward)).normalize();arm.across=across;arm.palmNormal=new T.Vector3().crossVectors(across,forward).multiplyScalar(arm.side==='right'?-1:1);const local=new T.Matrix4().makeBasis(across,forward,new T.Vector3().crossVectors(across,forward)).invert();arm.openRot={};
-  for(const kind of ['shove','vault']){const finger=kind==='shove'?new T.Vector3(arm.side==='right'?.08:-.08,1,-.05).normalize():new T.Vector3(0,0,-1),palm=kind==='shove'?new T.Vector3(0,0,-1):new T.Vector3(0,-1,0),third=palm.multiplyScalar(arm.side==='right'?-1:1),side=new T.Vector3().crossVectors(finger,third).normalize();third.crossVectors(side,finger).normalize();arm.openRot[kind]=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(side,finger,third).multiply(local));}
+  for(const kind of ['shove','vault']){
+   // The index side points towards the other hand on a forward shove.
+   // Rebuild the wrist basis from the finger joints, including handedness.
+   const shove=kind==='shove',handed=arm.side==='right'?1:-1;
+   const finger=shove?new T.Vector3(.08*handed,1,-.05).normalize():new T.Vector3(0,0,-1);
+   const third=shove?new T.Vector3(0,0,-handed):new T.Vector3(0,handed,0);
+   const side=new T.Vector3().crossVectors(finger,third).normalize();
+   third.crossVectors(side,finger).normalize();
+   arm.openRot[kind]=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(side,finger,third).multiply(local));
+  }
  }
  const boneRotation=new T.Quaternion(),parentRotation=new T.Quaternion(),handRotation=new T.Quaternion(),jointDirection=new T.Vector3(),desiredDirection=new T.Vector3();
- function openPalm(arm,weight){const bones=arm.side==='right'?rightBones:leftBones;arm.hand.getWorldQuaternion(handRotation);for(const [index,digit]of ['Index','Middle','Ring','Little'].entries())for(let i=0;i<3;i++){const bone=bones[digit+i];bone.getWorldQuaternion(boneRotation);jointDirection.set(0,1,0).applyQuaternion(boneRotation);desiredDirection.copy(arm.fingerAxis).addScaledVector(arm.across,[.12,.025,-.045,-.13][index]).addScaledVector(arm.palmNormal,i*.07).normalize().applyQuaternion(handRotation);delta.setFromUnitVectors(jointDirection,desiredDirection);bone.parent.getWorldQuaternion(parentRotation);boneRotation.copy(parentRotation).invert().multiply(delta).multiply(parentRotation);delta.identity().slerp(boneRotation,weight);bone.quaternion.premultiply(delta);bone.updateWorldMatrix(false,true);}}
+ function openPalm(arm,weight,curl=0,spreadThumb=false){const bones=arm.side==='right'?rightBones:leftBones;arm.hand.getWorldQuaternion(handRotation);for(const [index,digit]of ['Index','Middle','Ring','Little'].entries())for(let i=0;i<3;i++){const bone=bones[digit+i];bone.getWorldQuaternion(boneRotation);jointDirection.set(0,1,0).applyQuaternion(boneRotation);desiredDirection.copy(arm.fingerAxis).addScaledVector(arm.across,[.12,.025,-.045,-.13][index]).addScaledVector(arm.palmNormal,(spreadThumb?-1:1)*i*(.07+curl)).normalize().applyQuaternion(handRotation);delta.setFromUnitVectors(jointDirection,desiredDirection);bone.parent.getWorldQuaternion(parentRotation);boneRotation.copy(parentRotation).invert().multiply(delta).multiply(parentRotation);delta.identity().slerp(boneRotation,weight);bone.quaternion.premultiply(delta);bone.updateWorldMatrix(false,true);}
+  if(spreadThumb){
+   for(let i=0;i<3;i++){
+    const bone=bones['Thumb'+i];
+    desiredDirection.copy(arm.across).multiplyScalar(.85-i*.17)
+     .addScaledVector(arm.fingerAxis,.53+i*.28)
+     .addScaledVector(arm.palmNormal,-.36-curl).normalize().applyQuaternion(handRotation);
+    const before=boneRotationStart.copy(bone.quaternion);
+    pointJoint(bone,desiredDirection);
+    bone.quaternion.slerp(before,1-weight);
+    bone.updateWorldMatrix(false,true);
+   }
+  }
+ }
  function pointJoint(bone,direction){bone.getWorldQuaternion(boneRotation);jointDirection.set(0,1,0).applyQuaternion(boneRotation);delta.setFromUnitVectors(jointDirection,direction);bone.parent.getWorldQuaternion(parentRotation);boneRotation.copy(parentRotation).invert().multiply(delta).multiply(parentRotation);bone.quaternion.premultiply(boneRotation);bone.updateWorldMatrix(false,true);}
  function closeFist(arm,weight=1){
   const bones=arm.side==='right'?rightBones:leftBones;arm.hand.getWorldQuaternion(handRotation);
@@ -64,16 +86,25 @@ float crimsonNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix
   for(const [i,target]of ['Index1','Middle2','Ring2'].entries()){bones[target].getWorldPosition(a);a.addScaledVector(desiredDirection.copy(n).applyQuaternion(handRotation),.012);bones['Thumb'+i].getWorldPosition(b);desiredDirection.subVectors(a,b).normalize();pointJoint(bones['Thumb'+i],desiredDirection);}
   arm.closedPose=['Index','Middle','Ring','Little','Thumb'].flatMap(digit=>[0,1,2].map(i=>{const bone=bones[digit+i];return[bone,bone.quaternion.clone()];}));
  }
+ const boneRotationStart=new T.Quaternion();
+ for(const arm of parts)arm.pushPose={};
  let lastKind='',age=0;
  return {root,group,parts,prop,heart,bloodSurface,stain(){blood.value=1;},clearBlood(){blood.value=0;},get blood(){return blood.value;},get gaps(){return frame.arms.map(a=>a.gap);},update({action,dt,visible}){
   blood.value=Math.max(0,blood.value-dt*.06);root.visible=visible&&!!action;if(!root.visible){lastKind='';return;}const kind=action.kind;if(kind!==lastKind){age=0;lastKind=kind;}age+=dt;const t=action.time||0,p=t/(action.duration||1),envelope=smooth(p,0,.14)*(1-smooth(p,.8,1));camera.updateWorldMatrix(true,false);camera.getWorldQuaternion(cameraRotation);model.updateWorldMatrix(true,false);inverseWorld.copy(model.matrixWorld).invert();
   for(const arm of parts){const right=arm.side==='right';point.set(right?.25:-.25,-.30,-.55);rotation.copy(cameraRotation).multiply(arm.base);
    if(kind==='punch'){const strike=arm.side===(action.side||'right'),pose=punchMotion(t,strike);point.set((right?1:-1)*pose.x,pose.y,pose.z);rotation.copy(cameraRotation).multiply(arm.openRot.vault);if(strike)rotation.multiply(delta.setFromAxisAngle(axis.set(0,0,1),(right?-1:1)*pose.drive*.10));}
-   if(kind==='shove'){const drive=smooth(t,.025,.17)*(1-smooth(t,.17,.44));point.set(right?.22:-.22,-.30+drive*.04,-.48-drive*.62);rotation.slerp(delta.copy(cameraRotation).multiply(arm.openRot.shove),smooth(t,0,.12));}
+   if(kind==='shove'){
+    const pose=shoveMotion(t,right,arm.pushPose);
+    point.set(pose.x,pose.y,pose.z);
+    delta.setFromAxisAngle(axis.set(0,0,1),pose.roll);
+    lidRotation.setFromAxisAngle(axis.set(1,0,0),pose.pitch);
+    delta.premultiply(cameraRotation).multiply(lidRotation).multiply(arm.openRot.shove);
+    rotation.slerp(delta,pose.palm);
+   }
    if(kind==='vault'){const reach=smooth(p,0,.22)*(1-smooth(p,.35,.57));point.set(right?.25:-.25,-.32-reach*.10,-.48-reach*.28);rotation.slerp(delta.copy(cameraRotation).multiply(arm.openRot.vault),smooth(p,0,.14));}
    if(kind==='heal'){if(action.id==='beer'){point.set(right?.20:-.28,-.38+envelope*(right?.40:.08),-.52+envelope*(right?.17:0));if(right)rotation.multiply(delta.setFromAxisAngle(axis.set(1,0,0),envelope*-.75));}else{point.set(right?.10:-.12,-.28+(right?Math.sin(p*Math.PI*6)*.025:0),-.56+(right?.08:0));}}
    if(kind==='search')point.set(right?.22:-.24,-.32,-.52);
-   point.y-=smooth(p,.82,1)*.24;point.applyMatrix4(camera.matrixWorld);if(kind==='shove'&&action.target){const reach=smooth(t,.025,.17)*(1-smooth(t,.17,.44));a.set(right?.16:-.16,0,0).applyQuaternion(cameraRotation).add(action.target);point.lerp(a,reach);}
+   point.y-=smooth(p,.82,1)*.24;point.applyMatrix4(camera.matrixWorld);if(kind==='shove'&&action.target){const reach=arm.pushPose.reach;a.set(right?.16:-.16,0,0).applyQuaternion(cameraRotation).add(action.target);point.lerp(a,reach);}
    if(kind==='vault'){const reach=smooth(p,.02,.18)*(1-smooth(p,.32,.48));a.set(right?.23:-.23,0,0).applyQuaternion(cameraRotation).add(new T.Vector3(action.hand.x,action.hand.y+.04,action.hand.z));point.lerp(a,reach);}
    if(kind==='punch'&&arm.side===(action.side||'right')&&action.target){const weight=punchMotion(t,true).drive;point.lerp(action.target,weight);}
    if(kind==='search'&&action.container){
@@ -104,7 +135,8 @@ float crimsonNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix
   if(kind==='punch')for(const arm of parts)closeFist(arm);
   if(kind==='crimson')closeFist(parts.find(a=>a.side==='right'),1-smooth(t,CRIMSON.extract-.20,CRIMSON.extract-.05));
   if(kind==='search')for(const arm of parts)openPalm(arm,smooth(p,0,.22)*(1-smooth(p,.80,1)));
-  if(kind==='shove'||kind==='vault')for(const arm of parts)openPalm(arm,smooth(t,0,.12));
+  if(kind==='shove')for(const arm of parts)openPalm(arm,arm.pushPose.palm,arm.pushPose.curl,true);
+  if(kind==='vault')for(const arm of parts)openPalm(arm,smooth(t,0,.12));
   group.updateMatrixWorld(true);
 
   // The held remedy follows the solved palm. It is a world-depth object, like
