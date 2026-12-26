@@ -32,7 +32,7 @@ export function createRoomLight(buildings,uniforms=roomLight){
   }
   else if(bookshop)finish?.set(.072,.080,.078,0);
   else finish?.set(.12,.074,.033,0);
-  uniforms.uRoomMood?.value.set(bookshop?1:0,0,0,0);
+  uniforms.uRoomMood?.value.set(bookshop?1:0,id==='arrival-house'?1:0,0,0);
  };
 }
 
@@ -85,9 +85,24 @@ export const roomLightGLSL=`
    float ceilingStain=artNoise(vArtWorld.xz*vec2(.19,.23)+vArtWorld.y*.07);
    indirect*=1.-ceilingBand*(.24+.24*ceilingFace)-floorBand*.07*(1.-corner);
    indirect*=1.-ceilingBand*ceilingFace*(.08+.18*ceilingStain);
+   float shadeFalloff=1.;
+   if(uRoomMood.y>.5){
+    // Use the same centres as the two lamp cages. Warm spill reaches the
+    // panelling while the broad window lobes retain the blue of the rain.
+    vec2 lamp=vec2(3.14,2.16);
+    vec2 da=q-lamp,db=q+lamp;
+    float dy=2.53-h;
+    float d2=min(dot(da,da),dot(db,db));
+    float shade=.23+.77*smoothstep(-.21,.41,dy);
+    float pool=shade/(.76+.38*d2+.22*dy*dy);
+    vec3 spill=vec3(1.02,.51,.19)*pool*pool;
+    float seam=smoothstep(.00,.21,min(edge.x,edge.y)-.17);
+    indirect=(indirect+spill)*mix(.53,1.,seam);
+    shadeFalloff=mix(.62,.9,corner)*(.93-.35*ceilingBand);
+   }
    float wallFace=step(1.79,vArtMeta.z)*step(vArtMeta.z,9.49);
    float interiorFace=wallFace<.5?1.:max(step(.5,artInRoom),step(.5,artCottageIn));
    float blend=uRoomHeight.w*smoothstep(.08,.22,min(edge.x,edge.y))*interiorFace;
-   outgoingLight=mix(outgoingLight,outgoingLight*(.75+.18*corner)+diffuseColor.rgb*indirect*artSemAO,blend);
+   outgoingLight=mix(outgoingLight,outgoingLight*(.75+.18*corner)*shadeFalloff+diffuseColor.rgb*indirect*artSemAO,blend);
   }
  }`;

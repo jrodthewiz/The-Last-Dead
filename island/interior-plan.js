@@ -6,6 +6,7 @@ import {cottageTrim} from './house-shell.js';
 import {keeperChartTools} from './keeper-hatchet.js';
 import {keeperBottleRack} from './keeper-rack.js';
 import {keeperToolBoard} from './keeper-tool-board.js';
+import {fitRescueStation} from './rescue-station.js';
 import {arrivalStack} from './arrival-stack.js';
 import {evacuationBoard} from './evacuation-board.js';
 import {intakeDesk} from './intake-desk.js';
@@ -347,6 +348,7 @@ export function buildInterior(kit,b){
  const plan=interiorPlan(b);
  compilePieces(kit,plan.pieces);
  compilePieces(kit,cottageTrim(b));
+ fitRescueStation(kit,b);
  if(b.id==='lightkeeper')for(const p of plan.pieces)if(p.role==='keeper-worktop')keeperBenchDetails(kit,p,b.baseY+.2);
  compilePieces(kit,interiorContacts(b,plan));
 }
