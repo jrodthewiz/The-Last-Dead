@@ -1136,6 +1136,16 @@ ${streetGlazing}
     diffuseColor.rgb*=mix(1.,.72,stoneDamp);
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.88,.96,.90),stoneDamp*.6);
     artRough=mix(.88,.52,stoneDamp)+artNoise(vArtWorld.xz*.7)*.05;artMetal=0.;
+    if(n.y>.7&&abs(vArtWorld.x-734.)<57.1&&abs(vArtWorld.z)<65.1){
+     vec2 flag=(vArtWorld.xz-vec2(734.,0.))*vec2(1.,1.5);
+     flag.x+=.5*mod(floor(flag.y),2.);
+     vec2 aa=clamp(fwidth(vArtWorld.xz)*vec2(1.,1.5),vec2(.002),vec2(.65));
+     vec2 edges=min(fract(flag),1.-fract(flag));
+     vec2 seam=(1.-smoothstep(vec2(.002),aa+.009,edges))*(1.-smoothstep(.04,.4,aa));
+     float joint=max(seam.x,seam.y),age=artHash(floor(flag));
+     diffuseColor.rgb*=vec3(.82,.84,.88)*(.83+.23*age-.45*joint+.09*stoneGrain);
+     artRough=min(.99,artRough+.08*joint);
+    }
    }else if(vArtRole>12.5){
     float lawnPatch=artField(vArtWorld.xz*.041+3.3)+.3*artNoise(vArtWorld.xz*.23);
     float lawnWorn=smoothstep(.58,.86,artField(vArtWorld.xz*.017+9.1));
@@ -1143,13 +1153,30 @@ ${streetGlazing}
     diffuseColor.rgb*=lawnHue*(.80+lawnPatch*.26);
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.02,.88,.62),lawnWorn*.5);
     diffuseColor.rgb*=1.-lawnWorn*.18;
+    // The ten trees on the common wear down the turf under the drip line.
+    // Reuse the broad noise for foot traffic along both stone paths.
+    vec2 garden=abs(vArtWorld.xz-vec2(734.,0.));
+    if(garden.x<=57.01&&garden.y<=65.01&&n.y>.7){
+     vec2 root=vec2(garden.x-44.,mod(garden.y+13.5,27.)-13.5);
+     float grain=artNoise(vArtWorld.xz*3.35);
+     float drip=1.-smoothstep(.84,5.18,length(root*vec2(.88,1.11))+1.58*(grain-.5));
+     float verge=min(57.-garden.x,65.-garden.y);
+     float wear=1.-smoothstep(3.96,5.36,min(garden.x,garden.y)+grain*.74);
+     float moss=smoothstep(.38,.95,lawnPatch+.14*(grain-.5));
+     diffuseColor.rgb*=mix(vec3(.64,.71,.59),vec3(.88,.98,.79),moss)*(.90+.14*grain);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.156,.113,.064),.68*max(drip,wear));
+     diffuseColor.rgb*=1.-.49*drip-.22*(1.-smoothstep(.23,2.08,verge+.61*grain));
+    }
     float lawnLum=dot(diffuseColor.rgb,vec3(.333));
     diffuseColor.rgb=mix(vec3(lawnLum),diffuseColor.rgb,.90);
-    // The slab sides are a cut soil edge, not grass: vertical faces fall to
-    // dark earth so the rim never reads as a bright lime strip catching sun.
     if(n.y<.65){
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.135,.105,.072),smoothstep(.65,.25,n.y)*.92);
-     diffuseColor.rgb*=.86+artNoise(vArtWorld.xz*1.4+vArtWorld.y*2.2)*.18;
+     // Salvaged granite blocks retain the elevated lawn along the road.
+     float run=abs(nWorld.x)>.6?vArtWorld.z:vArtWorld.x;
+     float gap=abs(fract(run/1.3)-.5);
+     float bed=1.-smoothstep(.005,.016+min(.041,fwidth(run)),gap);
+     float coping=smoothstep(14.372,14.398,vArtWorld.y);
+     float grain=artNoise(vec2(run,vArtWorld.y)*7.3);
+     diffuseColor.rgb=vec3(.192,.182,.154)*(.74+.19*grain+.17*artHash(vec2(floor(run/1.3+.5),.15))+.26*coping-.44*bed);
     }
     artRough=.82+artNoise(vArtWorld.xz*.6)*.10;artMetal=0.;
    }else if(vArtRole>10.5){

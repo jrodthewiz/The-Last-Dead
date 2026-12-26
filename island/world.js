@@ -23,7 +23,7 @@ import {serviceToolGeometries} from './keeper-tool-board.js';
 import {quayShadowMesh} from './berth-contact.js';
 import {cityIdentity,COASTAL_CAFE_FINISH,isCoastalCafe} from './city-identity.js';
 import {cityForecourtPlan} from './city-forecourts.js';
-import {civicCraftPlan} from './civic-craft.js';
+import {civicCraftPlan,finishClockTower,drawCivicClock,civicVerge,dressCivicBeds} from './civic-craft.js';
 import {routeCraft} from './route-craft.js';
 import {domesticExteriorPlan} from './domestic-exteriors.js';
 import {compileWorldLabels,worldBoardMaterial,weatherBoard,saltBoard} from './world-labels.js';
@@ -829,11 +829,14 @@ function buildLandmarks(scene,kit){
   const hill=terrainHeight(-420,-280);for(const dx of [-3,3])for(const dz of [-3,3])kit.rod([-420+dx,hill,-280+dz],[-420+dx*.2,hill+31,-280+dz*.2],.2,COLORS.metal);
   for(let i=0;i<6;i++){const h=hill+i*5,w=3-i*.4;kit.rod([-420-w,h,-280-w],[-420+w-.4,h+5,-280-w+.4],.08,COLORS.metal);kit.box(-420,h,-280,2*w,.15,2*w,COLORS.metal);}kit.rod([-420,hill+30,-280],[-420,hill+39,-280],.16,0x86604a);
   // Civic garden: formal paths and a visible clock tower rather than another block.
-  kit.box(734,14.235,0,114,.48,130,0x7c925c,0,13);kit.box(734,14.52,0,8,.08,130,0xc4bb93,0,14);kit.box(734,14.52,0,114,.08,8,0xc4bb93,0,14);
+  kit.box(734,14.235,0,114,.48,130,0x7c925c,0,13);kit.box(734,14.52,0,8,.08,130,0xc4bb93,0,14);
+  for(const side of [-1,1])kit.box(734+side*30.5,14.52,0,53,.08,8,0xc4bb93,0,14);
   kit.add('cylinder',734,15,0,9,1.4,9,0xc2bca1);kit.add('cylinder',734,15.7,0,7,.2,7,0x719c99);kit.box(734,27,0,7,24,7,0xc9c1a2);kit.box(734,39.5,0,9,2,9,0xe0d7b2);kit.add('cone',734,45,0,7,10,7,0x53756c,Math.PI/4);
   for(const x of [690,778])for(let z=-54;z<=54;z+=27)tree(kit,x,14.4,z,.9,'broad');
   for(const side of [-1,1])sign(scene,'SAINT ORIN · 1894',734,18,side*3.55,6,side>0?0:Math.PI,true);
-  const face=document.createElement('canvas');face.width=face.height=512;const fc=face.getContext('2d');fc.scale(4,4);fc.fillStyle='#d6cfaa';fc.beginPath();fc.arc(64,64,61,0,Math.PI*2);fc.fill();fc.strokeStyle='#445d50';fc.lineWidth=5;fc.stroke();for(let i=0;i<12;i++){const a=i/12*Math.PI*2;fc.beginPath();fc.moveTo(64+Math.sin(a)*49,64-Math.cos(a)*49);fc.lineTo(64+Math.sin(a)*55,64-Math.cos(a)*55);fc.stroke();}fc.lineWidth=4;fc.beginPath();fc.moveTo(64,64);fc.lineTo(37,45);fc.moveTo(64,64);fc.lineTo(103,76);fc.stroke();
+  finishClockTower(kit);
+  const face=document.createElement('canvas');face.width=face.height=512;
+  drawCivicClock(face.getContext('2d'));
   const clockTexture=new T.CanvasTexture(face);clockTexture.magFilter=T.LinearFilter;clockTexture.colorSpace=T.SRGBColorSpace;
   for(let i=0;i<4;i++){const a=i*Math.PI/2,m=new T.Mesh(new T.PlaneGeometry(4.5,4.5),new T.MeshLambertMaterial({map:clockTexture,transparent:true}));m.position.set(734+Math.sin(a)*3.56,35,Math.cos(a)*3.56);m.rotation.y=a;scene.add(m);}
   // A canopy fascia carries the hospital name clear of the window bays.
@@ -1287,6 +1290,8 @@ export function createWorld(scene,data,{arrivalTreads=false}={}){
   for(const r of data.rocks)kit.add('granite',r.x,r.y+r.s*.35,r.z,r.s,r.s*.7,r.s*.8,0x75796e,r.r,null,.25);
   coastLine(kit,coastPoles);
   buildBridge(scene,kit);buildLandmarks(scene,kit);compilePieces(kit,civicCraftPlan().pieces);streetDetails(scene,kit,data,lampSpots);authoredDetails(scene,kit,data,sign);placeDetails(scene,kit,data,sign);streetCraft(kit,data);const botany=coastalBotany(kit,data);
+  civicVerge(kit,random(82106),data.buildings);
+  dressCivicBeds(kit,random(80124),lampSpots);
   for(const z of [222,196,172])lampSpots.push([1171.95,19.45,z,5.4]);
   lampSpots.push([HOSPITAL_GENERATOR.x,17.85,HOSPITAL_GENERATOR.z-3,3.8]);
   // Bent-arm lamps along the curb, out of the road and the doorway.
