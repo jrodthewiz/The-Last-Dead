@@ -1,3 +1,4 @@
+import {storm,stormLight} from './storm-sky.js';
 import {createRoomLight,roomLight} from './room-light.js';
 import {horizonGeometry} from './sun-casters.js';
 import {ferryPier} from './ferry-pier.js';
@@ -924,12 +925,17 @@ function streetDetails(scene,kit,data,lampSpots){
   // house footprints and access paths. A second scenery grid grew into homes.
 }
 function createSky(scene){
-  const uniforms={time:{value:0},sun:{value:new T.Vector3(-115,135,72).normalize()},top:{value:new T.Color(0x101928)},bottom:{value:new T.Color(0x486684)},cloudLight:{value:new T.Color(0x96b5d1)},cloudShade:{value:new T.Color(0x23364a)}};
+  const uniforms={...storm,time:{value:0},sun:{value:new T.Vector3(-115,135,72).normalize()},top:{value:new T.Color(0x101928)},bottom:{value:new T.Color(0x486684)},cloudLight:{value:new T.Color(0x96b5d1)},cloudShade:{value:new T.Color(0x23364a)}};
   const material=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms,vertexShader:'varying vec3 vDir; void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`
    varying vec3 vDir;uniform float time;uniform vec3 sun,top,bottom,cloudLight,cloudShade;
    ${skyNoise}
+   ${stormLight}
    float fbm5(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*artNoise(p);p=p*2.04+vec2(7.3,-5.1);a*=.5;}return s;}
    void main(){vec3 d=normalize(vDir);float h=pow(max(d.y,0.),.55),s=max(dot(d,sun),0.);
+    if(uStormReady){
+     gl_FragColor=vec4(cloudRadiance(d,time,.65),1.);
+     return;
+    }
     vec3 c=mix(bottom,top,h);
     c+=vec3(.09,.13,.18)*pow(s,6.)+vec3(.14,.17,.22)*pow(s,32.);
     // R64 marine storm-sky refinement: preserve the heavy coverage and
