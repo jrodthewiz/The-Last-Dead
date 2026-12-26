@@ -497,11 +497,11 @@ function towerCrown(kit,b,y,tier){
 }
 
 import {acrossStreet} from './street-glazing.js';
-import {streetFinish,streetTrim} from './street-facades.js';
+import {streetFinish,streetTrim,serviceIronwork} from './street-facades.js';
 function compileBuilding(kit,b,arrivalTreads,blocks){
   const street=b.district==='village'?null:[0,1,2,3].map(side=>acrossStreet(blocks,b,side));
   const finish=streetFinish(b);
-  streetTrim(b,(x,y,z,sx,sy,sz,color)=>{
+  const emitTrim=(x,y,z,sx,sy,sz,color,tilt=0)=>{
     // Short-range town detail fits the existing box buffers. Local tiles
     // keep unseen streets out of the primary, reflection and shadow views.
     const key='trim:'+Math.floor(x/46)+','+Math.floor(z/46);
@@ -510,9 +510,12 @@ function compileBuilding(kit,b,arrivalTreads,blocks){
       part={shape:'box',items:[],detail:true,distance:99};
       kit.parts.set(key,part);
     }
-    part.items.push({x,y,z,sx,sy,sz,color,role:0,ry:0});
+    const q=tilt?new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),tilt):null;
+    part.items.push({x,y,z,sx,sy,sz,color,role:0,ry:0,q});
     kit.count++;
-  });
+  };
+  streetTrim(b,emitTrim);
+  serviceIronwork(b,emitTrim);
   const y=b.baseY,rng=random(b.seed),roomHeight=b.interiorHeight||3.4;kit.surface=1;
   kit.box(b.x,(y+b.foundationBottom)/2,b.z,b.w+.5,y-b.foundationBottom,b.d+.5,0x858d78,0,7);
   if(b.enterable){

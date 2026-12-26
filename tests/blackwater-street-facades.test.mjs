@@ -62,3 +62,28 @@ test('shop signs face the outer street and fit between floors above a walkable a
   assert.ok((p.x-b.x)*Math.sin(p.rotation)>0);
  }
 });
+
+import {serviceIronwork} from '../island/street-facades.js';
+test('old port escapes stay above the shops, respect doorways and use the trim budget',()=>{
+ let pieces=0,stairs=0;
+ for(const b of blocks){
+  streetTrim(b,()=>pieces++);
+  let flights=0;
+  serviceIronwork(b,(x,y,z,d,h,w,c,tilt)=>{
+   pieces++;
+   assert.equal(b.district,'oldtown');
+   assert.ok([x,y,z,d,h,w,tilt].every(Number.isFinite));
+   assert.ok(Math.min(w,h,d)>0);
+   const offset=Math.abs(x-b.x)-b.w/2;
+   assert.ok(offset-d/2>=0&&offset+d/2<1.9);
+   assert.ok(Math.abs(z-b.z)+Math.hypot(w,h*Math.sin(tilt))/2<b.d/2);
+   if(tilt){
+    assert.ok(y-b.baseY-Math.abs(w*Math.sin(tilt))/2>4);
+    if(tilt>0)flights++;
+   }
+  });
+  if(flights)stairs++;
+ }
+ assert.ok(stairs>=10&&stairs<40);
+ assert.ok(pieces<85000,pieces+' total trim pieces');
+});
