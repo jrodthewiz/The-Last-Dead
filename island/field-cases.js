@@ -3,10 +3,11 @@ import {contactShadow} from './contact-shadow.js';
 import {rolledBox} from './prop-finish.js';
 
 // Build a shared shell per type. Reuse the two colored shells across the island.
-function caseGeometry(medical){
+function caseGeometry(medical,distant=false){
  const positions=[],colors=[],indices=[],normals=[],cube=new T.BoxGeometry();
  const enamel=medical?0xe1e4da:0x79988f,trim=0x34494b,brass=0xf99c48;
  function block(x,y,z,w,h,d,tint,round=false){
+  round=round&&!distant;
   const color=new T.Color(tint);
   const geometry=round?rolledBox(w,h,d):cube;
   const {position:a,normal}=geometry.attributes;
@@ -30,6 +31,15 @@ function caseGeometry(medical){
  block(0,.328,0,.72,.034,.42,trim);
  block(0,.377,0,.714,.067,.41,medical?0xede4be:0xc2cd9c,true);
  // Read the contents from above even when the case is beside the boots.
+ if(distant){
+  // Keep the high-contrast signs on the front and back below ten pixels.
+  for(const side of [-1,1]){
+   block(0,.19,side*.195,.22,.14,.012,medical?0xb3322b:0xf4bd63);
+   block(side*.24,.212,0,.061,.406,.427,trim);
+   block(side*.24,.308,0,.092,.105,.444,brass);
+  }
+  block(0,.47,0,.28,.09,.06,trim);
+ }else{
  if(medical){
   block(0,.413,.116,.128,.005,.04,0xb3322b);
   block(0,.414,.116,.04,.005,.128,0xb3322b);
@@ -57,7 +67,9 @@ function caseGeometry(medical){
   block(.343*side,.18,0,.014,.048,.28,trim);
   block(.352*side,.18,0,.009,.02,.12,brass);
  }
+ }
  const geometry=new T.BufferGeometry();
+ geometry.userData.caseMedical=medical;
  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
  geometry.setIndex(indices);
@@ -90,20 +102,38 @@ export function batchFieldCases(scene,supplies,floor){
   mesh.renderOrder=source.renderOrder;
   mesh.name='Field cases';
   scene.add(mesh);meshes.push(mesh);
+  // A second draw pays for itself on the island-wide groups. Small local
+  // sets and contact patches stay in a single batch.
+  if(items.length>=8&&typeof source.geometry.userData.caseMedical==='boolean'){
+   const far=bucket.far=new T.InstancedMesh(caseGeometry(source.geometry.userData.caseMedical,true),source.material,items.length);
+   far.name='Distant field cases';far.count=0;far.visible=false;
+   scene.add(far);meshes.push(far);
+  }
  }
  const frustum=new T.Frustum(),projection=new T.Matrix4();
  function update(camera,gone=null){
   if(camera)frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth);
-  for(const {mesh,items} of buckets.values()){
+  for(const {mesh,items,far} of buckets.values()){
    let dirty=!!gone;
    for(const item of items){
     if(gone)item.active=!gone.has(item.id);
     const shown=item.active&&(!camera||frustum.intersectsSphere(item.bounds));
-    if(item.shown!==shown){item.shown=shown;dirty=true;}
+    // Use projected size so aiming and changing FOV preserve detail.
+    const distant=!!(shown&&camera&&far&&camera.isPerspectiveCamera&&
+     item.bounds.center.distanceToSquared(camera.position)>(39*camera.projectionMatrix.elements[5])**2);
+    if(item.shown!==shown||item.distant!==distant){item.shown=shown;item.distant=distant;dirty=true;}
    }
    if(!dirty)continue;
    mesh.count=0;
-   for(const item of items)if(item.shown)mesh.setMatrixAt(mesh.count++,item.matrix);
+   if(far)far.count=0;
+   for(const item of items)if(item.shown){
+    const target=item.distant?far:mesh;
+    target.setMatrixAt(target.count++,item.matrix);
+   }
+   if(far){
+    far.visible=far.count>0;
+    if(far.visible){far.instanceMatrix.needsUpdate=true;far.computeBoundingSphere();}
+   }
    mesh.instanceMatrix.needsUpdate=true;
    mesh.computeBoundingSphere();
    mesh.visible=mesh.count>0;
