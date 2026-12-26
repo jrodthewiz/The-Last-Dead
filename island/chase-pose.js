@@ -33,6 +33,55 @@ export function createChasePose(actor){
   function shape(p,sampled){
     const step=sampled*TAU;
     const heavy=p.style==='dockworker',fast=p.style==='runner';
+    if(p.event){
+      const seconds=sampled*p.duration;
+      const peak=(start,top,end)=>T.MathUtils.smoothstep(seconds,start,top)*
+        (1-T.MathUtils.smoothstep(seconds,top,end));
+      const side=heavy?-1:1;
+      if(p.event==='hit'){
+        // The shoulder takes the impulse, the head follows and the wrists
+        // continue moving as the torso recovers. Leave the planted feet alone.
+        const jolt=peak(0,heavy?.086:.053,.20);
+        const whip=peak(.021,fast?.078:.107,.247);
+        const trail=peak(.05,.15,.32);
+        const recoil=peak(.12,.23,.398);
+        rotate(spine,right,(heavy?-7:-12)*jolt+6*recoil);
+        rotate(spine,up,side*((fast?15:10)*jolt-6*recoil));
+        rotate(neck,front,side*(10*whip-5*recoil));
+        rotate(head,right,-14*whip+9*recoil);
+        rotate(head,up,side*(-9*whip+6*trail));
+        rotate(left,front,side*(11*trail-4*whip));
+        rotate(rightArm,right,heavy?12*trail:-15*trail);
+        rotate(leftElbow,right,-19*whip+10*trail);
+        rotate(leftHand,front,17*trail);
+        rotate(rightHand,right,14*trail-12*recoil);
+        // Pull the loose elbow down before the torso rebounds. The source
+        // clip throws an open palm over the head on the first impact.
+        const brace=peak(.015,.108,.359);
+        guide(rightArm,rightElbow,-.65,-.72,heavy?-.38:.04,.74*brace);
+        guide(rightElbow,rightHand,.13,fast?.40:.18,.94,.67*brace);
+        guide(leftElbow,leftHand,-.25,-.41,.81,.45*trail);
+      }else{
+        // Preload and release on either side of the authored contact key.
+        // No offsets at contact, even if the simulation steps over the peak.
+        const brace=peak(0,p.contact*(fast?.33:.42),p.contact);
+        const catchUp=peak(p.contact,p.contact+.092,p.contact+.32);
+        const tail=peak(p.contact+.025,p.contact+.165,p.contact+.44);
+        rotate(spine,right,(heavy?9:6)*brace+(heavy?7:4)*catchUp);
+        rotate(spine,up,side*(12*brace-8*catchUp));
+        rotate(spine,front,side*(-6*brace+4*catchUp));
+        rotate(neck,right,-7*brace-3*catchUp);
+        rotate(head,up,-side*(10*brace-6*tail));
+        rotate(head,front,side*(7*brace-6*tail));
+        rotate(left,front,(fast?16:9)*brace-7*catchUp);
+        rotate(rightArm,front,-(heavy?17:9)*brace+4*catchUp);
+        rotate(leftElbow,right,-18*brace+9*catchUp);
+        rotate(rightElbow,right,-9*brace-12*tail);
+        rotate(leftHand,right,-14*brace+15*tail);
+        rotate(rightHand,front,side*(17*brace-13*tail));
+      }
+      return;
+    }
     if(p.watch){
       // A glance leads the chest. Hands trail the shoulders on the exhale.
       const breath=Math.sin(step),turn=Math.pow(.5+.5*Math.cos(step-2.1),4);
@@ -152,6 +201,17 @@ export function bakeWatchIdle(asset,style){
   return bakeUpperBody({...asset,animations:asset.animations.map(c=>c===idle?still:c)},idle.name,1,{style,watch:true});
 }
 
+export function bakeEnemyReactions(asset,style){
+  for(const [event,name] of [['hit','AshWitness_HitRecoil'],['attack','AshWitness_AttackLunge']]){
+    const source=T.AnimationClip.findByName(asset.animations,name);
+    if(!source)continue;
+    const contact=source.userData?.contactSeconds;
+    if(event==='attack'&&!(contact>0&&contact<source.duration))continue;
+    asset=bakeUpperBody(asset,name,1,{style,event,contact,duration:source.duration});
+  }
+  return asset;
+}
+
 function bakeUpperBody(asset,clipName,weight,pose){
   const source=T.AnimationClip.findByName(asset.animations,clipName);
   if(!source)return asset;
@@ -159,13 +219,16 @@ function bakeUpperBody(asset,clipName,weight,pose){
   const {shape,joints}=createChasePose(probe);
   if(joints.some(j=>!j))return asset;
   const mixer=new T.AnimationMixer(probe);
-  mixer.clipAction(source).play();
+  const action=mixer.clipAction(source);
+  if(pose.event){action.clampWhenFinished=true;action.setLoop(T.LoopOnce,1);}
+  action.play();
   const base=joints.map(j=>j.quaternion.clone());
   const count=48,times=new Float32Array(count+1);
   const samples=joints.map(()=>new Float32Array((count+1)*4));
-  for(let i=0;i<count;i++){
-    const phase=i/count;
-    times[i]=phase*source.duration;
+  const contactIndex=pose.contact?Math.round(count*pose.contact/source.duration):-1;
+  for(let i=0;i<(pose.event?count+1:count);i++){
+    times[i]=i===contactIndex?pose.contact:i/count*source.duration;
+    const phase=times[i]/source.duration;
     joints.forEach((j,k)=>j.quaternion.copy(base[k]));
     mixer.setTime(times[i]);
     joints.forEach((j,k)=>base[k].copy(j.quaternion));
@@ -174,13 +237,13 @@ function bakeUpperBody(asset,clipName,weight,pose){
   }
   times[count]=source.duration;
   const tracks=joints.map((joint,k)=>{
-    samples[k].copyWithin(count*4,0,4);
+    if(!pose.event)samples[k].copyWithin(count*4,0,4);
     return new T.QuaternionKeyframeTrack(joint.name+'.quaternion',times,samples[k]);
   });
   const changed=new Set(tracks.map(t=>t.name));
   const clip=new T.AnimationClip(source.name,source.duration,
     [...source.tracks.filter(t=>!changed.has(t.name)),...tracks],source.blendMode);
-  clip.userData={...source.userData,...(pose.watch?{watch:pose.style}:{brokenRush:weight})};
+  clip.userData={...source.userData,...(pose.event?{reaction:pose.style}:pose.watch?{watch:pose.style}:{brokenRush:weight})};
   mixer.stopAllAction();
   mixer.uncacheRoot(probe);
   return {...asset,animations:asset.animations.map(c=>c===source?clip:c)};
