@@ -370,3 +370,39 @@
  #title #coast-audio{left:max(3vw,env(safe-area-inset-left));bottom:10px;right:auto;top:auto}
  #title h1 strong{font-size:clamp(64px,11vw,108px)}
 }
+
+/* Landscape phones need all seven pause actions in thumb reach. Scope the
+   split layout to pause so the options and end screens keep their own flow. */
+@media (pointer:coarse) and (orientation:landscape) and (max-height:580px) {
+ #overlay:has(#pause-actions:not([hidden])){
+  padding:max(12px,env(safe-area-inset-top)) max(4vw,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(4vw,env(safe-area-inset-left));
+  justify-content:center;grid-template-columns:minmax(0,1fr);
+  background:linear-gradient(100deg,#071316b8,#071316ec 53%,#071316fa);
+ }
+ #overlay .overlay-panel:has(#pause-actions:not([hidden])){
+  display:grid;width:min(100%,790px);margin:auto;padding:3px;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.8fr);
+  grid-template-rows:1fr auto 1fr;column-gap:clamp(12px,4vw,42px);
+  max-height:calc(100dvh - 32px);
+ }
+ #overlay:has(#pause-actions:not([hidden])) #overlay-kicker{align-self:end;margin:0;font-size:15px}
+ #overlay:has(#pause-actions:not([hidden])) #overlay-title{margin:5px 0;font:600 clamp(30px,6vw,54px)/1.08 var(--station)}
+ #overlay:has(#pause-actions:not([hidden])) #overlay-description{margin:0;font-size:clamp(14px,2vw,17px)}
+ #overlay #pause-actions:not([hidden]){
+  display:grid;grid-column:2;grid-row:1/4;
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;border:0;padding:0;margin:0;
+ }
+ #overlay #pause-actions button:not([hidden]){
+  display:flex;align-items:center;justify-content:center;
+  color:var(--ivory);border:1px solid #c3dcd050;box-shadow:none;
+  background:#132125b3;margin:0;padding:4px;min-width:0;min-height:clamp(44px,13dvh,56px);
+  font:600 clamp(16px,2.2vw,20px)/1.1 var(--station);letter-spacing:.055em;
+ }
+ #overlay #pause-actions button span,#overlay #pause-actions button::before,
+ #overlay #pause-actions button::after{display:none}
+ #overlay #pause-actions #resume{grid-column:1/-1}
+ #overlay #pause-actions :is(#resume,button:active,button:focus-visible){
+  background:var(--rescue);border-color:var(--rescue);color:var(--pitch-black);
+ }
+ #overlay #pause-actions button:focus-visible{outline:2px solid var(--ivory);outline-offset:1px}
+}
