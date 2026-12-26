@@ -447,7 +447,10 @@ if(wFabric>.5){
  float collect=smoothstep(-.62,.24,upper)*smoothstep(.49,.96,droplet.z);
  float bead=meniscus*collect*(1.-smoothstep(.29,.88,pixel));
  vec2 lens=q/max(radius,.001);
- float lightArc=1.-smoothstep(.24,.63+pixel,length(lens-vec2(wRefl.x*.55,.31+wRefl.y*.21)));
+ // Resolve the sky against world up, and lateral glints along the
+ // garment tangent. A change in camera roll must not rotate the light.
+ float across=dot(wRefl,wTView);
+ float lightArc=1.-smoothstep(.24,.63+pixel,length(lens-vec2(across*.55,.31+wHeight*.21)));
  float rain=smoothstep(.08,.77,wTap.g*.65+wTap.a*.35);
  float grazing=pow(1.-wNv,2.);
  outgoingLight*=1.-.45*bead;
