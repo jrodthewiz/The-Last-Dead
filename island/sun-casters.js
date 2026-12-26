@@ -8,15 +8,16 @@ export function createViewBatches(scene,tiles){
   for(const mesh of tiles){
     const shape=mesh.userData.kitShape;
     const grass=['fern','tuft','meadow','sedge'].includes(shape);
+    const individual=grass||shape==='crown'||shape==='pine'||shape==='trunk';
     // Keep large city blocks on their own buffers. Only small batches
     // of trim, fixtures and interiors benefit from a combined draw.
     const trim=(shape==='box'||shape==='cylinder'||shape==='cone')&&mesh.count<=512;
     if(!grass&&!trim&&!['pine','trunk','crown','rock','sphere','granite','headland','shingle'].includes(shape))continue;
     for(const level of shape==='pine'?['near','far']:['all']){
       const key=shape+level;
-      if(!groups.has(key))groups.set(key,{level,tiles:[],total:0,grass});
+      if(!groups.has(key))groups.set(key,{level,tiles:[],total:0,individual});
       const group=groups.get(key);
-      group.tiles.push({mesh,inView:false,selected:grass?new Uint8Array(mesh.count):null});group.total+=mesh.count;
+      group.tiles.push({mesh,inView:false,whole:false,selected:individual?new Uint8Array(mesh.count):null});group.total+=mesh.count;
     }
   }
   // Sprays have a live prefix that changes as the player moves. Only
@@ -50,14 +51,18 @@ export function createViewBatches(scene,tiles){
     for(const a of group.attributes)a.setUsage(T.DynamicDrawUsage);
     scene.add(batch);
   }
-  // Ground cover tiles can straddle the camera. Keep the original
-  // distance gate, then reject individual clumps behind the view.
+  // Cut only tiles crossing a frustum plane. Interior tiles keep the fast
+  // contiguous copy, and neither path alters the source for the sun pass.
+  function entirelyInside(bounds){
+    for(const plane of frustum.planes)if(plane.distanceToPoint(bounds.center)<bounds.radius)return false;
+    return true;
+  }
   const sphere=new T.Sphere(),matrix=new T.Matrix4();
-  function selectGrass(tile){
+  function selectPlants(tile){
     const {mesh,selected}=tile;
     let changed=false;
     // These Kit transforms are immutable. Only allocate bounds for
-    // ground-cover tiles actually visited by the player.
+    // foliage tiles crossing the boundary of the view.
     if(!tile.bounds){
       tile.bounds=new Float64Array(mesh.count*4);
       for(let i=0;i<mesh.count;i++){
@@ -75,7 +80,7 @@ export function createViewBatches(scene,tiles){
     }
     return changed;
   }
-  function packGrass(mesh,selected,batch,at){
+  function packPlants(mesh,selected,batch,at){
     const src=mesh.geometry.attributes,dst=batch.geometry.attributes;
     for(let i=0;i<mesh.count;i++){
       if(!selected[i])continue;
@@ -101,16 +106,20 @@ export function createViewBatches(scene,tiles){
           if(visible&&group.spray&&tile.version!==m.instanceMatrix.version){
             tile.version=m.instanceMatrix.version;dirty=true;
           }
-          if(visible&&group.grass&&selectGrass(tile))dirty=true;
+          if(visible&&group.individual){
+            const whole=entirelyInside(m.boundingSphere);
+            if(whole!==tile.whole){dirty=true;tile.whole=whole;}
+            if(!whole&&selectPlants(tile))dirty=true;
+          }
           if(visible)count+=m.count;
         }
         group.overflow=count>batch.instanceMatrix.count;
         if(!count||group.overflow)continue;
         let at=0;
-        for(const {mesh:m,inView,selected} of tiles)if(inView){
+        for(const {mesh:m,inView,selected,whole} of tiles)if(inView){
           hidden.push(m);
           if(!dirty)continue;
-          if(group.grass){at=packGrass(m,selected,batch,at);continue;}
+          if(group.individual&&!whole){at=packPlants(m,selected,batch,at);continue;}
           if(group.spray){
             batch.instanceMatrix.array.set(m.instanceMatrix.array.subarray(0,m.count*16),at*16);
             batch.instanceColor.array.set(m.instanceColor.array.subarray(0,m.count*3),at*3);
@@ -124,7 +133,7 @@ export function createViewBatches(scene,tiles){
           attributes[3].array.set(attrs.artMeta.array,at*4);
           at+=m.count;
         }
-        if(group.grass)count=dirty?at:batch.count;
+        if(group.individual)count=dirty?at:batch.count;
         batch.count=count;
         if(!count)continue;
         batch.visible=true;

@@ -106,3 +106,31 @@ for(const [name,style] of [['afterlife-ash-witness-motion-v07','witness'],['zomb
     }
   });
 }
+
+for(const shape of ['trunk','crown','pine']){
+ test(shape+' groups repack across partial, complete and reversed views',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(75,1,.1,200);
+  const g=new T.BoxGeometry();
+  g.setAttribute('artRole',new T.InstancedBufferAttribute(new Float32Array([11,22]),1));
+  g.setAttribute('artMeta',new T.InstancedBufferAttribute(new Float32Array(8),4));
+  g.userData.coreCount=12;
+  const tile=new T.InstancedMesh(g,new T.MeshBasicMaterial(),2);
+  tile.userData.kitShape=shape;
+  for(let i=0;i<2;i++){
+   tile.setMatrixAt(i,new T.Matrix4().makeTranslation(0,0,i?12:-12));
+   tile.setColorAt(i,new T.Color(i,0,0));
+  }
+  tile.computeBoundingSphere();scene.add(tile);
+  const view=createViewBatches(scene,[tile]);
+  for(const [z,yaw,roles] of [[0,0,[11]],[60,0,[11,22]],[0,0,[11]],[0,Math.PI,[22]]]){
+   camera.position.z=z;camera.rotation.y=yaw;camera.updateMatrixWorld();view.prepare(camera);
+   const rendered=scene.children.filter(m=>m.visible);
+   assert.equal(rendered.length,1);
+   const batch=rendered[0];
+   assert.equal(batch.count,roles.length);
+   assert.deepEqual([...batch.geometry.attributes.artRole.array.slice(0,batch.count)],roles);
+   view.restore();
+   assert.equal(tile.count,2);assert.ok(tile.visible);
+  }
+ });
+}
