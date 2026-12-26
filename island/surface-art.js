@@ -1501,9 +1501,14 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    float basin=artField(warp*.17)*.50+artField(wp*.46+vec2(4.3,-2.1))*.32+artNoise(wp*1.35)*.18;
    float microH=(pA.g-.5)*.14+(stoneGrain-.5)*.11;
    float tracks=clamp(max(laneNS,laneEW)*(.45+.55*artNoise(warp*.14)),0.,1.);
-   float curbNear=(1.-smoothstep(5.4,7.4,min(abs(rx),abs(rz))))*.04;
+   // The road crown drains towards each gutter. At junctions keep
+   // the highest ridge dry except where compacted tracks cross it.
+   float roadOffset=min(abs(rx),abs(rz));
+   float gutter=smoothstep(4.45,6.93,roadOffset);
+   float crown=(1.-smoothstep(.35,2.64,roadOffset))*(1.-.76*tracks);
+   float curbNear=.099*gutter-.054*crown;
    float wheelGrit=tracks*(stoneGrain-.5)*.17;
-   float pField=basin+tracks*.07+curbNear-microH-wheelGrit;
+   float pField=basin+tracks*.091+curbNear-microH-wheelGrit;
    wDamp=wUp*smoothstep(.18,.40,pField);
    // R70: puddles are discontinuous pockets trapped in ruts and low basins,
    // not a citywide mirror sheet. Keep the broad damp halo but reserve the
@@ -1512,11 +1517,17 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    float grainFade=(1.-smoothstep(10.,36.,wDist))*(1.-smoothstep(.08,.30,length(fwidth(wp))));
    float grainMod=mix(1.,.74+stoneGrain*.48-crack*.24,grainFade);
    diffuseColor.rgb*=mix(.82,1.14,wear)*grainMod*(1.-rep*.10)*mix(.72,1.28,pLum);
-   diffuseColor.rgb*=1.-tracks*.12;
+   // Keep the actual granite flecks visible in the dark binder.
+   // pD is a linear scan. Its dark values contain most of the contrast.
+   float grit=smoothstep(.017,.19,pLum);
+   vec3 chips=mix(vec3(.032,.030,.026),vec3(.183,.165,.135),grit);
+   float polish=(.43+.63*stoneGrain+.36*wear)*(1.-.43*crack*grainFade);
+   diffuseColor.rgb=mix(diffuseColor.rgb,chips*polish,.57*wUp);
+   diffuseColor.rgb*=1.-tracks*.19;
    diffuseColor.rgb*=mix(1.,mix(.74,.82,uWetSurfaceResponse),wDamp)*mix(1.,.36,wPuddle);
    wRough=clamp(.64+(pA.g-.5)*.50+(stoneGrain-.5)*.26*grainFade,.40,.94);
    wRough=mix(wRough,clamp(mix(.52,.58,uWetSurfaceResponse)+(pA.g-.5)*.34+(stoneGrain-.5)*.18*grainFade,.34,.78),wDamp);
-   wRough=mix(wRough,.045,wPuddle);
+   wRough=mix(wRough,.055,wPuddle);
    `:`
    // The heavy crane pads use large concrete pours on a 65 cm rise.
    // Keep these damp but out of the road-plane mirror below the deck.
@@ -1602,6 +1613,13 @@ varying vec4 vReflUv;\n`+DETAIL_PARS+noise+wetRippleGLSL+footContactGLSL+shader.
    vec2 cShadowDir=vec2(.84,-.54);
    float cBestLamp=0.;
    outgoingLight+=diffuseColor.rgb*vec3(.074,.080,.090)*wUp*(1.-wPuddle*.64);
+   ${isRoad?`
+    // Broad sky return on damp aggregate is separated from the
+    // sharper mirror image, which is confined to the deepest water.
+    float glancing=1.-saturate(dot(normal,normalize(vViewPosition)));
+    float skim=wDamp*(1.-wPuddle)*glancing*glancing;
+    outgoingLight+=vec3(.024,.029,.032)*skim*(.39+.82*stoneGrain);
+   `:''}
    {
     vec3 cLampD=vec3(0.),cLampS=vec3(0.),cPuddleAmber=vec3(0.);
     vec3 cVW=normalize(cameraPosition-vWPos);
