@@ -1,7 +1,40 @@
 import * as T from '../vendor/three.module.js';
-// Painterly weathering for painted boards: paint erosion flecks, grime
-// streaks, speckle and an edge vignette, all at canvas time so signage reads
-// worn into the world rather than freshly printed. Deterministic per seed.
+// Oxide runs from the four fasteners on exposed direction boards. Bake
+// the drip marks, chipped lip and contact shadow into the existing map.
+export function saltBoard(c,w,h,seed){
+ let a=seed>>>0;
+ const rand=()=>((a=Math.imul(a,1664525)+1013904223>>>0)/4294967296);
+ c.save();
+ const lip=c.createLinearGradient(0,0,0,h);
+ lip.addColorStop(0,'rgba(19,29,25,.78)');
+ lip.addColorStop(.13,'rgba(37,45,30,.17)');
+ lip.addColorStop(.48,'rgba(94,79,51,.02)');
+ lip.addColorStop(.85,'rgba(73,51,26,.11)');
+ lip.addColorStop(1,'rgba(46,31,17,.65)');
+ c.fillStyle=lip;c.fillRect(0,0,w,h);
+ for(let i=0;i<145;i++){
+  const y=rand()*h;
+  c.fillStyle=i%4?'rgba(38,33,27,.065)':'rgba(255,239,187,.19)';
+  c.fillRect(rand()*w,y,5+rand()*88,.4+rand());
+ }
+ for(let i=0;i<100;i++){
+  const x=rand()*w,high=rand()<.27;
+  c.fillStyle=i%3?'rgba(71,48,26,.43)':'rgba(232,223,174,.42)';
+  c.fillRect(x,high?0:h-rand()*7,2+rand()*10,1+rand()*5);
+ }
+ for(const x of [w*.032,w*.968])for(const y of [h*.17,h*.83]){
+  const drip=c.createLinearGradient(x,y,x,y+h*.50);
+  drip.addColorStop(0,'rgba(109,50,12,.66)');drip.addColorStop(1,'rgba(111,60,19,0)');
+  c.fillStyle=drip;
+  for(let i=0;i<8;i++)c.fillRect(x-5+rand()*9,y,1+rand()*2,9+rand()*.58*h);
+  for(const [r,dx,dy,col] of [[7,0,2,'rgba(65,32,9,.35)'],[5,0,0,'#4d3521'],[3.5,0,0,'#777264'],[1.7,-1,-1,'#d0bf9b']]){
+   c.fillStyle=col;c.beginPath();c.arc(x+dx,y+dy,r,0,Math.PI*2);c.fill();
+  }
+ }
+ c.restore();
+}
+
+// Deterministic erosion, streaks and edge wear shared by freestanding and wall signs.
 export function weatherBoard(c,x,y,w,h,seed,base){
  let a=seed>>>0;const rnd=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
  c.fillStyle=base;
